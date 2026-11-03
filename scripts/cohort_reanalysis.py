@@ -271,6 +271,24 @@ def analyze(d):
     m = (Pl >= 0.3) & (Pl <= 1.5)
     d["ab_low"] = float(np.mean(P_thick_sphere(Vl[m], V0, Vw, d["a_fit"], d["b2_fit"]) / MMHG / Pl[m]))
     d["zero_low"] = float(np.mean(P_thick_sphere(Vl[m], V0, Vw, a, b) / MMHG / Pl[m]))
+    # why a factor of 2 in a_hat: in the sphere's own exponential coordinate g = ln(P_sphere/P_NH)/b
+    # (P_NH = the same sphere with b -> 0) the sphere is the line b g through the origin and the fitted
+    # sphere is close to the line ln(a_hat/a) + b_hat g.  Where the fitted sphere crosses the 3D curve
+    # (V_c, near the top of the window), a_hat Phi_bhat = P_3D = a Phi_b / Pi_c, so exactly
+    #     ln(a_hat/a) = ln[Phi_b(V_c)/Phi_bhat(V_c)] - ln Pi_c  ~  (b - b_hat) g_c - ln Pi_c.
+    m = Pl >= 0.3
+    V, P = Vl[m], Pl[m]
+    PNH = P_thick_sphere(V, V0, Vw, a, 0.0) / MMHG
+    Psph = P_thick_sphere(V, V0, Vw, a, b) / MMHG
+    Pfit = P_thick_sphere(V, V0, Vw, d["a_fit"], d["b2_fit"]) / MMHG
+    d["ridge_g"], d["ridge_y3d"], d["ridge_yfit"] = np.log(Psph / PNH) / b, np.log(P / PNH), np.log(Pfit / PNH)
+    d["ridge_P"] = P
+    diff = Pfit - P
+    cross = np.where(np.sign(diff[:-1]) != np.sign(diff[1:]))[0]
+    ic = int(cross[-1]) if len(cross) else len(P) - 1
+    d["ridge_Pc"], d["ridge_gc"] = float(P[ic]), float(d["ridge_g"][ic])
+    d["ridge_t1"] = float(np.log(Psph[ic] * MMHG / P_thick_sphere(V[ic:ic + 1], V0, Vw, a, d["b2_fit"])[0]))   # ln Phi_b - ln Phi_bhat
+    d["ridge_t2"] = float(-np.log(Psph[ic] / P[ic]))                                                       # -ln Pi_c
     return d
 
 
@@ -350,6 +368,10 @@ def run(tables_dir=None, figures_dir=None):
               f"b/b {win[p][:,1].min():.2f}-{win[p][:,1].max():.2f}, RMSE {win[p][:,2].min():.2f}-{win[p][:,2].max():.2f}")
     print(f"  pressure ratio at 0.3-1.5 mmHg: zero fit {col('zero_low').min():.2f}-{col('zero_low').max():.2f}, "
           f"(a, b) pair of the 0-50 window {col('ab_low').min():.2f}-{col('ab_low').max():.2f}")
+    t1, t2, gc_ = col("ridge_t1"), col("ridge_t2"), col("ridge_gc")
+    print(f"  why a_hat/a ~ 2: at the crossing (P_c = {col('ridge_Pc').min():.1f}-{col('ridge_Pc').max():.1f} mmHg, g_c = {gc_.min():.3f}-{gc_.max():.3f}) "
+          f"ln(a_hat/a) = {t1.min():.2f}-{t1.max():.2f} [exponent deficit] + ({t2.min():.2f}-{t2.max():.2f}) [-ln Pi_c] = {(t1+t2).min():.2f}-{(t1+t2).max():.2f}; "
+          f"check vs ln(a_hat/a) = {np.log(col('a_fit')/a3).min():.2f}-{np.log(col('a_fit')/a3).max():.2f}, max |diff| {np.max(np.abs(t1+t2-np.log(col('a_fit')/a3))):.1e}")
     cnn, rnn = linfit2(TR, HR, sc("n", "n"))
     print(f"  n-only scenario: n = {cnn[0]:.3f} + {cnn[1]:.3f} T/R + {cnn[2]:.4f} H/R (rms {rnn:.4f})")
     # closure 4 check: uniform-rounding membrane spheroid vs the membrane sphere of equal volumes
@@ -539,6 +561,18 @@ def write_tables(outdir, o):
         w("numCRzeroLowThinMin", f"{col('zero_low')[thin].min():.2f}"); w("numCRzeroLowThinMax", f"{col('zero_low')[thin].max():.2f}")
         thick = np.isclose(TR, TR.max())
         w("numCRzeroLowThickMin", f"{col('zero_low')[thick].min():.2f}"); w("numCRzeroLowThickMax", f"{col('zero_low')[thick].max():.2f}")
+        t1, t2 = col("ridge_t1"), col("ridge_t2")
+        w("numCRridgePcMin", f"{col('ridge_Pc').min():.0f}"); w("numCRridgePcMax", f"{col('ridge_Pc').max():.0f}")
+        w("numCRridgeGcMin", f"{col('ridge_gc').min():.2f}"); w("numCRridgeGcMax", f"{col('ridge_gc').max():.2f}")
+        w("numCRridgeTOneMin", f"{t1.min():.2f}"); w("numCRridgeTOneMax", f"{t1.max():.2f}")
+        w("numCRridgeTTwoMin", f"{t2.min():.2f}"); w("numCRridgeTTwoMax", f"{t2.max():.2f}")
+        w("numCRridgeSumMin", f"{(t1+t2).min():.2f}"); w("numCRridgeSumMax", f"{(t1+t2).max():.2f}")
+        thin, thick = np.isclose(TR, TR.min()), np.isclose(TR, TR.max())
+        w("numCRridgeThinTOne", f"${t1[thin].min():.2f}$--${t1[thin].max():.2f}$"); w("numCRridgeThinTTwo", f"${t2[thin].min():.2f}$ to ${t2[thin].max():.2f}$")
+        w("numCRridgeThickTOne", f"${t1[thick].min():.2f}$--${t1[thick].max():.2f}$"); w("numCRridgeThickTTwo", f"${t2[thick].min():.2f}$ to ${t2[thick].max():.2f}$")
+        w("numCRaEffThinMin", f"{(col('a_fit')/a3)[thin].min():.2f}"); w("numCRaEffThinMax", f"{(col('a_fit')/a3)[thin].max():.2f}")
+        w("numCRaEffThickMin", f"{(col('a_fit')/a3)[thick].min():.2f}"); w("numCRaEffThickMax", f"{(col('a_fit')/a3)[thick].max():.2f}")
+        w("numCRbEffThinMin", f"{(col('b2_fit')/b3)[thin].min():.2f}"); w("numCRbEffThinMax", f"{(col('b2_fit')/b3)[thin].max():.2f}")
         w("numCRmembMin", f"{memb_ratio.min():.2f}"); w("numCRmembMax", f"{memb_ratio.max():.2f}")
         w("numCRmembLowMin", f"{memb_ratio[:, 0].min():.2f}"); w("numCRmembLowMax", f"{memb_ratio[:, 0].max():.2f}")
         w("numCRmembHighMin", f"{memb_ratio[:, -1].min():.2f}"); w("numCRmembHighMax", f"{memb_ratio[:, -1].max():.2f}")
@@ -667,6 +701,43 @@ def write_figures(outdir, o):
     ax[2].legend(loc="center right", fontsize=6.6)
     ax[2].set(xlabel=r"$H/R$", ylabel="identified / true", ylim=(0.5, 2.6), title="(c) closure 1, material")
     fig.savefig(os.path.join(outdir, "fig_cohort_refits.pdf"))
+    plt.close(fig)
+
+    # --- 4. why the effective a is twice the true one: the chord of a concave curve --------------
+    fig, ax = plt.subplots(1, 2, figsize=(6.5, 2.4), constrained_layout=True)
+    for c, cc in zip(["H9.2_T0.36", "H7_T0.7"], [ORANGE, RAMP5[4]]):
+        d = by_case[c]
+        g, y3, yf = d["ridge_g"], d["ridge_y3d"], d["ridge_yfit"]
+        ax[0].plot(g, y3, color=cc, lw=1.5, label=rf"3D, $H/R = {d['HR']:.2f}$, $T/R = {d['TR']:.2f}$")
+        ax[0].plot(g, yf, color=cc, ls=(0, (3, 2)), lw=1.1)
+        ax[0].plot(d["ridge_gc"], y3[int(np.argmin(np.abs(d["ridge_P"] - d["ridge_Pc"])))], "o", color=cc, ms=4, mec="white", mew=0.7)
+    gg = np.array([0, 0.145])
+    ax[0].plot(gg, b3 * gg, color=INK2, lw=0.9, label=r"zero-fit sphere, slope $b$")
+    ax[0].plot([], [], color=INK2, ls=(0, (3, 2)), lw=1.1, label=r"fitted sphere $(\hat a, \hat b)$")
+    for c, cc in zip(["H9.2_T0.36", "H7_T0.7"], [ORANGE, RAMP5[4]]):
+        d = by_case[c]
+        ax[0].annotate("", xy=(0, np.log(d["a_fit"] / a3)), xytext=(0.012, np.log(d["a_fit"] / a3)),
+                       arrowprops=dict(arrowstyle="-|>", color=cc, lw=0.9, shrinkA=0, shrinkB=0))
+    ax[0].annotate(r"$\ln(\hat a/a)$", (0.018, 0.76), color=INK2, fontsize=7, va="center")
+    ax[0].legend(loc="lower right", fontsize=6.2, handlelength=1.6)
+    ax[0].set(xlabel=r"$g = \ln(P_{\mathrm{sphere}}/P_{\mathrm{NH}})/b$ (sphere's exponential coordinate)",
+              ylabel=r"$\ln(P/P_{\mathrm{NH}})$", xlim=(0, 0.145), ylim=(0, 5.2), title="(a) the chord of a concave curve")
+    ax[0].xaxis.label.set_fontsize(7.5)
+    t1, t2 = col("ridge_t1"), col("ridge_t2")
+    for t in Ts:
+        m = np.isclose(col("T"), t)
+        ax[1].plot(HR[m], t1[m], "o-", color=shade_T[t], ms=3.4, mec="none", lw=0.8)
+        ax[1].plot(HR[m], t2[m], "v-", color=shade_T[t], ms=3.4, mec="none", lw=0.8)
+        ax[1].plot(HR[m], (t1 + t2)[m], "s-", color=shade_T[t], ms=3.4, mec="none", lw=0.8)
+    ax[1].axhline(np.log(2), color=AXIS, lw=0.9, zorder=1)
+    ax[1].annotate(r"$\ln 2$", (0.02, np.log(2) + 0.03), xycoords=("axes fraction", "data"), color=MUTED, fontsize=7, va="bottom")
+    ax[1].axhline(0, color=AXIS, lw=0.9, zorder=1)
+    ax[1].plot([], [], "o-", color=RAMP5[2], ms=3.4, mec="none", lw=0.8, label=r"$\ln[\Phi_b/\Phi_{\hat b}](V_c) \approx (b-\hat b)\,g_c$")
+    ax[1].plot([], [], "v-", color=RAMP5[2], ms=3.4, mec="none", lw=0.8, label=r"$-\ln \Pi_c$")
+    ax[1].plot([], [], "s-", color=RAMP5[2], ms=3.4, mec="none", lw=0.8, label=r"sum $= \ln(\hat a/a)$")
+    ax[1].legend(loc="upper center", fontsize=6.2, handlelength=1.6, ncol=1)
+    ax[1].set(xlabel=r"$H/R$", ylabel="contribution", ylim=(-1.0, 2.9), title=r"(b) decomposition, $T/R$ light$\to$dark")
+    fig.savefig(os.path.join(outdir, "fig_cohort_ridge.pdf"))
     plt.close(fig)
     print(f"wrote figures to {outdir}/")
 
