@@ -1,0 +1,22 @@
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.run.xml
+
+# Python
+__pycache__/
+*.pyc
+
+# deliverables the Claude desktop app drops into the connected folder
+Claude outputs/
+
+# build artifact (run make)
+roadmap/roadmap.pdf
+

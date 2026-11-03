@@ -1,0 +1,56 @@
+# Sphere: 0D ventricle roadmap
+#
+#   make          build roadmap/roadmap.pdf
+#   make table    regenerate roadmap/tables/*.tex from scripts/thick_sphere_0d.py (numpy only)
+#   make figures  regenerate roadmap/figures/*.pdf (numpy + matplotlib)
+#   (both also run scripts/kolawole_fit.py for the phantom fits)
+#   make check    run the script's consistency checks without writing tables
+#   make clean    remove LaTeX build files
+#   make distclean  also remove the PDF
+
+DOC     := roadmap/roadmap
+TABLES  := roadmap/tables
+SCRIPT  := scripts/thick_sphere_0d.py
+KOLAWOLE := scripts/kolawole_fit.py
+PYTHON  ?= python3
+LATEXMK := latexmk -pdf -cd -interaction=nonstopmode -halt-on-error
+
+TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
+               $(TABLES)/material_dependence.tex $(TABLES)/kappa_sensitivity.tex \
+               $(TABLES)/load_share.tex $(TABLES)/kolawole_fit_data.tex $(TABLES)/kolawole_fit_rmse.tex \
+               $(TABLES)/kolawole_fit_params.tex $(TABLES)/kolawole_fit_c1_free.tex $(TABLES)/kolawole_fit_c1_known.tex \
+               $(TABLES)/kolawole_fit_numbers.tex
+FIGURES      := roadmap/figures
+FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
+                $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
+                $(FIGURES)/fig_kappa.pdf $(FIGURES)/fig_kolawole_fits.pdf $(FIGURES)/fig_kolawole_c1.pdf
+
+.PHONY: all pdf table figures check clean distclean
+
+all: pdf
+
+pdf: $(DOC).pdf
+
+$(DOC).pdf: $(DOC).tex roadmap/refs.bib $(TABLE_FILES) $(FIGURE_FILES)
+	$(LATEXMK) $(DOC).tex
+
+# The generated tables and figures are committed, so the PDF builds without Python.
+# Run `make table figures` after changing the script.
+table: $(SCRIPT) $(KOLAWOLE)
+	$(PYTHON) $(SCRIPT) --tables $(TABLES)
+	$(PYTHON) $(KOLAWOLE) --tables $(TABLES)
+
+figures: $(SCRIPT) $(KOLAWOLE)
+	$(PYTHON) $(SCRIPT) --figures $(FIGURES)
+	$(PYTHON) $(KOLAWOLE) --figures $(FIGURES)
+
+check: $(SCRIPT)
+	$(PYTHON) $(SCRIPT)
+
+clean:
+	latexmk -c -cd $(DOC).tex
+	rm -f $(DOC).bbl $(DOC).run.xml roadmap/*.synctex.gz
+
+distclean:
+	latexmk -C -cd $(DOC).tex
+	rm -f $(DOC).bbl $(DOC).run.xml roadmap/*.synctex.gz
