@@ -25,7 +25,8 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/kolawole_fit_params.tex $(TABLES)/kolawole_fit_c1_free.tex $(TABLES)/kolawole_fit_c1_known.tex \
                $(TABLES)/kolawole_fit_numbers.tex $(TABLES)/klotz_fit.tex $(TABLES)/klotz_numbers.tex \
                $(TABLES)/cohort_numbers.tex $(TABLES)/cohort_observed.tex $(TABLES)/cohort_refits.tex \
-               $(TABLES)/cohort_summary.tex $(TABLES)/cohort_exponent.tex $(TABLES)/cohort_reanalysis_numbers.tex
+               $(TABLES)/cohort_summary.tex $(TABLES)/cohort_exponent.tex $(TABLES)/cohort_windows.tex \
+               $(TABLES)/cohort_reanalysis_numbers.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \

@@ -40,6 +40,7 @@ DATA = os.path.join(HERE, "..", "data", "cohort")
 R_COH = 2.64                                      # cm, endocardial equatorial radius (fixed in the sweep)
 DYN = 1e-4                                        # kPa per dyn/cm^2
 PROBE = [2.0, 5.0, 10.0, 20.0, 50.0]              # mmHg, where ratios and exponents are tabulated
+WINDOWS = [5, 10, 20, 50]                         # mmHg, upper limits of the fitting windows for (a, b)
 CORNERS = ["H7_T0.36", "H7_T0.7", "H9.2_T0.36", "H9.2_T0.7"]
 
 
@@ -258,6 +259,18 @@ def analyze(d):
     z, _ = lm(lambda z: (P_thin(Vl, V0, np.exp(z[0]), np.exp(z[1]), a, b) / MMHG - Pl) / 50, [np.log(0.25), np.log(1.3)])
     d["gl_fit"], d["nl_fit"] = float(np.exp(z[0])), float(np.exp(z[1]))
     d["gn_rmse_load"] = cost(P_thin(Vl, V0, d["gl_fit"], d["nl_fit"], a, b))
+    # is the effective material a convention error?  A consistent error would give the same
+    # (a, b) whatever the pressure window; a structural mismatch gives a pair that drifts.
+    d["win"] = {}
+    for pmax in WINDOWS:
+        m = Pl <= pmax
+        z, _ = lm(lambda z: (P_thick_sphere(Vl[m], V0, Vw, np.exp(z[0]), np.exp(z[1])) / MMHG - Pl[m]) / pmax,
+                  [np.log(2.0), np.log(25.0)])
+        ae, be = float(np.exp(z[0])), float(np.exp(z[1]))
+        d["win"][pmax] = (ae / a, be / b, rmse(P_thick_sphere(Vl[m], V0, Vw, ae, be) / MMHG - Pl[m]))
+    m = (Pl >= 0.3) & (Pl <= 1.5)
+    d["ab_low"] = float(np.mean(P_thick_sphere(Vl[m], V0, Vw, d["a_fit"], d["b2_fit"]) / MMHG / Pl[m]))
+    d["zero_low"] = float(np.mean(P_thick_sphere(Vl[m], V0, Vw, a, b) / MMHG / Pl[m]))
     return d
 
 
@@ -331,6 +344,12 @@ def run(tables_dir=None, figures_dir=None):
     a_joint, b_joint = float(np.exp(z[0])), float(np.exp(z[1]))
     joint_rmse = np.array([rmse(P_thick_sphere(d["V"][d["load"]], d["V0"], d["Vw"], a_joint, b_joint) / MMHG - d["P"][d["load"]]) for d in cases])
     print(f"  one (a, b) for all 25 cases, closure 1: a/a {a_joint/a3:.2f}, b/b {b_joint/b3:.2f}, RMSE per case {joint_rmse.min():.2f}-{joint_rmse.max():.2f}")
+    win = {p: np.array([d["win"][p] for d in cases]) for p in WINDOWS}
+    for p in WINDOWS:
+        print(f"  (a, b) of closure 1 fitted on P <= {p:2d} mmHg: a/a {win[p][:,0].min():.2f}-{win[p][:,0].max():.2f}, "
+              f"b/b {win[p][:,1].min():.2f}-{win[p][:,1].max():.2f}, RMSE {win[p][:,2].min():.2f}-{win[p][:,2].max():.2f}")
+    print(f"  pressure ratio at 0.3-1.5 mmHg: zero fit {col('zero_low').min():.2f}-{col('zero_low').max():.2f}, "
+          f"(a, b) pair of the 0-50 window {col('ab_low').min():.2f}-{col('ab_low').max():.2f}")
     cnn, rnn = linfit2(TR, HR, sc("n", "n"))
     print(f"  n-only scenario: n = {cnn[0]:.3f} + {cnn[1]:.3f} T/R + {cnn[2]:.4f} H/R (rms {rnn:.4f})")
     # closure 4 check: uniform-rounding membrane spheroid vs the membrane sphere of equal volumes
@@ -348,7 +367,7 @@ def run(tables_dir=None, figures_dir=None):
     for c in CORNERS:
         print(f"  {c:11s}: " + ", ".join(f"{x:.2f}" for x in memb[c]["ratio"]) + f"   (lc {memb[c]['lc'][-1]:.3f}, ll {memb[c]['ll'][-1]:.3f} at 50 mmHg)")
     out = dict(cases=cases, memb=memb, cg=cg, cn=cn, rg=rg, rn=rn, cgp=cgp, a3=a3, b3=b3,
-               a_joint=a_joint, b_joint=b_joint, joint_rmse=joint_rmse, cnn=cnn, rnn=rnn)
+               a_joint=a_joint, b_joint=b_joint, joint_rmse=joint_rmse, cnn=cnn, rnn=rnn, win=win)
     if tables_dir:
         write_tables(tables_dir, out)
     if figures_dir:
@@ -429,6 +448,15 @@ def write_tables(outdir, o):
         f.write("$\\dd\\ln P/\\dd\\ln V$, exact sphere & " + " & ".join(rng(exs[:, j], "{:.0f}") for j in range(len(PROBE))) + " \\\\\n")
         f.write("\\bottomrule\n\\end{tabular}\n")
 
+    # --- window dependence of the effective material
+    with open(os.path.join(outdir, "cohort_windows.tex"), "w") as f:
+        f.write(hdr)
+        f.write("\\begin{tabular}{l rrr}\n\\toprule\nfitting window [mmHg] & $\\hat a/a$ & $\\hat b/b$ & RMSE [mmHg] \\\\\n\\midrule\n")
+        for p in WINDOWS:
+            wv = o["win"][p]
+            f.write(f"0--{p} & {rng(wv[:, 0], '{:.2f}')} & {rng(wv[:, 1], '{:.2f}')} & {rng(wv[:, 2], '{:.2f}')} \\\\\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+
     # --- numbers
     m = o["memb"]
     memb_ratio = np.array([m[c]["ratio"] for c in CORNERS])
@@ -499,6 +527,18 @@ def write_tables(outdir, o):
         w("numCRjointRmseMin", f"{o['joint_rmse'].min():.2f}"); w("numCRjointRmseMax", f"{o['joint_rmse'].max():.2f}")
         cnn = o["cnn"]
         w("numCRnOnlyEq", f"{cnn[0]:.2f} {sgn(cnn[1], '{:.2f}')}\\,T/R {sgn(cnn[2], '{:.3f}')}\\,H/R"); w("numCRnOnlyRms", f"{o['rnn']:.3f}")
+        for p, name in zip(WINDOWS, ["Five", "Ten", "Twenty", "Fifty"]):
+            wv = o["win"][p]
+            w(f"numCRwin{name}aMin", f"{wv[:, 0].min():.2f}"); w(f"numCRwin{name}aMax", f"{wv[:, 0].max():.2f}")
+            w(f"numCRwin{name}bMin", f"{wv[:, 1].min():.2f}"); w(f"numCRwin{name}bMax", f"{wv[:, 1].max():.2f}")
+            w(f"numCRwin{name}rMin", f"{wv[:, 2].min():.2f}"); w(f"numCRwin{name}rMax", f"{wv[:, 2].max():.2f}")
+        thin = np.isclose(TR, TR.min())
+        w("numCRwinFiveaThinMin", f"{o['win'][5][thin, 0].min():.2f}"); w("numCRwinFiveaThinMax", f"{o['win'][5][thin, 0].max():.2f}")
+        w("numCRabLowMin", f"{col('ab_low').min():.2f}"); w("numCRabLowMax", f"{col('ab_low').max():.2f}")
+        w("numCRzeroLowMin", f"{col('zero_low').min():.2f}"); w("numCRzeroLowMax", f"{col('zero_low').max():.2f}")
+        w("numCRzeroLowThinMin", f"{col('zero_low')[thin].min():.2f}"); w("numCRzeroLowThinMax", f"{col('zero_low')[thin].max():.2f}")
+        thick = np.isclose(TR, TR.max())
+        w("numCRzeroLowThickMin", f"{col('zero_low')[thick].min():.2f}"); w("numCRzeroLowThickMax", f"{col('zero_low')[thick].max():.2f}")
         w("numCRmembMin", f"{memb_ratio.min():.2f}"); w("numCRmembMax", f"{memb_ratio.max():.2f}")
         w("numCRmembLowMin", f"{memb_ratio[:, 0].min():.2f}"); w("numCRmembLowMax", f"{memb_ratio[:, 0].max():.2f}")
         w("numCRmembHighMin", f"{memb_ratio[:, -1].min():.2f}"); w("numCRmembHighMax", f"{memb_ratio[:, -1].max():.2f}")
