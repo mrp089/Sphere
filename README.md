@@ -15,8 +15,13 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
 - `scripts/thick_sphere_0d.py` – the thick-walled closures, the thin-wall model, the
   synthetic check, and the figures (numpy; matplotlib for the figures only).
 - `scripts/kolawole_fit.py` – fits of all closures to the pressure–volume traces of the
-  3D-printed phantoms of Kolawole et al. (2023), with the stiffness known or unknown;
-  reads `data/kolawole23/*.csv` (LV volume and pressure at the imaged phases).
+  3D-printed phantoms of Kolawole et al. (2023), with the stiffness known or unknown, using the
+  measured chamber and wall volumes; reads `data/kolawole23/*.csv` (the PV traces, `geometry.csv`,
+  `loading.csv`).
+- `scripts/kolawole_geometry.py` – extracts the phantom geometry (`data/kolawole23/geometry.csv`
+  and the other derived files) from the raw MRI segmentations and FEBio models of the authors;
+  the raw data are not in the repository (see `data/kolawole23/README.md`); needs scipy and pynrrd,
+  so it is not part of `make`.
 - `scripts/klotz_check.py` – material parameters each closure needs to reproduce the
   normalized Klotz EDPVR (in vivo passive target).
 - `scripts/cohort_prediction.py` – the (γ, n) map that thick-wall physics alone predicts for

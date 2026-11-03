@@ -23,6 +23,7 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/material_dependence.tex $(TABLES)/kappa_sensitivity.tex \
                $(TABLES)/load_share.tex $(TABLES)/kolawole_fit_data.tex $(TABLES)/kolawole_fit_rmse.tex \
                $(TABLES)/kolawole_fit_params.tex $(TABLES)/kolawole_fit_c1_free.tex $(TABLES)/kolawole_fit_c1_known.tex \
+               $(TABLES)/kolawole_fit_geometry.tex \
                $(TABLES)/kolawole_fit_numbers.tex $(TABLES)/klotz_fit.tex $(TABLES)/klotz_numbers.tex \
                $(TABLES)/cohort_numbers.tex $(TABLES)/cohort_observed.tex $(TABLES)/cohort_refits.tex \
                $(TABLES)/cohort_summary.tex $(TABLES)/cohort_exponent.tex $(TABLES)/cohort_windows.tex \
@@ -31,7 +32,8 @@ FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
                 $(FIGURES)/fig_kappa.pdf $(FIGURES)/fig_gamma_eff.pdf \
-                $(FIGURES)/fig_kolawole_fits.pdf $(FIGURES)/fig_kolawole_c1.pdf $(FIGURES)/fig_klotz.pdf \
+                $(FIGURES)/fig_kolawole_fits.pdf $(FIGURES)/fig_kolawole_c1.pdf $(FIGURES)/fig_kolawole_geometry.pdf \
+                $(FIGURES)/fig_klotz.pdf \
                 $(FIGURES)/fig_cohort_prediction.pdf $(FIGURES)/fig_cohort_observed.pdf \
                 $(FIGURES)/fig_cohort_zerofit.pdf $(FIGURES)/fig_cohort_refits.pdf $(FIGURES)/fig_cohort_ridge.pdf \
                 $(FIGURES)/fig_cohort_pv_current.pdf $(FIGURES)/fig_cohort_pv_closures.pdf \
