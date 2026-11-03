@@ -21,6 +21,12 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   normalized Klotz EDPVR (in vivo passive target).
 - `scripts/cohort_prediction.py` – the (γ, n) map that thick-wall physics alone predicts for
   the synthetic 3D cohort of the 3D–0D comparison, to overlay on the observed correlations.
+- `scripts/cohort_reanalysis.py` – re-analysis of the 25-case comparison cohort in
+  `data/cohort/` (3D pressure–volume curves and the supplied fits of the current model):
+  observed map vs. the thick-wall-only prediction, zero fit of the exact sphere, one- and
+  two-coefficient repairs with every closure, local exponents, and a two-degree-of-freedom
+  membrane spheroid as a first check of closure 4.
+- `data/kolawole23/`, `data/cohort/` – the input data, each with a README.
 
 ## Build
 

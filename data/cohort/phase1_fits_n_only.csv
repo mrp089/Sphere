@@ -1,0 +1,26 @@
+case,H_cm,T_cm,HR,TR,gamma_3D,n_3D,a_3D,b_3D,rmse_mmHg,rmse_pct,gamma_0D,gamma_lo,gamma_hi,gamma_tag,n_0D,n_lo,n_hi,n_tag,a_0D,a_lo,a_hi,a_tag,b_0D,b_lo,b_hi,b_tag
+H7_T0.36,7,0.36,2.6515,0.13636,0.13636,1.1192,14720,33.39,1.691,3.3819,0.13636,,,fixed,1.2026,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7_T0.445,7,0.445,2.6515,0.16856,0.16856,1.1508,14720,33.39,1.2718,2.5435,0.16856,,,fixed,1.2097,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7_T0.53,7,0.53,2.6515,0.20076,0.20076,1.1837,14720,33.39,1.0146,2.0292,0.20076,,,fixed,1.2198,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7_T0.615,7,0.615,2.6515,0.23295,0.23295,1.2179,14720,33.39,0.85594,1.7119,0.23295,,,fixed,1.2312,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7_T0.7,7,0.7,2.6515,0.26515,0.26515,1.2536,14720,33.39,0.72037,1.4407,0.26515,,,fixed,1.2442,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7.55_T0.36,7.55,0.36,2.8598,0.13636,0.13636,1.1176,14720,33.39,1.7018,3.4037,0.13636,,,fixed,1.2188,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7.55_T0.445,7.55,0.445,2.8598,0.16856,0.16856,1.1487,14720,33.39,1.2562,2.5124,0.16856,,,fixed,1.2262,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7.55_T0.53,7.55,0.53,2.8598,0.20076,0.20076,1.181,14720,33.39,1.0414,2.0828,0.20076,,,fixed,1.2337,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7.55_T0.615,7.55,0.615,2.8598,0.23295,0.23295,1.2147,14720,33.39,0.85417,1.7083,0.23295,,,fixed,1.2466,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H7.55_T0.7,7.55,0.7,2.8598,0.26515,0.26515,1.2497,14720,33.39,0.70413,1.4083,0.26515,,,fixed,1.2605,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.1_T0.36,8.1,0.36,3.0682,0.13636,0.13636,1.1162,14720,33.39,1.7118,3.4236,0.13636,,,fixed,1.2328,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.1_T0.445,8.1,0.445,3.0682,0.16856,0.16856,1.1469,14720,33.39,1.2415,2.483,0.16856,,,fixed,1.2412,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.1_T0.53,8.1,0.53,3.0682,0.20076,0.20076,1.1787,14720,33.39,1.0558,2.1115,0.20076,,,fixed,1.2471,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.1_T0.615,8.1,0.615,3.0682,0.23295,0.23295,1.2119,14720,33.39,0.8201,1.6402,0.23295,,,fixed,1.2612,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.1_T0.7,8.1,0.7,3.0682,0.26515,0.26515,1.2463,14720,33.39,0.71094,1.4219,0.26515,,,fixed,1.2736,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.65_T0.36,8.65,0.36,3.2765,0.13636,0.13636,1.115,14720,33.39,1.7319,3.4638,0.13636,,,fixed,1.2449,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.65_T0.445,8.65,0.445,3.2765,0.16856,0.16856,1.1453,14720,33.39,1.225,2.4499,0.16856,,,fixed,1.2553,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.65_T0.53,8.65,0.53,3.2765,0.20076,0.20076,1.1767,14720,33.39,0.93696,1.8739,0.20076,,,fixed,1.265,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.65_T0.615,8.65,0.615,3.2765,0.23295,0.23295,1.2094,14720,33.39,0.83541,1.6708,0.23295,,,fixed,1.2731,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H8.65_T0.7,8.65,0.7,3.2765,0.26515,0.26515,1.2434,14720,33.39,0.66412,1.3282,0.26515,,,fixed,1.2877,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H9.2_T0.36,9.2,0.36,3.4848,0.13636,0.13636,1.114,14720,33.39,1.738,3.476,0.13636,,,fixed,1.2561,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H9.2_T0.445,9.2,0.445,3.4848,0.16856,0.16856,1.1439,14720,33.39,1.2319,2.4638,0.16856,,,fixed,1.2668,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H9.2_T0.53,9.2,0.53,3.4848,0.20076,0.20076,1.175,14720,33.39,0.93534,1.8707,0.20076,,,fixed,1.2767,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H9.2_T0.615,9.2,0.615,3.4848,0.23295,0.23295,1.2073,14720,33.39,0.85294,1.7059,0.23295,,,fixed,1.2822,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
+H9.2_T0.7,9.2,0.7,3.4848,0.26515,0.26515,1.2408,14720,33.39,0.6451,1.2902,0.26515,,,fixed,1.2985,,,IDENTIFIABLE (narrower than grid resolution),14720,,,fixed,33.39,,,fixed
