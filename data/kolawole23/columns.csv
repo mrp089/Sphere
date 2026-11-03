@@ -1,0 +1,100 @@
+file,column,unit,source,description
+geometry.csv,phantom,-,identifier,"phantom: mould and material (Mg1/Mg2 = geometry, s1/s2/s3 = Sylgard 184 fraction 20/25/30 %)"
+geometry.csv,pv_file,-,identifier,stem of the PV trace in this folder (<pv_file>.csv)
+geometry.csv,raw_folder,-,identifier,folder of the raw data supplied by the authors
+geometry.csv,V0_LV_mL,mL,FE mesh (model.feb geometry),"unloaded LV cavity volume enclosed by the capped FE surface LVendo, incl. port lumens; equals the first row of the PV file and opt.feb"
+geometry.csv,Vport_LV_mL,mL,FE mesh (model.feb geometry),lumen of the two LV port tubes inside V0_LV (tracked from each cap until the tube opens into the chamber; see ports.csv)
+geometry.csv,V0_LV_chamber_mL,mL,FE mesh (model.feb geometry),V0_LV - Vport_LV: deformable LV chamber; recommended V0 of the 0D model (port tubes are effectively rigid)
+geometry.csv,A_endo_LV_cm2,cm2,FE mesh (model.feb geometry),endocardial area of the LV chamber (LVendo without caps and port tubes)
+geometry.csv,Vw_LV_mL,mL,FE mesh (model.feb geometry),"LV wall = LV free wall + whole septum incl. RV insertion wedges; excludes apical plate, port tubes and CAD extensions; recommended Vw of the 0D model"
+geometry.csv,Vw_LV_halfsept_mL,mL,FE mesh (model.feb geometry),alternative LV wall with the septum split at its mid-surface (each wall point to the nearer cavity); lower bound of Vw
+geometry.csv,V_LVFW_mL,mL,FE mesh (model.feb geometry),LV free wall (part of Vw_LV outside the septum)
+geometry.csv,V_septum_mL,mL,FE mesh (model.feb geometry),septum: wall points whose directions to the nearest LV and RV cavity points enclose > 120 deg
+geometry.csv,Vw_RV_mL,mL,FE mesh (model.feb geometry),RV free wall
+geometry.csv,V_LVports_mL,mL,FE mesh (model.feb geometry),silicone around the LV port lumens inside the segmentation (basal block around the ports)
+geometry.csv,V_RVports_mL,mL,FE mesh (model.feb geometry),silicone around the RV port lumens inside the segmentation
+geometry.csv,V_plate_mL,mL,FE mesh (model.feb geometry),"apical anchor plate: mesh below the top face of the anchor (fixed in x, y, z on its whole surface)"
+geometry.csv,V_fixture_mL,mL,FE mesh (model.feb geometry),"CAD port extensions, > 1.5 mm outside the segmentation (port ends fixed in y)"
+geometry.csv,V_mesh_mL,mL,FE mesh (model.feb geometry),total FE mesh volume (sum of all classes above; paper Table 2)
+geometry.csv,V0_RV_mL,mL,FE mesh (model.feb geometry),"unloaded RV cavity volume enclosed by the capped FE surface RVendo, incl. port lumens"
+geometry.csv,Vport_RV_mL,mL,FE mesh (model.feb geometry),lumen of the two RV port tubes
+geometry.csv,V0_RV_chamber_mL,mL,FE mesh (model.feb geometry),V0_RV - Vport_RV
+geometry.csv,H_endo_mm,mm,FE mesh (model.feb geometry),LV chamber length along y from the endocardial apex to the chamber roof (port lumens excluded)
+geometry.csv,H_free_mm,mm,FE mesh (model.feb geometry),chamber roof to the top face of the apical plate
+geometry.csv,R_eq_mm,mm,FE mesh (model.feb geometry),sqrt(A_max/pi) of the largest LV chamber cross-section normal to y (profile in lv_area_profile.csv)
+geometry.csv,R_spheroid_mm,mm,FE mesh (model.feb geometry),equatorial radius of a half prolate spheroid with V0_LV_chamber and H_endo: sqrt(3 V0 / (2 pi H))
+geometry.csv,T_fw_mm,mm,FE mesh (model.feb geometry),"median LV free-wall thickness (endocardium to epicardium, nearest distance), middle half of H_free"
+geometry.csv,T_fw_iqr_mm,mm,FE mesh (model.feb geometry),interquartile range of the free-wall thickness
+geometry.csv,T_sept_mm,mm,FE mesh (model.feb geometry),"median septal thickness (LV to RV endocardium), same band"
+geometry.csv,T_sept_iqr_mm,mm,FE mesh (model.feb geometry),interquartile range of the septal thickness
+geometry.csv,T_mean_mm,mm,FE mesh (model.feb geometry),Vw_LV / A_endo_LV: mean LV wall thickness
+geometry.csv,gamma_eff,-,FE mesh (model.feb geometry),effective thin-wall ratio of the equivalent thick sphere: (1 + Vw_LV/V0_LV_chamber)^(1/3) - 1
+geometry.csv,LV_axis_tilt_deg,deg,FE mesh (model.feb geometry),angle between the principal axis of the LV chamber and y
+geometry.csv,y_apex_endo_mm,mm,FE mesh (model.feb geometry),FE-frame y of the endocardial LV apex
+geometry.csv,y_roof_endo_mm,mm,FE mesh (model.feb geometry),FE-frame y of the LV chamber roof
+geometry.csv,y_Amax_mm,mm,FE mesh (model.feb geometry),FE-frame y of the largest LV chamber cross-section
+geometry.csv,y_plate_top_mm,mm,FE mesh (model.feb geometry),FE-frame y of the top face of the apical plate (area-weighted median of its upward faces)
+geometry.csv,T_plate_mm,mm,FE mesh (model.feb geometry),thickness of the apical plate
+geometry.csv,V_LV_in_plate_mL,mL,FE mesh (model.feb geometry),part of the LV chamber below the plate top (apex recessed into the plate)
+geometry.csv,C1_invFE_kPa,kPa,FEBio input (model.feb material/BC/loads),neo-Hookean C1 = G/2 of the paper's inverse FE (optimal value stored in model.feb)
+geometry.csv,K_FE_kPa,kPa,FEBio input (model.feb material/BC/loads),"bulk modulus k of the FE material (incomp neo-Hookean, penalty)"
+geometry.csv,nu_FE,-,FEBio input (model.feb material/BC/loads),Poisson ratio implied by G and k
+geometry.csv,P_LV_max_mmHg,mmHg,FEBio input (model.feb material/BC/loads),peak LV pressure applied in the FE model (surface LVpressure)
+geometry.csv,P_RV_max_mmHg,mmHg,FEBio input (model.feb material/BC/loads),peak RV pressure applied in the FE model (surface RVpressure); the RV was co-inflated
+geometry.csv,check_V0_LV_opt_mL,mL,FEBio optimization targets (opt.feb),check: unloaded LV target volume in opt.feb (= V0_LV)
+geometry.csv,check_V0_LV_grid_mL,mL,FE mesh (model.feb geometry),check: LVendo voxelized on the 0.6 mm FE-frame grid
+geometry.csv,check_V0_LV_mri_mL,mL,FE-to-MRI registration,check: LVendo voxelized on the MRI grid after registration
+geometry.csv,check_V_ply_mL,mL,segmentation surface (myocardium.ply),check: volume enclosed by the segmentation surface
+geometry.csv,check_V_seg_mL,mL,MRI label map (myocardium.nrrd),check: voxel count x voxel volume of the segmentation label
+geometry.csv,check_Vw_LV_seg_mL,mL,MRI label map (myocardium.nrrd),"check: Vw_LV from the label voxels (label boundary lies inside the FE surface, see surface_offset_mm)"
+geometry.csv,check_Vw_RV_seg_mL,mL,MRI label map (myocardium.nrrd),check: Vw_RV from the label voxels
+geometry.csv,check_surface_offset_mm,mm,segmentation surface (myocardium.ply),check: median distance of the segmentation surface (and FE mesh) outside the voxel label boundary
+geometry.csv,check_reg_median_mm,mm,FE-to-MRI registration,check: median FE-to-segmentation surface distance after registration
+geometry.csv,check_reg_p80_mm,mm,FE-to-MRI registration,check: 80th percentile of that distance (the trimmed-ICP inlier bound)
+geometry.csv,check_split_agreement,-,FE-to-MRI registration,check: fraction of segmented wall voxels with the same LV/RV assignment from an independent split on the MRI grid
+loading.csv,phantom,-,identifier,phantom (as in geometry.csv)
+loading.csv,pv_file,-,identifier,stem of the PV trace
+loading.csv,phase,-,identifier,"imaged inflation phase, 0 = unloaded (row of the PV file)"
+loading.csv,t_FE,-,FEBio optimization targets (opt.feb),pseudo-time of the phase in the FE load curves and opt.feb
+loading.csv,V_LV_mL,mL,FEBio optimization targets (opt.feb),LV cavity volume incl. port lumens (opt.feb target = PV file)
+loading.csv,V_LV_chamber_mL,mL,FEBio optimization targets (opt.feb),V_LV_mL - Vport_LV_mL (port lumens assumed rigid)
+loading.csv,dV_LV_mL,mL,FEBio optimization targets (opt.feb),V_LV_mL - V0_LV_mL
+loading.csv,P_LV_pv_mmHg,mmHg,PV file of this folder,LV pressure in the PV file
+loading.csv,P_LV_FE_mmHg,mmHg,FEBio input (model.feb material/BC/loads),LV pressure applied in the paper's FE model at t_FE
+loading.csv,P_RV_FE_mmHg,mmHg,FEBio input (model.feb material/BC/loads),RV pressure applied in the paper's FE model at t_FE
+ports.csv,phantom,-,identifier,phantom
+ports.csv,ventricle,-,identifier,LV or RV
+ports.csv,port,-,identifier,"port number, 1 = higher neck"
+ports.csv,cap_x_mm,mm,FE mesh (model.feb geometry),FE-frame x of the port cap centroid
+ports.csv,cap_y_mm,mm,FE mesh (model.feb geometry),FE-frame y of the port cap centroid
+ports.csv,cap_z_mm,mm,FE mesh (model.feb geometry),FE-frame z of the port cap centroid
+ports.csv,lumen_radius_mm,mm,FE mesh (model.feb geometry),equivalent radius of the tube lumen (median cross-section)
+ports.csv,lumen_volume_mL,mL,FE mesh (model.feb geometry),lumen volume from the cap to the neck
+ports.csv,y_neck_mm,mm,FE mesh (model.feb geometry),FE-frame y where the tube opens into the chamber
+ports.csv,neck_above_LV_apex_mm,mm,FE mesh (model.feb geometry),y_neck_mm - y_apex_endo_mm
+lv_area_profile.csv,phantom,-,identifier,phantom
+lv_area_profile.csv,y_mm,mm,FE mesh (model.feb geometry),FE-frame y of the cross-section (0.6 mm spacing)
+lv_area_profile.csv,s_mm,mm,FE mesh (model.feb geometry),distance above the endocardial LV apex
+lv_area_profile.csv,A_chamber_mm2,mm2,FE mesh (model.feb geometry),area of the unloaded LV chamber cross-section normal to y (port lumens excluded)
+lv_area_profile.csv,R_equiv_mm,mm,FE mesh (model.feb geometry),sqrt(A/pi)
+registration.csv,phantom,-,identifier,phantom
+registration.csv,R11,-,FE-to-MRI registration,"rotation matrix entry (1,1) of x_MRI = R x_FE + t"
+registration.csv,R12,-,FE-to-MRI registration,"rotation matrix entry (1,2) of x_MRI = R x_FE + t"
+registration.csv,R13,-,FE-to-MRI registration,"rotation matrix entry (1,3) of x_MRI = R x_FE + t"
+registration.csv,R21,-,FE-to-MRI registration,"rotation matrix entry (2,1) of x_MRI = R x_FE + t"
+registration.csv,R22,-,FE-to-MRI registration,"rotation matrix entry (2,2) of x_MRI = R x_FE + t"
+registration.csv,R23,-,FE-to-MRI registration,"rotation matrix entry (2,3) of x_MRI = R x_FE + t"
+registration.csv,R31,-,FE-to-MRI registration,"rotation matrix entry (3,1) of x_MRI = R x_FE + t"
+registration.csv,R32,-,FE-to-MRI registration,"rotation matrix entry (3,2) of x_MRI = R x_FE + t"
+registration.csv,R33,-,FE-to-MRI registration,"rotation matrix entry (3,3) of x_MRI = R x_FE + t"
+registration.csv,t_x_mm,mm,FE-to-MRI registration,translation component x of x_MRI = R x_FE + t
+registration.csv,t_y_mm,mm,FE-to-MRI registration,translation component y of x_MRI = R x_FE + t
+registration.csv,t_z_mm,mm,FE-to-MRI registration,translation component z of x_MRI = R x_FE + t
+registration.csv,voxel_x_mm,mm,MRI label map (myocardium.nrrd),MRI voxel size along image axis x
+registration.csv,voxel_y_mm,mm,MRI label map (myocardium.nrrd),MRI voxel size along image axis y
+registration.csv,voxel_z_mm,mm,MRI label map (myocardium.nrrd),MRI voxel size along image axis z
+registration.csv,n_x,-,MRI label map (myocardium.nrrd),MRI matrix size along image axis x
+registration.csv,n_y,-,MRI label map (myocardium.nrrd),MRI matrix size along image axis y
+registration.csv,n_z,-,MRI label map (myocardium.nrrd),MRI matrix size along image axis z
+<pv_file>.csv,lv_volume_mL,mL,PV file of this folder,LV cavity volume segmented from MRI (incl. port lumens; = opt.feb)
+<pv_file>.csv,lv_pressure_mmHg,mmHg,PV file of this folder,LV catheter pressure at the imaged phase
