@@ -133,6 +133,62 @@ def fit_thin(V, V0, P, a, b, gamma_fixed=None):
     return g, n, rel
 
 
+# ----------------------------------------------------------------------------- verification
+def verify_ode(a, b, V0=1.0, Vw=1.74, V=2.0, nsteps=4000):
+    """Independent check of the quadrature closures: integrate the radial equilibrium ODE in
+    the current configuration (RK4 in r, from the stress-free outer surface inward) for the
+    thick sphere and for the plane-strain thick cylinder, and compare with P_thick_sphere and
+    with P_kappa at kappa = 1/2. Returns the two relative differences."""
+    W1 = lambda I1: 0.5 * a * np.exp(b * (I1 - 3))
+
+    def integrate(r_o, r_i, rhs):
+        h = (r_i - r_o) / nsteps          # negative: inward
+        s, r = 0.0, r_o
+        for _ in range(nsteps):
+            k1 = rhs(r, s)
+            k2 = rhs(r + h / 2, s + h / 2 * k1)
+            k3 = rhs(r + h / 2, s + h / 2 * k2)
+            k4 = rhs(r + h, s + h * k3)
+            s += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+            r += h
+        return -s                         # sigma_rr(r_i) = -P
+
+    # sphere: r^3 - R^3 = c,  lam = r/R
+    Ri, Ro = (3 * V0 / (4 * np.pi)) ** (1 / 3), (3 * (V0 + Vw) / (4 * np.pi)) ** (1 / 3)
+    ri, ro = (3 * V / (4 * np.pi)) ** (1 / 3), (3 * (V + Vw) / (4 * np.pi)) ** (1 / 3)
+    c = ri**3 - Ri**3
+
+    def rhs_sphere(r, s):
+        lam = r / (r**3 - c) ** (1 / 3)
+        return 2 * 2 * W1(2 * lam**2 + lam**-4) * (lam**2 - lam**-4) / r   # d sigma_rr/dr = 2 (s_tt - s_rr)/r
+
+    P_ode = integrate(ro, ri, rhs_sphere)
+    d_sphere = abs(P_ode / P_thick_sphere(np.array([V]), V0, Vw, a, b, 64)[0] - 1)
+
+    # plane-strain cylinder per unit length: volumes pi R^2;  r^2 - R^2 = c,  lam_t = r/R, lam_r = R/r
+    Ri, Ro = np.sqrt(V0 / np.pi), np.sqrt((V0 + Vw) / np.pi)
+    ri, ro = np.sqrt(V / np.pi), np.sqrt((V + Vw) / np.pi)
+    c = ri**2 - Ri**2
+
+    def rhs_cyl(r, s):
+        lt = r / np.sqrt(r**2 - c)
+        lr = 1 / lt
+        return 2 * W1(lt**2 + 1 + lr**2) * (lt**2 - lr**2) / r              # d sigma_rr/dr = (s_tt - s_rr)/r
+
+    P_ode = integrate(ro, ri, rhs_cyl)
+    d_cyl = abs(P_ode / P_kappa(np.array([V]), V0, Vw, a, b, 0.5, 64)[0] - 1)
+    return d_sphere, d_cyl
+
+
+def spheroid_gamma_eff(r, c, t):
+    """Effective thickness ratio of a truncated prolate spheroid as a thick sphere sees it.
+    Assumption: cavity = half prolate spheroid (equatorial radius r, polar semi-axis c) cut at
+    the equatorial plane; epicardium = spheroid with semi-axes r + t and c + t."""
+    V0 = (2 / 3) * np.pi * r**2 * c
+    Vw = (2 / 3) * np.pi * ((r + t) ** 2 * (c + t) - r**2 * c)
+    return (1 + Vw / V0) ** (1 / 3) - 1
+
+
 # ----------------------------------------------------------------------------- study
 def run(tables_dir=None, figures_dir=None):
     a, b, V0 = A_HO, B_HO, 1.0
@@ -148,6 +204,14 @@ def run(tables_dir=None, figures_dir=None):
     out["gl5"] = np.max(np.abs(P_thick_sphere(Vq, V0, Vw, a, b, 5) / ref - 1))
     print(f"kappa=1/3 vs exact sphere : max rel diff {out['kappa_check']:.1e}")
     print(f"3-/5-point Gauss vs 64    : max rel diff {out['gl3']:.1e} / {out['gl5']:.1e}")
+    out["ode_sphere"], out["ode_cyl"] = verify_ode(a, b)
+    print(f"radial-ODE check (V = 2 V0, Vw/V0 = 1.74): sphere {out['ode_sphere']:.1e}, plane-strain cylinder vs kappa=1/2 {out['ode_cyl']:.1e}")
+    # descriptor map for the truncated-spheroid cohort (radius 0.94-4.34 cm, height ~8.1 cm, t 0.4-0.6 cm)
+    ar = np.linspace(1.75, 9.1, 50)
+    out["desc"] = {tr: spheroid_gamma_eff(1.0, ar, tr) / tr for tr in [0.1, 0.2, 0.3, 0.5]}
+    out["desc_ar"] = ar
+    out["desc_range"] = (min(v.min() for v in out["desc"].values()), max(v.max() for v in out["desc"].values()))
+    print(f"gamma_eff/(t/r) over the cohort shape range: {out['desc_range'][0]:.2f} - {out['desc_range'][1]:.2f}")
 
     # validity of the thin-wall approximation: relative error grows like b*gamma
     out["thin_err"] = {}
@@ -204,6 +268,12 @@ def run(tables_dir=None, figures_dir=None):
 
 
 # ----------------------------------------------------------------------------- LaTeX
+def sci(x):
+    """LaTeX math form of a small number, e.g. 6 x 10^-12."""
+    e = int(np.floor(np.log10(x)))
+    return rf"{x / 10**e:.0f}\times 10^{{{e}}}"
+
+
 def write_tables(out, d):
     os.makedirs(d, exist_ok=True)
 
@@ -249,6 +319,10 @@ def write_tables(out, d):
         f"\\newcommand{{\\numGLfive}}{{{100*out['gl5']:.3f}}}\n"
         f"\\newcommand{{\\numShareTwenty}}{{{100*out['share'][1][1]:.0f}}}\n"
         f"\\newcommand{{\\numKappaDrop}}{{{100*(1-out['kappa'][1][1]/out['kappa'][0][1]):.0f}}}\n"
+        f"\\newcommand{{\\numOdeSphere}}{{{sci(out['ode_sphere'])}}}\n"
+        f"\\newcommand{{\\numOdeCyl}}{{{sci(out['ode_cyl'])}}}\n"
+        f"\\newcommand{{\\numDescMin}}{{{out['desc_range'][0]:.2f}}}\n"
+        f"\\newcommand{{\\numDescMax}}{{{out['desc_range'][1]:.2f}}}\n"
         f"\\newcommand{{\\numAHO}}{{{A_HO:g}}}\n"
         f"\\newcommand{{\\numBHO}}{{{B_HO:g}}}\n"
     )
@@ -289,6 +363,7 @@ def _ref(ax, y=None, x=None, label=None, where=(0.02, 0.0)):
 
 
 def write_figures(out, d):
+    os.environ.setdefault("SOURCE_DATE_EPOCH", "0")   # reproducible PDF metadata
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -421,6 +496,17 @@ def write_figures(out, d):
     ax[1].set_xticks([1 / 3, 0.38, 0.42, 0.46, 0.5])
     ax[1].set_xticklabels(["1/3", "0.38", "0.42", "0.46", "1/2"])
     fig.savefig(os.path.join(d, "fig_kappa.pdf"))
+    plt.close(fig)
+
+    # --- 6. descriptor map: gamma_eff / (t/r) for truncated spheroids ------------------
+    fig, ax = plt.subplots(figsize=(3.3, 2.3), constrained_layout=True)
+    for (tr, vals), c in zip(out["desc"].items(), RAMP4):
+        ax.plot(out["desc_ar"], vals, color=c, label=rf"$t/r = {tr}$")
+    ax.axhline(1.0, color=AXIS, lw=0.9)
+    ax.annotate("sphere", (1.8, 1.005), color=MUTED, fontsize=7.5, va="bottom")
+    ax.legend(loc="lower left")
+    ax.set(xlabel=r"aspect ratio $c/r$", ylabel=r"$\gamma_{\mathrm{eff}}\,/\,(t/r)$", xlim=(1.75, 9.1), ylim=(0.6, 1.05))
+    fig.savefig(os.path.join(d, "fig_gamma_eff.pdf"))
     plt.close(fig)
     print(f"wrote figures to {d}/")
 

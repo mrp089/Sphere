@@ -362,6 +362,7 @@ def write_tables(out, d):
 
 # ----------------------------------------------------------------------------- figures
 def write_figures(out, d):
+    os.environ.setdefault("SOURCE_DATE_EPOCH", "0")   # reproducible PDF metadata
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt

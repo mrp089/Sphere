@@ -20,3 +20,6 @@ Claude outputs/
 # build artifact (run make)
 roadmap/roadmap.pdf
 
+
+# macOS
+.DS_Store

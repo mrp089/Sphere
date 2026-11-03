@@ -17,6 +17,8 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
 - `scripts/kolawole_fit.py` – fits of all closures to the pressure–volume traces of the
   3D-printed phantoms of Kolawole et al. (2023), with the stiffness known or unknown;
   reads `data/kolawole23/*.csv` (LV volume and pressure at the imaged phases).
+- `scripts/klotz_check.py` – material parameters each closure needs to reproduce the
+  normalized Klotz EDPVR (in vivo passive target).
 
 ## Build
 
