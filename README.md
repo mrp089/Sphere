@@ -19,6 +19,8 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   reads `data/kolawole23/*.csv` (LV volume and pressure at the imaged phases).
 - `scripts/klotz_check.py` – material parameters each closure needs to reproduce the
   normalized Klotz EDPVR (in vivo passive target).
+- `scripts/cohort_prediction.py` – the (γ, n) map that thick-wall physics alone predicts for
+  the synthetic 3D cohort of the 3D–0D comparison, to overlay on the observed correlations.
 
 ## Build
 

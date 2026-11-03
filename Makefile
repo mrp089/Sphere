@@ -3,7 +3,7 @@
 #   make          build roadmap/roadmap.pdf
 #   make table    regenerate roadmap/tables/*.tex from scripts/thick_sphere_0d.py (numpy only)
 #   make figures  regenerate roadmap/figures/*.pdf (numpy + matplotlib)
-#   (both also run scripts/kolawole_fit.py and scripts/klotz_check.py)
+#   (both also run scripts/kolawole_fit.py, scripts/klotz_check.py, scripts/cohort_prediction.py)
 #   make check    run the script's consistency checks without writing tables
 #   make clean    remove LaTeX build files
 #   make distclean  also remove the PDF
@@ -13,6 +13,7 @@ TABLES  := roadmap/tables
 SCRIPT  := scripts/thick_sphere_0d.py
 KOLAWOLE := scripts/kolawole_fit.py
 KLOTZ    := scripts/klotz_check.py
+COHORT   := scripts/cohort_prediction.py
 PYTHON  ?= python3
 LATEXMK := latexmk -pdf -cd -interaction=nonstopmode -halt-on-error
 
@@ -20,12 +21,14 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/material_dependence.tex $(TABLES)/kappa_sensitivity.tex \
                $(TABLES)/load_share.tex $(TABLES)/kolawole_fit_data.tex $(TABLES)/kolawole_fit_rmse.tex \
                $(TABLES)/kolawole_fit_params.tex $(TABLES)/kolawole_fit_c1_free.tex $(TABLES)/kolawole_fit_c1_known.tex \
-               $(TABLES)/kolawole_fit_numbers.tex $(TABLES)/klotz_fit.tex $(TABLES)/klotz_numbers.tex
+               $(TABLES)/kolawole_fit_numbers.tex $(TABLES)/klotz_fit.tex $(TABLES)/klotz_numbers.tex \
+               $(TABLES)/cohort_numbers.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
                 $(FIGURES)/fig_kappa.pdf $(FIGURES)/fig_gamma_eff.pdf \
-                $(FIGURES)/fig_kolawole_fits.pdf $(FIGURES)/fig_kolawole_c1.pdf $(FIGURES)/fig_klotz.pdf
+                $(FIGURES)/fig_kolawole_fits.pdf $(FIGURES)/fig_kolawole_c1.pdf $(FIGURES)/fig_klotz.pdf \
+                $(FIGURES)/fig_cohort_prediction.pdf
 
 .PHONY: all pdf table figures check clean distclean
 
@@ -38,15 +41,17 @@ $(DOC).pdf: $(DOC).tex roadmap/refs.bib $(TABLE_FILES) $(FIGURE_FILES)
 
 # The generated tables and figures are committed, so the PDF builds without Python.
 # Run `make table figures` after changing the script.
-table: $(SCRIPT) $(KOLAWOLE) $(KLOTZ)
+table: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT)
 	$(PYTHON) $(SCRIPT) --tables $(TABLES)
 	$(PYTHON) $(KOLAWOLE) --tables $(TABLES)
 	$(PYTHON) $(KLOTZ) --tables $(TABLES)
+	$(PYTHON) $(COHORT) --tables $(TABLES)
 
-figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ)
+figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT)
 	$(PYTHON) $(SCRIPT) --figures $(FIGURES)
 	$(PYTHON) $(KOLAWOLE) --figures $(FIGURES)
 	$(PYTHON) $(KLOTZ) --figures $(FIGURES)
+	$(PYTHON) $(COHORT) --figures $(FIGURES)
 
 check: $(SCRIPT)
 	$(PYTHON) $(SCRIPT)

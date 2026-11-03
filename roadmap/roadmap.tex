@@ -17,6 +17,7 @@
 \input{tables/numbers.tex}
 \input{tables/kolawole_fit_numbers.tex}
 \input{tables/klotz_numbers.tex}
+\input{tables/cohort_numbers.tex}
 
 \newcommand{\dd}{\mathrm{d}}
 \newcommand{\e}{\mathrm{e}}
@@ -383,6 +384,15 @@ No new simulations are needed for the first step: compute $\gamma_{\mathrm{eff}}
   \label{fig:desc}
 \end{figure}
 
+\paragraph{Prediction for the comparison cohort.} The 3D--0D comparison slides of November 3 (file \path{Correlations0D3D_1103}) define the cohort more narrowly than the August slides: $R = 2.64 \pm 0.34$\,cm, $H = 8.11 \pm 1.08$\,cm, $T = 0.53 \pm 0.17$\,cm, the mean isotropic HO term of \citet{nikou16} with $a = \numCohA$\,kPa and $b = \numCohB$, and a haversine pressure to 50\,mmHg. Everything that thick-wall physics alone implies for that cohort can be computed before its fitted values are in hand (\path{scripts/cohort_prediction.py}): for 120 geometries drawn uniformly from the stated box, the exact thick sphere built from the volumes of the two-spheroid geometry above is inflated to 50\,mmHg with the cohort's $a$ and $b$, and the current model \cref{eq:current} is fitted to each curve with the same $a$ and $b$. \Cref{fig:cohort} shows the result. The volume descriptor is $\numCohRatioMin$--$\numCohRatioMax$ of $T/R$ over the cohort, which spans $\gamma_{\mathrm{eff}} = \numCohGeffMin$--$\numCohGeffMax$ and $\Vw/V_0 = \numCohVwRatioMin$--$\numCohVwRatioMax$. With $b = \numCohB$ the wall is so steeply exponential that every sphere reaches 50\,mmHg at $V/V_0 = \numCohVmaxMin$--$\numCohVmaxMax$ whatever its thickness, the thin-wall model with the true $\gamma_{\mathrm{eff}}$ and $n = 1$ is off by up to $\numCohThinErr\,\%$, and the fitted thin model returns $\gamma_{0\mathrm D} = \numCohGzeroMin$--$\numCohGzeroMax$ and $n = \numCohNMin$--$\numCohNMax$ with pressure misfits below $\numCohMisfit\,\%$. The map that the thick wall alone predicts is $\gamma_{0\mathrm D} \approx \numCohSlope\,\gamma_{3\mathrm D} + \numCohIcpt$ against $T/R$ (Spearman $\numCohRhoG$) and $\gamma_{0\mathrm D} \approx \numCohSlopeEff\,\gamma_{\mathrm{eff}} + \numCohIcptEff$ against the volume descriptor: a slope of about one third and a positive intercept, with perfect rank correlation. Whatever the observed correlations show beyond this, a lower rank correlation, a different slope or intercept, a trend of $n$ with $H/R$, is the shape and boundary-condition part, and the comparison with the observed values is the first thing to do once the per-case fitted $(\gamma, n)$, the mesh volumes and the pressure--volume curves are available.
+
+\begin{figure}[htb]
+  \centering
+  \includegraphics[width=\textwidth]{fig_cohort_prediction.pdf}
+  \caption{Thick-wall-only prediction for the comparison cohort ($a = \numCohA$\,kPa, $b = \numCohB$, inflation to 50\,mmHg, 120 geometries from the stated box). (a) $\gamma_{0\mathrm D}$ returned by the current model when fitted to the exact thick sphere of each geometry, against $T/R$ (blue) and against $\gamma_{\mathrm{eff}}$ (orange), with the linear fits and the 1:1 line. (b) The exponent $n$ returned by the same fits. (c) Ratio of the two descriptors against the aspect ratio.}
+  \label{fig:cohort}
+\end{figure}
+
 \subsection{Stopping rule for the passive phase}
 
 Passive inflation is an isolated loading case and should not become the whole project. The passive phase ends when the zero-fit error $e_0$ of the chosen closure is within about 10\,\% over the physiological range ($V/V_0 \lesssim 2$) across the factorial family, the identified $(\hat a,\hat b)$ are stable across loading types, and the normalized Klotz curve is reproduced. The same closure is then carried into active contraction, with the Rodero cohorts \citep{rodero21a,rodero26} and the in vivo loops as targets.
@@ -402,26 +412,74 @@ The phantoms of \citet{kolawole23} are the cleanest real-geometry test available
   \input{tables/kolawole_fit_data.tex}
 \end{table}
 
-With $a = 2C_1$ and $b \to 0$ the closures of \cref{sec:why,sec:kappa} reduce to elementary expressions. The current model \cref{eq:current} becomes
+\paragraph{Models.} With $a = 2C_1$ and $b \to 0$ the closures of \cref{sec:why,sec:kappa} reduce to elementary expressions. Each is written as a pressure $P_M(V; C_1, \theta_M)$ with the material parameter $C_1$ separated from the geometric parameters $\theta_M$. The current model \cref{eq:current} becomes
 \begin{equation}
-  P = \frac{4C_1\gamma}{\lambda}\left(1-\lambda^{-6}\right), \qquad \lambda = \left(\frac{V}{V_0}\right)^{1/(3n)},
-  \qquad \left.\frac{\dd P}{\dd V}\right|_{V_0} = \frac{8C_1\gamma}{nV_0},
+  P_{\mathrm{thin}}(V; C_1, \gamma, n) = \frac{4C_1\gamma}{\lambda}\left(1-\lambda^{-6}\right), \qquad \lambda = \left(\frac{V}{V_0}\right)^{1/(3n)},
   \label{eq:nhthin}
 \end{equation}
 the exact thick sphere \cref{eq:exact} becomes
 \begin{equation}
-  P = C_1\left[\left(\frac{4}{\lepi} + \lepi^{-4}\right) - \left(\frac{4}{\lendo} + \lendo^{-4}\right)\right],
-  \qquad \left.\frac{\dd P}{\dd V}\right|_{V_0} = \frac{8}{3}\,C_1\,\frac{\Vw}{V_0\left(V_0+\Vw\right)},
+\begin{gathered}
+  P_{\mathrm{thick}}(V; C_1, \Vw) = C_1\left[\left(\frac{4}{\lepi} + \lepi^{-4}\right) - \left(\frac{4}{\lendo} + \lendo^{-4}\right)\right],\\[2pt]
+  \lendo = \left(\frac{V}{V_0}\right)^{1/3}, \qquad \lepi = \left(\frac{V+\Vw}{V_0+\Vw}\right)^{1/3},
+\end{gathered}
   \label{eq:nh}
 \end{equation}
-the homogenized closure \cref{eq:homog} with $\bar\nu = \Vw/3$ becomes $P = \tfrac{4}{3}C_1\left(\bar\lambda^2-\bar\lambda^{-4}\right)\ln(1+\Vw/V)$, and the $\kappa$ family \cref{eq:kappaP} with $W_1 = C_1$ has the small-strain stiffness
+the homogenized closure \cref{eq:homog} with $\bar\nu = \Vw/3$ becomes
 \begin{equation}
-  \left.\frac{\dd P}{\dd V}\right|_{V_0} = \frac{8}{3}\,C_1\,\frac{\Vw}{V_0\left(V_0+\Vw\right)}\left(3 - 9\kappa + 9\kappa^2\right),
+  P_{\mathrm{hom}}(V; C_1, \Vw) = \frac{4}{3}C_1\left(\bar\lambda^2-\bar\lambda^{-4}\right)\ln\!\left(1+\frac{\Vw}{V}\right),
+  \qquad \bar\lambda = \left(\frac{V + \Vw/3}{V_0 + \Vw/3}\right)^{1/3},
+  \label{eq:nhhomog}
+\end{equation}
+and the $\kappa$ family \cref{eq:kappaP} with $W_1 = C_1$ and the layer kinematics \cref{eq:kappakin} becomes
+\begin{equation}
+  P_{\kappa}(V; C_1, \Vw, \kappa) = 2C_1\int_0^{\Vw}\frac{\kappa\left(\lambda_c^2-\lambda_r^2\right) + (1-2\kappa)\left(\lambda_l^2-\lambda_r^2\right)}{V+\nu}\,\dd\nu .
+  \label{eq:nhkappaP}
+\end{equation}
+Their small-strain chamber stiffnesses are
+\begin{equation}
+  \left.\frac{\dd P}{\dd V}\right|_{V_0} =
+  \frac{8C_1\gamma}{nV_0}, \quad
+  \frac{8}{3}C_1\frac{\Vw}{V_0(V_0+\Vw)}, \quad
+  \frac{8}{3}C_1\frac{\ln(1+\Vw/V_0)}{V_0+\Vw/3}, \quad
+  \frac{8}{3}C_1\frac{\Vw}{V_0(V_0+\Vw)}\left(3-9\kappa+9\kappa^2\right),
   \label{eq:nhkappa}
 \end{equation}
-which equals the sphere at $\kappa = 1/3$ and falls to $0.75$ of it at $\kappa = 1/2$. For a linear material at small strain, kinematic anisotropy can therefore soften the sphere by at most 25\,\%. The endocardial stretch in the experiments stays below $1.04$, so each curve carries essentially one number, its slope, plus a weak curvature.
+respectively, so at the strains of the experiment (endocardial stretch below $1.04$) each curve carries essentially one number, its slope, times a weak curvature. The last expression equals the sphere at $\kappa = 1/3$ and falls to $0.75$ of it at $\kappa = 1/2$: for a linear material at small strain, kinematic anisotropy can soften the sphere by at most 25\,\%.
 
-Seven model variants are fitted: the thin sphere with $\gamma$ at $n = 1$; the thin sphere with $\gamma$ and $n$ (the current model, $n$ bounded to $[0.5, 3]$ as in the identifiability study of the August slides); the thick sphere with $\Vw$ free; the thick sphere with the nominal $\Vw$ and nothing free (the zero-fit prediction); the homogenized closure with $\Vw$ free; the $\kappa$ family with the nominal $\Vw$ and $\kappa \in [1/3, 1/2]$ free; and the $\kappa$ family at its softest member $\kappa = 1/2$ with $\Vw$ free. Each is run in three stiffness scenarios: S1, $C_1$ known from the tensile tests and the geometry fitted per phantom (and once as a single geometry shared by the three g1 phantoms); S2, $C_1$ and geometry both unknown, reported as the profile of the misfit over $C_1$; S3, $C_1$ unknown and the geometry known, either as the nominal wall volume without any calibration or as the geometry calibrated on a partner phantom of the same mould whose $C_1$ is known. Since every variant is linear in $C_1$, the S3 estimate is a closed-form least-squares scale factor. Misfits are least squares on the pressure normalized by its maximum; errors are reported as the RMSE in mmHg over the loaded points.
+\paragraph{Minimization problems.} Phantom $k$ has measured points $(V_i^k, P_i^k)$, $i = 1,\dots,N_k$, with $P_1^k = 0$ at $V_1^k = V_0^k$. For a model $M$ the misfit is the least-squares distance normalized by the peak pressure of that phantom,
+\begin{equation}
+  J_k(C_1, \theta; M) = \sum_{i:\,P_i^k > 0}\left[\frac{P_M(V_i^k; C_1, \theta) - P_i^k}{\max_i P_i^k}\right]^2,
+  \label{eq:kolJ}
+\end{equation}
+and the reported error is the RMSE of $P_M - P_i^k$ in mmHg over the loaded points. The problems solved are:
+\begin{enumerate}[leftmargin=3.2em]
+  \item[(S1)] \textbf{Stiffness known, geometry per phantom.} With $C_1 = C_1^{\mathrm{GT},k}$ from the tensile tests,
+    \begin{equation}
+      \theta_k^\ast = \arg\min_{\theta}\; J_k\!\left(C_1^{\mathrm{GT},k}, \theta; M\right)
+      \label{eq:S1}
+    \end{equation}
+    for $M$ and $\theta$ in: \cref{eq:nhthin} with $\theta = \gamma$ at $n = 1$; \cref{eq:nhthin} with $\theta = (\gamma, n)$, $n \in [0.5, 3]$ (the current model); \cref{eq:nh} with $\theta = \Vw$; \cref{eq:nhhomog} with $\theta = \Vw$; \cref{eq:nhkappaP} with $\theta = \kappa \in [1/3, 1/2]$ at $\Vw = \Vw^{\mathrm{nom}}$; and \cref{eq:nhkappaP} with $\theta = \Vw$ at $\kappa = 1/2$. The zero-fit prediction is \cref{eq:nh} at $\Vw = \Vw^{\mathrm{nom}}$ with nothing minimized. Solved by Levenberg--Marquardt on unbounded reparametrizations ($\gamma, \Vw$ through $\exp$; $n, \kappa$ through a logistic map onto their bounds).
+  \item[(S1b)] \textbf{Stiffness known, geometry shared by a mould.} For the three g1 phantoms,
+    \begin{equation}
+      \theta^\ast = \arg\min_{\theta}\;\sum_{k \in \mathrm{g1}} J_k\!\left(C_1^{\mathrm{GT},k}, \theta; M\right),
+      \label{eq:S1b}
+    \end{equation}
+    same $M$ and $\theta$ as in (S1); the error of each phantom at the shared $\theta^\ast$ is reported.
+  \item[(S2)] \textbf{Stiffness and geometry unknown (identifiability profile).} For the thick, homogenized and $\kappa$ models (\cref{eq:nh,eq:nhhomog,eq:nhkappaP}) and $C_1/C_1^{\mathrm{GT},k}$ on a logarithmic grid in $[0.25, 4]$,
+    \begin{equation}
+      \tilde J_k(C_1; M) = \min_{\theta}\; J_k(C_1, \theta; M),
+      \label{eq:S2}
+    \end{equation}
+    reported as the location of its minimum and the interval of $C_1$ over which the RMSE stays within 10\,\% of its minimum. For \cref{eq:nhthin}, $P_{\mathrm{thin}} \propto C_1\gamma$, so $\tilde J_k$ is constant in $C_1$ and the problem is degenerate by construction.
+  \item[(S3)] \textbf{Stiffness unknown, geometry known.} With $\hat\theta$ given, every model is linear in $C_1$, $P_M(V; C_1, \hat\theta) = C_1\,f_M(V; \hat\theta)$, and
+    \begin{equation}
+      C_1^\ast = \arg\min_{C_1}\; J_k(C_1, \hat\theta; M) = \frac{\sum_i f_M(V_i^k; \hat\theta)\,P_i^k}{\sum_i f_M(V_i^k; \hat\theta)^2}
+      \label{eq:S3}
+    \end{equation}
+    in closed form, with either (S3a) $\hat\theta = \Vw^{\mathrm{nom}}$ in \cref{eq:nh} and no calibration, for all four phantoms, or (S3b) $\hat\theta = \theta_j^\ast$ from (S1) of a partner phantom $j \neq k$ of the same mould, for the g1 phantoms and the six $M$ of (S1).
+\end{enumerate}
+The ratio $C_1^\ast/C_1^{\mathrm{GT},k}$ is the quantity reported for (S3). In the tables that follow, S1 covers (S1) and (S1b), S2 is (S2), and S3 is (S3a) and (S3b).
 
 \subsection{Stiffness known}
 
@@ -505,12 +563,12 @@ Four things follow. Every closure reproduces the Klotz curve to within $\numKlot
 
 \section{Next steps}
 
-Done with the data in hand, in this version: the phantom fits with the stiffness known and unknown (\cref{sec:kolawole}); the Klotz check and a default in vivo parameter set for the thick sphere (\cref{sec:klotz}); the closed forms of closures 1 and 3 verified against radial-equilibrium ODE integrations (\cref{app:repo}); the descriptor correction for the truncated-spheroid cohort anticipated (\cref{sec:reanalysis}).
+Done with the data in hand, in this version: the phantom fits with the stiffness known and unknown (\cref{sec:kolawole}); the Klotz check and a default in vivo parameter set for the thick sphere (\cref{sec:klotz}); the closed forms of closures 1 and 3 verified against radial-equilibrium ODE integrations (\cref{app:repo}); the descriptor correction and the thick-wall-only $(\gamma, n)$ map predicted for the comparison cohort (\cref{sec:reanalysis}).
 
 Waiting on data or simulations:
 \begin{enumerate}
   \item Implement closure 1 in the calibration code and verify it against a 3D thick-sphere inflation (pressure load, symmetry constraints only).
-  \item Re-analyze the existing cohort as in \cref{sec:reanalysis} with its pressure--volume curves and mesh volumes; record the sign of the residual.
+  \item Re-analyze the comparison cohort as in \cref{sec:reanalysis}: overlay the observed $(\gamma, n)$ correlations on the thick-wall-only prediction of \cref{fig:cohort}, then refit the pressure--volume curves with closure 1 at the mesh volumes; record the sign of the residual.
   \item Run the factorial study, exporting volume-averaged stretches and stresses for the chain decomposition.
   \item Test closures 2 and 3 on the family; fit $\kappa$ or $g_{\mathrm{endo}}/g_{\mathrm{epi}}$ once and test transfer across $b$ and base conditions.
   \item Close the phantom test of \cref{sec:kolawole} with the segmented LV wall volumes and the pressure uncertainty.
@@ -542,7 +600,7 @@ which is \cref{eq:current} with $n=1$. The next term in the expansion is proport
 \section{Repository and numerics}
 \label{app:repo}
 
-The document is built with \texttt{make} from the repository root (\texttt{latexmk}, \texttt{pdflatex}, \texttt{bibtex}). \texttt{make table} regenerates the tables and the numerical macros in \path{roadmap/tables/} from \path{scripts/thick_sphere_0d.py} and \path{scripts/kolawole_fit.py}, which need only \texttt{numpy}; \texttt{make figures} regenerates the figures in \path{roadmap/figures/} (this needs \texttt{matplotlib}); \texttt{make clean} removes the build files. The script implements closure 1 (Gauss--Legendre in $\lambda$), closure 3 (Gauss--Legendre in $\nu$), the thin model \cref{eq:current}, the load share, and a Levenberg--Marquardt fit with a finite-difference Jacobian; all parameters are kept positive through an exponential reparametrization. The consistency checks it prints are: $\kappa = 1/3$ reproduces \cref{eq:exact} to round-off, 3- and 5-point quadrature errors, and the thin-wall errors quoted above. Two independent checks integrate the radial equilibrium ODE in the current configuration (fourth-order Runge--Kutta from the stress-free outer surface inward, with the stretch field from incompressibility): for the thick sphere at $V = 2V_0$, $\Vw/V_0 = 1.74$, $b = \numBHO$ the pressure agrees with \cref{eq:exact} to $\numOdeSphere$, and for the plane-strain thick cylinder it agrees with the $\kappa$ family at $\kappa = 1/2$ to $\numOdeCyl$, which confirms the two exact limits claimed in \cref{sec:kappa}. The scripts \path{scripts/kolawole_fit.py} and \path{scripts/klotz_check.py} produce \cref{sec:kolawole,sec:klotz}.
+The document is built with \texttt{make} from the repository root (\texttt{latexmk}, \texttt{pdflatex}, \texttt{bibtex}). \texttt{make table} regenerates the tables and the numerical macros in \path{roadmap/tables/} from \path{scripts/thick_sphere_0d.py} and \path{scripts/kolawole_fit.py}, which need only \texttt{numpy}; \texttt{make figures} regenerates the figures in \path{roadmap/figures/} (this needs \texttt{matplotlib}); \texttt{make clean} removes the build files. The script implements closure 1 (Gauss--Legendre in $\lambda$), closure 3 (Gauss--Legendre in $\nu$), the thin model \cref{eq:current}, the load share, and a Levenberg--Marquardt fit with a finite-difference Jacobian; all parameters are kept positive through an exponential reparametrization. The consistency checks it prints are: $\kappa = 1/3$ reproduces \cref{eq:exact} to round-off, 3- and 5-point quadrature errors, and the thin-wall errors quoted above. Two independent checks integrate the radial equilibrium ODE in the current configuration (fourth-order Runge--Kutta from the stress-free outer surface inward, with the stretch field from incompressibility): for the thick sphere at $V = 2V_0$, $\Vw/V_0 = 1.74$, $b = \numBHO$ the pressure agrees with \cref{eq:exact} to $\numOdeSphere$, and for the plane-strain thick cylinder it agrees with the $\kappa$ family at $\kappa = 1/2$ to $\numOdeCyl$, which confirms the two exact limits claimed in \cref{sec:kappa}. The scripts \path{scripts/kolawole_fit.py}, \path{scripts/klotz_check.py} and \path{scripts/cohort_prediction.py} produce \cref{sec:kolawole,sec:klotz} and the cohort prediction of \cref{sec:reanalysis}.
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
