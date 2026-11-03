@@ -25,7 +25,8 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   `data/cohort/` (3D pressure–volume curves and the supplied fits of the current model):
   observed map vs. the thick-wall-only prediction, zero fit of the exact sphere, one- and
   two-coefficient repairs with every closure, local exponents, and a two-degree-of-freedom
-  membrane spheroid as a first check of closure 4.
+  membrane spheroid as a first check of closure 4; the appendix figures show all 25 curves
+  with every fit and their residuals.
 - `data/kolawole23/`, `data/cohort/` – the input data, each with a README.
 
 ## Build

@@ -54,14 +54,16 @@ def load_cohort():
     """One dict per case with the geometry, the four fitted scenarios and the 3D loading curve."""
     scen = {k: read_csv(f) for k, f in [("gn", "phase1_fits.csv"), ("ab", "phase1_fits_D.csv"),
                                         ("g", "phase1_fits_gamma_only.csv"), ("n", "phase1_fits_n_only.csv")]}
-    pv = {}
-    for r in read_csv("phase1_fits_pv.csv"):
-        pv.setdefault(r["case"], []).append(r)
+    pv = {k: {} for k in scen}
+    for k, f in [("gn", "phase1_fits_pv.csv"), ("ab", "phase1_fits_pv_D.csv"),
+                 ("g", "phase1_fits_pv_gamma_only.csv"), ("n", "phase1_fits_pv_n_only.csv")]:
+        for r in read_csv(f):
+            pv[k].setdefault(r["case"], []).append(r)
     cases = []
     for i, row in enumerate(scen["gn"]):
         c = row["case"]
         H, T = float(row["H_cm"]), float(row["T_cm"])
-        rows = pv[c]
+        rows = pv["gn"][c]
         V = np.array([float(r["V_mL"]) for r in rows])
         P = np.array([float(r["P_3D_mmHg"]) for r in rows])
         P0 = np.array([float(r["P_0D_mmHg"]) for r in rows])
@@ -74,6 +76,9 @@ def load_cohort():
             assert s["case"] == c
             d[k] = dict(gamma=float(s["gamma_0D"]), n=float(s["n_0D"]), a=float(s["a_0D"]) * DYN,
                         b=float(s["b_0D"]), rmse=float(s["rmse_mmHg"]))
+            rk = pv[k][c]                                   # the supplied 0D curve of this scenario
+            assert len(rk) == len(rows) and abs(float(rk[-1]["V_mL"]) - V[-1]) < 1e-6
+            d[k]["P0"] = np.array([float(r["P_0D_mmHg"]) for r in rk])
         cases.append(d)
     return cases
 
@@ -320,6 +325,11 @@ def run(tables_dir=None, figures_dir=None):
           f"{np.max(np.abs(col('V0') / col('V0g') - 1)) * 100:.2f} %")
     print(f"n_3D = 1 + Vw/(3 V0): max |diff| = {np.max(np.abs(col('n3d') - col('n3d_id'))):.1e}; "
           f"gamma_eff = {geff.min():.3f}-{geff.max():.3f}, gamma_eff/(T/R) = {(geff/TR).min():.2f}-{(geff/TR).max():.2f}")
+    chk_all = max(float(np.max(np.abs(P_thin(d["V"], d["V0"], d[k]["gamma"], d[k]["n"], d[k]["a"], d[k]["b"]) / MMHG - d[k]["P0"])))
+                  for d in cases for k in ("gn", "ab", "g", "n"))
+    print(f"all four supplied 0D curves reproduce eq. (current) with their supplied parameters to {chk_all:.3f} mmHg")
+    gn_ab = max(float(np.max(np.abs(d["gn"]["P0"] - d["ab"]["P0"]))) for d in cases)
+    print(f"supplied (gamma, n)-free and (a, b)-free curves differ by at most {gn_ab:.3f} mmHg")
     print(f"current model with the fitted (gamma, n) reproduces P_0D to {np.max(col('check_thin')):.3f} mmHg; "
           f"3D hysteresis (branch volume difference at equal P) up to {100*np.max(col('hyst')):.2f} % of V0")
     print(f"V/V0 at 50 mmHg: 3D {col('vmax').min():.3f}-{col('vmax').max():.3f}, thick sphere {col('vmax_pred').min():.3f}-{col('vmax_pred').max():.3f}")
@@ -388,7 +398,7 @@ def run(tables_dir=None, figures_dir=None):
     print("membrane spheroid (uniform rounding) / membrane sphere, same V0 and Vw, at the probes:")
     for c in CORNERS:
         print(f"  {c:11s}: " + ", ".join(f"{x:.2f}" for x in memb[c]["ratio"]) + f"   (lc {memb[c]['lc'][-1]:.3f}, ll {memb[c]['ll'][-1]:.3f} at 50 mmHg)")
-    out = dict(cases=cases, memb=memb, cg=cg, cn=cn, rg=rg, rn=rn, cgp=cgp, a3=a3, b3=b3,
+    out = dict(cases=cases, memb=memb, cg=cg, cn=cn, rg=rg, rn=rn, cgp=cgp, a3=a3, b3=b3, chk_all=chk_all, gn_ab=gn_ab,
                a_joint=a_joint, b_joint=b_joint, joint_rmse=joint_rmse, cnn=cnn, rnn=rnn, win=win)
     if tables_dir:
         write_tables(tables_dir, out)
@@ -494,6 +504,8 @@ def write_tables(outdir, o):
         w("numCRGeffRatioMin", f"{(geff/TR).min():.2f}"); w("numCRGeffRatioMax", f"{(geff/TR).max():.2f}")
         w("numCRVwRatioMin", f"{(col('Vw')/col('V0')).min():.2f}"); w("numCRVwRatioMax", f"{(col('Vw')/col('V0')).max():.2f}")
         w("numCRcheckThin", f"{np.max(col('check_thin')):.2f}")
+        w("numCRcheckAll", f"{o['chk_all']:.2f}")
+        w("numCRgnabDiff", f"{o['gn_ab']:.2f}")
         w("numCRhyst", f"{100*np.max(col('hyst')):.1f}")
         w("numCRvmaxMin", f"{col('vmax').min():.2f}"); w("numCRvmaxMax", f"{col('vmax').max():.2f}")
         w("numCRvmaxPredMin", f"{col('vmax_pred').min():.2f}"); w("numCRvmaxPredMax", f"{col('vmax_pred').max():.2f}")
@@ -739,6 +751,71 @@ def write_figures(outdir, o):
     ax[1].set(xlabel=r"$H/R$", ylabel="contribution", ylim=(-1.0, 2.9), title=r"(b) decomposition, $T/R$ light$\to$dark")
     fig.savefig(os.path.join(outdir, "fig_cohort_ridge.pdf"))
     plt.close(fig)
+
+    # --- appendix: all 25 pressure-volume curves with every fitted curve, and the residuals ----------
+    YELLOW = "#eda100"                                    # fourth categorical slot of the palette
+    # the supplied fits of the current model, read from data/cohort/phase1_fits_pv*.csv
+    # ((gamma, n) free drawn wide underneath: it coincides with (a, b) free in every case)
+    current = [("gn", r"$\gamma, n$ free", BLUE, "-", 2.4), ("ab", r"$a, b$ free", ORANGE, (0, (3, 2)), 1.1),
+               ("n", r"$n$ only", AQUA, "-", 1.1), ("g", r"$\gamma$ only", INK2, (0, (1, 1.5)), 1.2)]
+
+    def closure_curves(d, Vl):
+        V0, Vw, a, b = d["V0"], d["Vw"], a3, b3
+        return [("zero fit", P_thick_sphere(Vl, V0, Vw, a, b) / MMHG, INK2, (0, (1, 1.5)), 1.2),
+                (r"$V_w$ free", P_thick_sphere(Vl, V0, d["vw_fit"], a, b) / MMHG, BLUE, "-", 1.1),
+                (r"$n$ on sphere", P_thick_n(Vl, V0, Vw, a, b, d["nthick_fit"]) / MMHG, AQUA, "-", 1.1),
+                (r"$\kappa \geq 1/2$", P_kappa(Vl, V0, Vw, a, b, d["kappa_fit"]) / MMHG, ORANGE, "-", 1.1),
+                (r"$\kappa \leq 1/2$", P_kappa(Vl, V0, Vw, a, b, d["kappa_lo"]) / MMHG, ORANGE, (0, (5, 1.5, 1, 1.5)), 1.1),
+                (r"$b$ eff.", P_thick_sphere(Vl, V0, Vw, a, d["b_fit"]) / MMHG, YELLOW, "-", 1.1),
+                (r"$(a, b)$ eff.", P_thick_sphere(Vl, V0, Vw, d["a_fit"], d["b2_fit"]) / MMHG, RAMP5[4], (0, (3, 2)), 1.1),
+                (r"$(\gamma, n)$, loading", P_thin(Vl, V0, d["gl_fit"], d["nl_fit"], a, b) / MMHG, RAMP5[0], (0, (3, 2)), 1.1)]
+
+    def grid(fname, kind, residual, ylim):
+        fig, axs = plt.subplots(len(Hs), len(Ts), figsize=(6.5, 7.7), sharex=True, sharey=True, constrained_layout=True)
+        for i, h in enumerate(Hs):
+            for j, t in enumerate(Ts):
+                ax = axs[i, j]
+                d = by_case[f"H{h:g}_T{t:g}"]
+                Vl, Pl = d["V"][d["load"]], d["P"][d["load"]]
+                x = Pl if residual else Vl / d["V0"]
+                if kind == "current":
+                    curves = [(lab, d[k]["P0"][d["load"]], c, ls, lw) for k, lab, c, ls, lw in current]
+                else:
+                    curves = closure_curves(d, Vl)
+                if residual:
+                    ax.axhline(0, color=INK, lw=1.0, zorder=1)                 # the 3D curve
+                else:
+                    ax.plot(x, Pl, color=INK, lw=1.6, label="3D", zorder=5)
+                for lab, Pf, c, ls, lw in curves:
+                    if residual and lab == "zero fit":
+                        continue
+                    ax.plot(x, Pf - Pl if residual else Pf, color=c, ls=ls, lw=lw, label=lab, zorder=6 if lw < 2 else 4)
+                ax.tick_params(labelsize=6)
+                if residual:
+                    ax.set(xlim=(0, 50), ylim=ylim)
+                    ax.set_xticks([0, 20, 40])
+                else:
+                    ax.set(xlim=(1.1, 1.47), ylim=ylim)
+                    ax.set_xticks([1.1, 1.2, 1.3, 1.4])
+                if i == 0:
+                    ax.set_title(rf"$T = {t:g}$ cm, $T/R = {t / R_COH:.2f}$", fontsize=6.5, pad=3, loc="center")
+                if j == len(Ts) - 1:
+                    ax.annotate(rf"$H = {h:g}$ cm, $H/R = {h / R_COH:.2f}$", (1.06, 0.5), xycoords="axes fraction",
+                                rotation=270, va="center", ha="left", fontsize=6.5, color=INK2, annotation_clip=False)
+                if i == len(Hs) - 1:
+                    ax.set_xlabel(r"$P_{3\mathrm{D}}$ [mmHg]" if residual else r"$V/V_0$", fontsize=7)
+                if j == 0:
+                    ax.set_ylabel(r"$P_{\mathrm{fit}} - P_{3\mathrm{D}}$ [mmHg]" if residual else r"$P$ [mmHg]", fontsize=7)
+        handles, labels = axs[0, 0].get_legend_handles_labels()
+        fig.legend(handles, labels, loc="outside upper center", ncol=min(len(labels), 4 if residual else 5), fontsize=6.5,
+                   handlelength=2.2, columnspacing=1.2, frameon=False)
+        fig.savefig(os.path.join(outdir, fname))
+        plt.close(fig)
+
+    grid("fig_cohort_pv_current.pdf", "current", False, (0, 60))
+    grid("fig_cohort_pv_closures.pdf", "closures", False, (0, 60))
+    grid("fig_cohort_res_current.pdf", "current", True, (-6.5, 6.5))
+    grid("fig_cohort_res_closures.pdf", "closures", True, (-9, 9))
     print(f"wrote figures to {outdir}/")
 
 

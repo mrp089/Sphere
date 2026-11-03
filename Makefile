@@ -33,7 +33,9 @@ FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.
                 $(FIGURES)/fig_kappa.pdf $(FIGURES)/fig_gamma_eff.pdf \
                 $(FIGURES)/fig_kolawole_fits.pdf $(FIGURES)/fig_kolawole_c1.pdf $(FIGURES)/fig_klotz.pdf \
                 $(FIGURES)/fig_cohort_prediction.pdf $(FIGURES)/fig_cohort_observed.pdf \
-                $(FIGURES)/fig_cohort_zerofit.pdf $(FIGURES)/fig_cohort_refits.pdf $(FIGURES)/fig_cohort_ridge.pdf
+                $(FIGURES)/fig_cohort_zerofit.pdf $(FIGURES)/fig_cohort_refits.pdf $(FIGURES)/fig_cohort_ridge.pdf \
+                $(FIGURES)/fig_cohort_pv_current.pdf $(FIGURES)/fig_cohort_pv_closures.pdf \
+                $(FIGURES)/fig_cohort_res_current.pdf $(FIGURES)/fig_cohort_res_closures.pdf
 
 .PHONY: all pdf table figures check clean distclean
 
