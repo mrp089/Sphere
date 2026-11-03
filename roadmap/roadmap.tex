@@ -3,6 +3,9 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath,amssymb,bm}
 \usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \usepackage{caption}
 \usepackage{enumitem}
 \usepackage{graphicx}
@@ -332,6 +335,72 @@ The unloaded volume is never observed in vivo, so $V_0$ is an identified paramet
 with $A_n = 28.2\mmHg$, $B_n = 2.79$ and $P_m$ in mmHg. A 0D model with physiological $\Vw/V_0 \approx 2$ and literature $(a,b)$ should reproduce the normalized Klotz curve within the published scatter; if it does, that is a generalization result in its own right.
 
 The pericardium and the right ventricle enter as an external pressure on the epicardium, $P \to P - P_{\mathrm{peri}}$ in the boundary condition of \cref{eq:Pvol}, with $P_{\mathrm{peri}}$ an exponential function of the total heart volume. The base moves in vivo, which is a reason to prefer closures 3 and 4 over a fixed-base correction fitted to the synthetic cohort.
+
+\subsection{Summary of the closures and their parameters}
+\label{sec:summary}
+
+\Cref{tab:models} collects the closures with their two ingredients, the stretch--volume (kinematic) closure and the stress--pressure (equilibrium) closure, and \cref{tab:params} lists every parameter with its physical meaning, where it comes from, and what a single pressure--volume curve can and cannot identify about it. The identifiability column summarizes \cref{sec:why}, the phantom fits (\cref{sec:kolawole}) and the Klotz check (\cref{sec:klotz}).
+
+\begin{table}[p]
+  \centering
+  \caption{The 0D closures. $\sigma \equiv \sigma_{\theta\theta}-\sigma_{rr}$ is the Cauchy stress difference of the isotropic wall, $r(\nu) = (V+\nu)/(V_0+\nu)$ the enclosed-volume ratio of the layer at wall-volume coordinate $\nu\in[0,\Vw]$, and the last column gives the small-strain chamber stiffness $\dd P/\dd V$ at $V_0$ for a neo-Hookean wall ($C_1 = a/2$).}
+  \label{tab:models}
+  \footnotesize\setlength{\tabcolsep}{4pt}\renewcommand{\arraystretch}{1.15}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.0cm}YY>{\raggedright\arraybackslash}p{3.9cm}@{}}
+    \toprule
+    model & stretch--volume closure & stress--pressure closure & assumptions; exact for; $\dd P/\dd V|_{V_0}$ \\
+    \midrule
+    thin sphere, current model (\cref{eq:current}) &
+    one stretch for the whole wall, $\lambda = (V/V_0)^{1/(3n)}$; $n$ rescales the volume-to-stretch map &
+    Laplace law, $P = 2\gamma\sigma/\lambda^3$ with $\gamma = t_0/R_0$ (PK2 form $\gamma\Sigma_{\mathrm{sph}} = P\lambda$) &
+    radial stress neglected, wall thin ($b\gamma \ll 1$); exact for a membrane with $n = 1$; $8C_1\gamma/(nV_0)$ \\
+    exact thick sphere, closure 1 (\cref{eq:exact}) &
+    layerwise, $\lambda(\nu) = r(\nu)^{1/3}$, $\lambda_r = \lambda^{-2}$ &
+    radial equilibrium integrated through the wall, $P = \tfrac{2}{3}\int_0^{\Vw}\sigma(\nu)\,\dd\nu/(V+\nu)$ &
+    spherical symmetry, incompressible, no residual stress; exact for a sphere of any thickness; $\tfrac{8}{3}C_1\Vw/[V_0(V_0+\Vw)]$ \\
+    homogenized stress, closure 2 (\cref{eq:homog}) &
+    one representative layer, $\bar\lambda = r(\bar\nu)^{1/3}$ with $\bar\nu = \Vw/3$ &
+    uniform $\bar\sigma$ in the same integral, $P = \tfrac{2}{3}\bar\sigma\ln(1+\Vw/V)$ &
+    transmural stress uniform (fiber architecture, residual stress, homeostasis); exact for a sphere whose residual stress makes $\sigma$ uniform; $\tfrac{8}{3}C_1\ln(1+\Vw/V_0)/(V_0+\Vw/3)$ \\
+    residual-stretch bridge (\cref{eq:residual}) &
+    $\lambda_e(\nu) = \lambda(\nu)/g(\nu)$ with a prescribed profile $g$ &
+    as closure 1 with $\sigma(\lambda_e)$ &
+    multiplicative residual stretch $\bm G = \mathrm{diag}(g^{-2},g,g)$; reduces to closure 1 for $g \equiv 1$ and to closure 2 when $g$ uniformizes $\sigma$ \\
+    $\kappa$ family, closure 3 (\cref{eq:kappaP}) &
+    layerwise anisotropic, $\lambda_c = r^{\kappa}$, $\lambda_l = r^{1-2\kappa}$, $\lambda_r = r^{-(1-\kappa)}$ &
+    work balance (one-DOF Ritz), $P = \int_0^{\Vw}[\kappa(\sigma_c-\sigma_r)+(1-2\kappa)(\sigma_l-\sigma_r)]\,\dd\nu/(V+\nu)$ &
+    same stretch state within a layer; exact for the sphere ($\kappa = 1/3$) and the plane-strain cylinder ($\kappa = 1/2$); $\tfrac{8}{3}C_1\Vw/[V_0(V_0+\Vw)]\,(3-9\kappa+9\kappa^2)$ \\
+    Ritz spheroid, closure 4 (\cref{eq:ritz}) &
+    nested spheroids, $\lambda_a = r^{\kappa}$, $\lambda_c = r^{1-2\kappa}$, stretches vary along the meridian &
+    stationary energy, $\partial U/\partial\kappa = 0$, $P = \partial U/\partial V$ &
+    two-parameter ansatz, $\kappa$ an output of the geometry; exact for the sphere; base constraint by exclusion or penalty; not yet implemented \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{table}[p]
+  \centering
+  \caption{Parameters of the closures: meaning, where the value comes from, and what one pressure--volume curve identifies about it.}
+  \label{tab:params}
+  \scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.1}
+  \begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{1.8cm}YYY@{}}
+    \toprule
+    symbol & appears in & physical meaning & where it comes from & identifiability from a PV curve \\
+    \midrule
+    $a$ [kPa] & all & stiffness scale of the isotropic exponential wall; small-strain shear modulus $\mu = a$; neo-Hookean $C_1 = a/2$ & tissue tests give the isotropic term of a fiber-reinforced law ($0.059$\,kPa in HO2009), which carries little of the organ stiffness; the 0D wall needs an effective value ($\approx 1$\,kPa to match Klotz) & only as a product with the geometry: $a\gamma$ (thin), $a\Vw/[V_0(V_0+\Vw)]$ (thick); separable once the geometry is known \\
+    $b$ & all & strain-stiffening exponent; sets how fast the wall locks up & HO2009 isotropic 8.0; Nikou 2016 mean 33.4; Klotz needs $\approx 5$ in the thick sphere & from the curvature of the curve; nearly independent of $\Vw/V_0$ (4.3--5.1 over 0.5--4) but closure dependent (3.6 thin, 4.9 thick, 6.4 homogenized) \\
+    $C_1$ [kPa] & phantoms & neo-Hookean parameter, $C_1 = a/2$ & uniaxial tests of the silicone (36--84\,kPa) & scale only; with geometry free, unidentifiable (floor at $0.43$--$0.48\,C_1$ from $\Vw\to\infty$); with geometry known, recovered within $\pm10\,\%$ \\
+    $V_0$ [mL] & all & unloaded cavity volume; sets the stretch scale $\lambda = (V/V_0)^{1/3}$ & measured in phantoms and ex vivo (zero-pressure phase); never observed in vivo, identified (Klotz: $V_0 = V_m(0.6-0.006P_m)$) & strongly coupled to $b$ and $a$ in vivo; fixed whenever it is measured \\
+    $\Vw$ [mL] & closures 1--4 & wall (myocardial) volume, $\Vw = V_0[(1+\gamma)^3-1]$ for a sphere; fixes the transmural stretch gradient and the load share & segmentation or mesh (LV mass/1.05\,g\,mL$^{-1}$); fitted values are ``effective'' and absorb shape and boundary effects (0.4 of nominal in the phantoms) & weak: the chamber stiffness saturates in $\Vw$; trades off against $a$; separable from $a$ only through curvature \\
+    $\gamma$ & thin sphere & thickness-to-radius ratio $t_0/R_0$; the volume-based equivalent is $\gamma_{\mathrm{eff}} = (1+\Vw/V_0)^{1/3}-1$ & geometry, but fitted values are a stress-weighted sliver of the wall (0.19\,$\gamma_{3\mathrm D}$+0.07 for a thick sphere at $b = 8$; 0.15 vs 0.46 in the phantoms) & only $a\gamma/n$ from the slope; with $a$ fixed, $\gamma$ and $n$ remain coupled \\
+    $n$ & thin sphere & exponent of the volume-to-stretch map, $V/V_0 = \lambda^{3n}$; introduced as a shape correction, in practice a thickness correction (1.06--1.13 for thick spheres) & fitted; no geometric counterpart & from curvature only; not identifiable from nearly linear curves (runs to its bounds) \\
+    $\bar\nu$ [mL] & closure 2 & representative layer of the homogenized wall; $\Vw/3$ in the one-fiber model & fixed by the closure & not a free parameter \\
+    $g(\nu)$, $g_{\mathrm{endo}}/g_{\mathrm{epi}}$ & bridge & residual circumferential stretch through the wall (opening-angle equivalent); $>1$ flattens the transmural gradient & opening-angle data or a homeostatic (uniform-stress) condition at a reference state & one coefficient; coupled to $\Vw$ and $b$ \\
+    $\kappa$ & closures 3--4 & ratio of circumferential to longitudinal logarithmic strain, $\varepsilon_c/\varepsilon_l = \kappa/(1-2\kappa)$; $1/3$ equibiaxial sphere, $1/2$ no longitudinal strain (cylinder-like, fixed base) & strain fields (3D or imaging), or energy stationarity in closure 4 & bounded in $[1/3,1/2]$; softens the sphere by at most 25\,\% for a linear wall; identified from kinematics, not from the pressure curve \\
+    $A_n$, $B_n$; $P_{\mathrm{peri}}$ & closure 5 & Klotz constants (28.2\,mmHg, 2.79) of the normalized EDPVR; pericardial pressure on the epicardium as a function of total heart volume & \citet{klotz06}, fixed; literature or in vivo fit & target and boundary condition, not fitted here \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \section{Validation design}
 
