@@ -36,8 +36,13 @@ the same raw data (--raw DIR if moved); not listed in columns.csv, which kolawol
                        P_endo_mm, perimeter of the cut; A_endo_mm2, enclosed area (equal to A_chamber_mm2
                        of lv_area_profile.csv below the port necks to 0.7-1.0 mm^2 median); A_circ_mm2 =
                        P^2/(4 pi), area of the circle with the same perimeter; below_neck = 1 below the
-                       lowest LV port neck. The integral of A_circ - A_endo over the chamber body is the
-                       isoperimetric reserve of the shape-reserve section of the roadmap.
+                       lowest LV port neck; t_mean_mm, t_cube_mm, t_harm_mm, the in-plane LV wall thickness
+                       (distance from the endocardial cut to the rest of the boundary of the tet10 mesh:
+                       epicardium or RV endocardium) averaged over the perimeter as <t>, <t^3>^(1/3) and
+                       <t^-3>^(-1/3); D2_share ... D6_share, D7plus_share, the shares of the Fourier modes of
+                       the radius about the centroid in the deficit A_circ - A_endo; D_fourier_ratio, the
+                       second-order deficit from these modes over the exact one (about 1 in the chamber
+                       body). The roadmap's rounding of the non-circular cross-sections uses these columns.
 
 Recommended 0D inputs: V0 = V0_LV_chamber_mL (V0 of the PV file minus the ~rigid port lumens; use
 V_LV_chamber_mL of loading.csv for the loaded phases) and Vw = Vw_LV_mL (LV free wall + septum), with

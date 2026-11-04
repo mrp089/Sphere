@@ -22,10 +22,11 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   and the other derived files) from the raw MRI segmentations and FEBio models of the authors;
   the raw data are not in the repository (see `data/kolawole23/README.md`); needs scipy and pynrrd,
   so it is not part of `make`.
-- `scripts/kolawole_perimeter.py` – perimeter and enclosed area of the unloaded LV endocardial
-  cross-sections from the FEBio models of the authors (`data/kolawole23/lv_perimeter_profile.csv`),
-  for the isoperimetric reserve of the chamber; needs the raw data (numpy only), so it is not part
-  of `make` either.
+- `scripts/kolawole_perimeter.py` – perimeter, area, in-plane wall thickness and the split of the
+  isoperimetric deficit into Fourier modes for every unloaded LV cross-section, from the FEBio
+  models of the authors (`data/kolawole23/lv_perimeter_profile.csv`), for the rounding of the
+  non-circular cross-sections in closure 4; needs the raw data (numpy only), so it is not part of
+  `make` either.
 - `scripts/klotz_check.py` – material parameters each closure needs to reproduce the
   normalized Klotz EDPVR (in vivo passive target).
 - `scripts/cohort_prediction.py` – the (γ, n) map that thick-wall physics alone predicts for
@@ -47,9 +48,10 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
 - `scripts/spheroid_fits.py` – closure 4 with one coefficient (stiffness factor `c` or the
   energy-consistent exponent `n`) on three physics bases against the phantoms and the 25-case
   cohort: zero fits, per-case coefficients, transfer across phantoms, the map of `c` on the
-  cohort geometry, and the clamped-base comparison; then the shape reserve on the phantoms with
-  the port tubes rigid or compliant, against `c` and `n` and against the isoperimetric reserve of
-  the unloaded chambers.
+  cohort geometry, and the clamped-base comparison; then, on the phantoms, the rounding of the
+  measured non-circular cross-sections (ring bending per cross-section and Fourier mode) and the
+  compliance of the port tubes with nothing fitted, and the shape reserve on its own (against `c`
+  and `n`) and on top of them.
 - `data/kolawole23/`, `data/cohort/` – the input data, each with a README.
 
 ## Build
