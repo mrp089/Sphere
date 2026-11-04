@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""
+Closure 4 (scripts/spheroid_0d.py) with one free coefficient against the silicone phantoms of
+Kolawole et al. (2023) and the 25-case 3D cohort.  Pure numpy; matplotlib for the figures only.
+
+Physics bases:   thick sphere (closure 1), spheroid with spheroidal layers (K = 0, one shape
+                 parameter kappa), spheroid with a free meridian (K = 2, the model of record).
+One coefficient: c   stiffness factor, P = c P_model(V)
+                 n   kinematic exponent, energy consistent: V_eff = V0 (V/V0)^(1/n), P = P_model(V_eff) V_eff/(n V)
+Phantoms (data/kolawole23/, neo-Hookean wall: a = 2 C1, b = 0; V0, Vw and the chamber length H
+measured; C1 references: the tensile tests and the paper's inverse FE):
+  zero fit       C1 with c = n = 1 (whole-septum and half-septum wall volume)
+  coefficient    with the tensile C1, per phantom and one value shared by all four
+  transfer       coefficient calibrated on phantom j (C1 known there), C1 of phantom i estimated with
+                 it, all 12 ordered pairs; for comparison the thick sphere with the wall-volume
+                 coefficient and the current model (gamma, n), as kolawole_fit.py
+Cohort (data/cohort/, HO wall with the 3D a and b; V0 from 3D, Vw of the two-spheroid geometry, H):
+  zero fit, coefficient per case (loading branch, least squares in mmHg), a linear map of c on T/R
+  and H/R with its leave-one-out prediction, one c for all 25, the current model refitted on the
+  loading branch.
+Each model curve is tabulated once per geometry on a uniform grid in x = ln(V/V0) and interpolated
+in ln(P/x) (n only rescales x); the interpolation is checked against direct evaluation.
+
+Usage:  python3 scripts/spheroid_fits.py [--tables DIR] [--figures DIR]
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from spheroid_0d import ThickSpheroid                                          # noqa: E402
+from thick_sphere_0d import P_thick_sphere, P_thin                             # noqa: E402
+import cohort_reanalysis as cr                                                 # noqa: E402
+import kolawole_fit as kf                                                      # noqa: E402
+
+MMHG = cr.MMHG
+N_GRID = np.linspace(0.8, 1.5, 36)               # coarse grid of n before the golden-section refinement
+BASES = ["sph", "k0", "k2"]
+VARIANTS = [("sph", "c"), ("sph", "n"), ("k0", "c"), ("k0", "n"), ("k2", "n"), ("k2", "c")]
+LABEL = {"sph": "thick sphere", "k0": "spheroid, $K = 0$", "k2": "spheroid, $K = 2$"}
+PLAIN = {"sph": "sphere", "k0": "K=0", "k2": "K=2"}
+CLAMP_CASES = ["H9.2_T0.36", "H7_T0.7"]          # thin and long, thick and short
+CLAMP_K = [4, 8, 12]
+
+
+# ----------------------------------------------------------------------------- tabulated models
+class Curve:
+    """P(V) tabulated on x = ln(V/V0) in [x1, xmax], interpolated in ln(P/x); n maps x -> x/n."""
+
+    def __init__(self, Pfun, V0, xmax, m=240):
+        self.V0 = V0
+        self.x = np.linspace(0.0, xmax, m + 1)[1:]
+        self.f = np.log(Pfun(V0 * np.exp(self.x)) / self.x)
+
+    def __call__(self, V, n=1.0):
+        x = np.log(np.asarray(V, float) / self.V0)
+        xe = x / n
+        assert np.all(xe <= self.x[-1] * (1 + 1e-12)), "volume beyond the table"
+        P = np.where(xe > 0, xe * np.exp(np.interp(xe, self.x, self.f)), 0.0)
+        return P * np.exp(xe - x) / n                                      # P(V_eff) V_eff / (n V)
+
+
+def curves(V0, Vw, H, a, b, Vmax):
+    xmax = np.log(Vmax / V0) / N_GRID[0]
+    out = {"sph": Curve(lambda V: P_thick_sphere(V, V0, Vw, a, max(b, 1e-12), npts=24), V0, xmax)}
+    for K in [0, 2]:
+        sp = ThickSpheroid(V0, Vw, H, a, b, K=K)
+        out[f"k{K}"] = Curve(lambda V, sp=sp: sp.P_raw(V)[0], V0, xmax)
+    return out
+
+
+def direct(base, V0, Vw, H, a, b, V):
+    if base == "sph":
+        return P_thick_sphere(V, V0, Vw, a, max(b, 1e-12), npts=24)
+    return ThickSpheroid(V0, Vw, H, a, b, K=int(base[1])).P_raw(V)[0]
+
+
+def ls_scale(f, P):
+    """Least-squares factor c minimizing |c f - P| and the RMSE."""
+    c = float(f @ P / (f @ f))
+    return c, cr.rmse(c * f - P)
+
+
+def fit_n(cost):
+    return cr.fit1(cost, N_GRID)
+
+
+def rng(a, fmt="{:.2f}"):
+    """Range 'min--max' for LaTeX, usable in text and in math mode."""
+    a = np.asarray(a)
+    return "\\ensuremath{" + fmt.format(a.min()) + "\\text{--}" + fmt.format(a.max()) + "}"
+
+
+# ----------------------------------------------------------------------------- phantoms
+def phantoms():
+    hearts = kf.load_hearts()
+    out = {"hearts": hearts}
+    rows = {}
+    print("phantoms: spheroid geometry from the measured V0, Vw and chamber length H (neo-Hookean, C1 = 1 kPa)")
+    for h in hearts:
+        V, P = h.V[h.loaded], h.P[h.loaded]
+        r = dict(name=h.name)
+        for key, Vw in [("w", h.Vwn), ("h", h.Vwh)]:
+            cv = curves(h.V0, Vw, h.H / 10, 2.0, 0.0, h.V.max() * 1.001)
+            sp = ThickSpheroid(h.V0, Vw, h.H / 10, 2.0, 0.0)
+            r["geo_" + key] = (sp.R, sp.T, sp.H)
+            for base in BASES:
+                f = cv[base](V) / MMHG
+                r[(base, key, "zero")], r[(base, key, "zero_rmse")] = ls_scale(f, P)
+                r[(base, key, "zero")] /= h.C1                     # C1_est / C1_tensile = c with the tensile C1
+                r[(base, key, "curve")] = cv[base]
+        for base in BASES:                                         # n with the tensile C1 (whole septum)
+            cv = r[(base, "w", "curve")]
+            r[(base, "n")], r[(base, "n_rmse")] = fit_n(lambda n: cr.rmse(h.C1 * cv(V, n) / MMHG - P))
+        r["interp_err"] = float(np.max(np.abs(direct("k2", h.V0, h.Vwn, h.H / 10, 2.0, 0.0, V) / r[("k2", "w", "curve")](V) - 1)))
+        _, th = ThickSpheroid(h.V0, h.Vwn, h.H / 10, 2.0, 0.0).P_raw(V)
+        r["theta"] = th
+        rows[h.name] = r
+        R_, T_, H_ = r["geo_w"]
+        print(f"  {h.name}: R {R_:.2f} cm, H {H_:.2f} cm, T {T_:.2f} cm (half septum {r['geo_h'][1]:.2f}), H/R {H_ / R_:.2f}, T/R {T_ / R_:.2f}; "
+              f"kappa {th[:, 0].min():.3f}-{th[:, 0].max():.3f}; interpolation check {r['interp_err']:.1e}")
+        print("     zero fit C1/C1_tensile: " + ", ".join(f"{PLAIN[b]} {r[(b, 'w', 'zero')]:.2f} (half septum {r[(b, 'h', 'zero')]:.2f})" for b in BASES)
+              + f"; inverse FE {h.C1fe / h.C1:.2f}")
+        print("     n (tensile C1): " + ", ".join(f"{PLAIN[b]} {r[(b, 'n')]:.3f} (RMSE {r[(b, 'n_rmse')]:.2f})" for b in BASES)
+              + f";  c = zero fit, RMSE " + ", ".join(f"{PLAIN[b]} {r[(b, 'w', 'zero_rmse')]:.2f}" for b in BASES))
+    out["rows"] = rows
+
+    # one coefficient shared by all four (residuals normalized by each phantom's peak pressure, as kolawole_fit.py)
+    shared = {}
+    for base in BASES:
+        f = [rows[h.name][(base, "w", "curve")](h.V[h.loaded]) / MMHG * h.C1 / h.P.max() for h in hearts]
+        y = [h.P[h.loaded] / h.P.max() for h in hearts]
+        c = float(sum(fi @ yi for fi, yi in zip(f, y)) / sum(fi @ fi for fi in f))
+        shared[(base, "c")] = (c, [cr.rmse(h.C1 * c * rows[h.name][(base, "w", "curve")](h.V[h.loaded]) / MMHG - h.P[h.loaded]) for h in hearts])
+
+        def cost(n, base=base):
+            return cr.rmse(np.concatenate([(h.C1 * rows[h.name][(base, "w", "curve")](h.V[h.loaded], n) / MMHG - h.P[h.loaded]) / h.P.max()
+                                           for h in hearts]))
+        n, _ = fit_n(cost)
+        shared[(base, "n")] = (n, [cr.rmse(h.C1 * rows[h.name][(base, "w", "curve")](h.V[h.loaded], n) / MMHG - h.P[h.loaded]) for h in hearts])
+    out["shared"] = shared
+    for (base, p), (v, e) in shared.items():
+        print(f"  shared {p} ({PLAIN[base]}): {v:.3f}, RMSE " + " / ".join(f"{x:.2f}" for x in e))
+
+    # transfer: coefficient calibrated on phantom j (tensile C1 there), C1 of phantom i estimated with it
+    tr = {}
+    for base, p in VARIANTS:
+        tr[(base, p)] = {}
+        for h in hearts:
+            V, P = h.V[h.loaded], h.P[h.loaded]
+            cv = rows[h.name][(base, "w", "curve")]
+            vals = []
+            for hp in hearts:
+                if hp is h:
+                    continue
+                if p == "c":
+                    C1 = ls_scale(cv(V) / MMHG, P)[0] / rows[hp.name][(base, "w", "zero")]
+                else:
+                    C1 = ls_scale(cv(V, rows[hp.name][(base, "n")]) / MMHG, P)[0]
+                vals.append((hp.name, C1 / h.C1, hp.geom == h.geom))
+            tr[(base, p)][h.name] = vals
+    S1 = {h.name: {v: kf.fit_geometry(v, [h], [h.C1]) for v in ["thick", "thin2"]} for h in hearts}
+    for v in ["thick", "thin2"]:
+        tr[v] = {h.name: [(hp.name, kf.fit_C1(v, h, S1[hp.name][v][0])[0] / h.C1, hp.geom == h.geom) for hp in hearts if hp is not h]
+                 for h in hearts}
+    out["S1"], out["transfer"] = S1, tr
+    for key in tr:
+        allv = np.array([x[1] for h in hearts for x in tr[key][h.name]])
+        print(f"  transfer {str(key):14s}: C1/C1_tensile {allv.min():.2f}-{allv.max():.2f} (12 ordered pairs)")
+    return out
+
+
+# ----------------------------------------------------------------------------- cohort
+def cohort():
+    cases = cr.load_cohort()
+    out = {"cases": cases}
+    for d in cases:
+        V0 = d["V0"]
+        _, Vw = cr.volumes(cr.R_COH, d["H"], d["T"])
+        d["Vw"] = Vw
+        Vl, Pl = d["V"][d["load"]], d["P"][d["load"]]
+        a, b = d["a"], d["b"]
+        d["cv"] = cv = curves(V0, Vw, d["H"], a, b, Vl.max() * 1.001)
+        cost = lambda f: cr.rmse(f / MMHG - Pl)
+        idx = [int(np.argmin(np.abs(Pl - p))) for p in cr.PROBE]
+        d["idx"] = idx
+        d["expo3d"] = cr.local_exponent(Vl, Pl, Vl[idx])
+        for base in BASES:
+            f = cv[base](Vl) / MMHG
+            d[(base, "zero")] = cr.rmse(f - Pl)
+            d[(base, "zratio")] = f[idx] / Pl[idx]
+            d[(base, "zexpo")] = cr.local_exponent(Vl, np.maximum(f, 1e-12), Vl[idx])
+            d[(base, "c")], d[(base, "c", "rmse")] = ls_scale(f, Pl)
+            d[(base, "n")], d[(base, "n", "rmse")] = fit_n(lambda n: cost(cv[base](Vl, n)))
+            for p in ["c", "n"]:
+                g = d[(base, "c")] * f if p == "c" else cv[base](Vl, d[(base, "n")]) / MMHG
+                d[(base, p, "ratio")] = g[idx] / Pl[idx]
+                d[(base, p, "expo")] = cr.local_exponent(Vl, np.maximum(g, 1e-12), Vl[idx])
+        Pd = direct("k2", V0, Vw, d["H"], a, b, Vl[1:])
+        d["interp_err"] = float(np.max(np.abs(Pd - cv["k2"](Vl[1:]))) / MMHG)
+        _, d["theta"] = ThickSpheroid(V0, Vw, d["H"], a, b).P_raw(Vl[idx])
+        z, _ = cr.lm(lambda z: (P_thin(Vl, V0, np.exp(z[0]), np.exp(z[1]), a, b) / MMHG - Pl) / 50, [np.log(0.25), np.log(1.3)])
+        d["gn_rmse"] = cost(P_thin(Vl, V0, np.exp(z[0]), np.exp(z[1]), a, b))
+    col = lambda k: np.array([d[k] for d in cases])
+    TR, HR = col("TR"), col("HR")
+    for base, p in VARIANTS:                                      # maps of the coefficient on T/R and H/R
+        y = col((base, p))
+        out[("map", base, p)] = cr.linfit2(TR, HR, y)
+    c = col(("k2", "c"))
+    for i, d in enumerate(cases):                                 # leave-one-out prediction of c from the map
+        m = np.arange(len(cases)) != i
+        cm, _ = cr.linfit2(TR[m], HR[m], c[m])
+        d["c_loo"] = cm[0] + cm[1] * d["TR"] + cm[2] * d["HR"]
+        Vl, Pl = d["V"][d["load"]], d["P"][d["load"]]
+        d["loo_rmse"] = cr.rmse(d["c_loo"] * d["cv"]["k2"](Vl) / MMHG - Pl)
+    xbl = np.sqrt(cr.R_COH * col("T")) / col("H")                 # shell boundary-layer width over chamber length
+    A = np.c_[np.ones_like(xbl), xbl]
+    kbl, *_ = np.linalg.lstsq(A, c, rcond=None)
+    res = c - A @ kbl
+    out["bl"] = (kbl, cr.rmse(res), 1 - np.sum(res**2) / np.sum((c - c.mean()) ** 2), xbl.min(), xbl.max())
+    f_all = [d["cv"]["k2"](d["V"][d["load"]]) / MMHG for d in cases]
+    p_all = [d["P"][d["load"]] for d in cases]
+    out["c_joint"] = float(sum(f @ p for f, p in zip(f_all, p_all)) / sum(f @ f for f in f_all))
+    for d, f, p in zip(cases, f_all, p_all):
+        d["joint_rmse"] = cr.rmse(out["c_joint"] * f - p)
+    print("\ncohort (loading branch, RMSE in mmHg):")
+    for base in BASES:
+        print(f"  {PLAIN[base]:6s}: zero fit {rng(col((base, 'zero')))}; c {rng(col((base, 'c')), '{:.3f}')} RMSE {rng(col((base, 'c', 'rmse')))}; "
+              f"n {rng(col((base, 'n')), '{:.3f}')} RMSE {rng(col((base, 'n', 'rmse')))}")
+    cm, rm = out[("map", "k2", "c")]
+    print(f"  K=2 c map: c = {cm[0]:.3f} + {cm[1]:.3f} T/R + {cm[2]:.4f} H/R (rms {rm:.4f}); Spearman c vs T/R {cr.spearman(TR, c):.2f}, "
+          f"vs H/R {cr.spearman(HR, c):.2f}; leave-one-out: |c error| <= {np.abs(col('c_loo') - c).max():.3f}, RMSE {rng(col('loo_rmse'))}")
+    kbl, rbl, r2, x0, x1 = out["bl"]
+    print(f"  K=2 c against the boundary-layer ratio sqrt(R T)/H ({x0:.3f}-{x1:.3f}): c = {kbl[0]:.3f} + {kbl[1]:.3f} sqrt(RT)/H, rms {rbl:.4f}, R^2 {r2:.3f}")
+    print(f"  K=2, one c = {out['c_joint']:.3f} for all 25: RMSE {rng(col('joint_rmse'))}")
+    print(f"  current model (gamma, n), loading branch: RMSE {rng(col('gn_rmse'))}")
+    for base, p in [("k2", "zero"), ("k2", "c"), ("k0", "c"), ("sph", "n")]:
+        rz = np.vstack(col((base, "zratio") if p == "zero" else (base, p, "ratio")))
+        print(f"  P/P_3D at {cr.PROBE} mmHg, {PLAIN[base]} {p}: " + ", ".join(f"{rz[:, j].min():.2f}-{rz[:, j].max():.2f}" for j in range(5)))
+    e3, e0, e2 = np.vstack(col("expo3d")), np.vstack(col(("k0", "zexpo"))), np.vstack(col(("k2", "zexpo")))
+    print("  local exponent at the probes: 3D " + ", ".join(f"{e3[:, j].min():.1f}-{e3[:, j].max():.1f}" for j in range(5))
+          + "; K=0 " + ", ".join(f"{e0[:, j].min():.1f}-{e0[:, j].max():.1f}" for j in range(5))
+          + "; K=2 " + ", ".join(f"{e2[:, j].min():.1f}-{e2[:, j].max():.1f}" for j in range(5)))
+    th = np.array([d["theta"] for d in cases])
+    print(f"  K=2 theta at 2 / 50 mmHg: kappa {th[:, 0, 0].min():.3f}-{th[:, 0, 0].max():.3f} / {th[:, -1, 0].min():.3f}-{th[:, -1, 0].max():.3f}; "
+          f"interpolation check {col('interp_err').max():.1e} mmHg")
+    # a clamped base ring in the same layered kinematics (polynomials of degree <= K in cos phi), two corner cases
+    out["clamped"] = {}
+    for name in CLAMP_CASES:
+        d = next(dd for dd in cases if dd["case"] == name)
+        Vl, Pl = d["V"][d["load"]], d["P"][d["load"]]
+        idx = d["idx"]
+        rows = {"free, $K = 2$": d["cv"]["k2"](Vl[idx]) / MMHG}
+        for K in CLAMP_K:
+            rows[f"clamped, $K = {K}$"] = ThickSpheroid(d["V0"], d["Vw"], d["H"], d["a"], d["b"], K=K, base="clamped").P_raw(Vl[idx])[0] / MMHG
+        out["clamped"][name] = {k: v / Pl[idx] for k, v in rows.items()}
+        print(f"  {name}: P_0D/P_3D at {cr.PROBE} mmHg: " + "; ".join(f"{k.replace('$', '')}: " + ", ".join(f"{x:.2f}" for x in v)
+                                                              for k, v in out["clamped"][name].items()))
+    return out
+
+
+# ----------------------------------------------------------------------------- main
+def run(tables_dir=None, figures_dir=None):
+    out = {"ph": phantoms(), "co": cohort()}
+    if tables_dir:
+        write_tables(tables_dir, out)
+    if figures_dir:
+        write_figures(figures_dir, out)
+    return out
+
+
+def summary(out):
+    """Rows of the variant table: cohort coefficient, cohort RMSE (range, median), phantom coefficient, transfer."""
+    ph, co = out["ph"], out["co"]
+    cases, hearts = co["cases"], ph["hearts"]
+    col = lambda k: np.array([d[k] for d in cases])
+    rows = []
+    for base, p in VARIANTS:
+        coef = col((base, p))
+        e = col((base, p, "rmse"))
+        pc = [ph["rows"][h.name][(base, "w", "zero")] if p == "c" else ph["rows"][h.name][(base, "n")] for h in hearts]
+        tr = [x[1] for h in hearts for x in ph["transfer"][(base, p)][h.name]]
+        rows.append((LABEL[base], f"${p}$", rng(coef, "{:.2f}" if p == "c" else "{:.3f}"), rng(e), f"{np.median(e):.2f}",
+                     rng(pc, "{:.2f}" if p == "c" else "{:.3f}"), rng(tr)))
+    e = col("loo_rmse")
+    rows.append((LABEL["k2"], "$c$ from the map", rng(col("c_loo")), rng(e), f"{np.median(e):.2f}", "", ""))
+    e = col("gn_rmse")
+    tr = [x[1] for h in hearts for x in ph["transfer"]["thin2"][h.name]]
+    rows.append(("current model", r"$\gamma, n$ (two)", "", rng(e), f"{np.median(e):.2f}", "", rng(tr)))
+    return rows
+
+
+def write_tables(d, out):
+    os.makedirs(d, exist_ok=True)
+    ph, co = out["ph"], out["co"]
+    cases, hearts = co["cases"], ph["hearts"]
+    col = lambda k: np.array([dd[k] for dd in cases])
+    with open(os.path.join(d, "spheroid_variants.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        f.write("\\begin{tabular}{llccccc}\n\\toprule\n")
+        f.write(" & & \\multicolumn{3}{c}{cohort (25 cases)} & \\multicolumn{2}{c}{phantoms (4)} \\\\\n")
+        f.write("\\cmidrule(lr){3-5}\\cmidrule(lr){6-7}\n")
+        f.write("physics & coefficient & value & RMSE [mmHg] & median & value & $C_1/C_1^{\\mathrm{tensile}}$, transfer \\\\\n\\midrule\n")
+        for r in summary(out):
+            f.write(" & ".join(r) + " \\\\\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+    with open(os.path.join(d, "spheroid_phantoms.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        f.write("\\begin{tabular}{lcccccccc}\n\\toprule\n")
+        f.write(" & & & \\multicolumn{4}{c}{zero fit, $C_1/C_1^{\\mathrm{tensile}}$ ($=c$)} & & \\\\\n\\cmidrule(lr){4-7}\n")
+        f.write("phantom & $H/R$ & $T/R$ & sphere & $K = 0$ & $K = 2$ & $K = 2$, half septum & RMSE [mmHg] & inverse FE \\\\\n\\midrule\n")
+        for h in hearts:
+            r = ph["rows"][h.name]
+            R_, T_, H_ = r["geo_w"]
+            f.write(f"{h.name.replace(',', ', ')} & {H_ / R_:.2f} & {T_ / R_:.2f} & {r[('sph', 'w', 'zero')]:.2f} & {r[('k0', 'w', 'zero')]:.2f} & "
+                    f"{r[('k2', 'w', 'zero')]:.2f} & {r[('k2', 'h', 'zero')]:.2f} & {r[('k2', 'w', 'zero_rmse')]:.2f} & {h.C1fe / h.C1:.2f} \\\\\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+    with open(os.path.join(d, "spheroid_clamped.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        f.write("\\begin{tabular}{ll" + "c" * len(cr.PROBE) + "}\n\\toprule\n")
+        f.write(" & & \\multicolumn{%d}{c}{$P_{0\\mathrm D}/P_{3\\mathrm D}$ at $P_{3\\mathrm D}$ [mmHg]} \\\\\n" % len(cr.PROBE))
+        f.write("\\cmidrule(lr){3-%d}\n" % (2 + len(cr.PROBE)))
+        f.write("case & layered field & " + " & ".join(f"{p:g}" for p in cr.PROBE) + " \\\\\n\\midrule\n")
+        for i, name in enumerate(CLAMP_CASES):
+            for j, (k, v) in enumerate(co["clamped"][name].items()):
+                f.write((name.replace("_", "\\_") if j == 0 else "") + " & " + k + " & " + " & ".join(f"{x:.2f}" for x in v) + " \\\\\n")
+            if i < len(CLAMP_CASES) - 1:
+                f.write("\\midrule\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+    # numbers
+    rws = ph["rows"]
+    pz = lambda base, key="w": [rws[h.name][(base, key, "zero")] for h in hearts]
+    trv = lambda key: [x[1] for h in hearts for x in ph["transfer"][key][h.name]]
+    cm, rm = co[("map", "k2", "c")]
+    nm, rnm = co[("map", "k2", "n")]
+    rz2, rc2 = np.vstack(col(("k2", "zratio"))), np.vstack(col(("k2", "c", "ratio")))
+    e3, e0, e2 = np.vstack(col("expo3d")), np.vstack(col(("k0", "zexpo"))), np.vstack(col(("k2", "zexpo")))
+    th = np.array([dd["theta"] for dd in cases])
+    nums = {
+        "PhZeroSph": rng(pz("sph")), "PhZeroKz": rng(pz("k0")), "PhZeroKtwo": rng(pz("k2")), "PhZeroKtwoHalf": rng(pz("k2", "h")),
+        "PhRmseKtwo": rng([rws[h.name][("k2", "w", "zero_rmse")] for h in hearts]),
+        "PhNKtwo": rng([rws[h.name][("k2", "n")] for h in hearts], "{:.3f}"),
+        "PhSharedC": f"{ph['shared'][('k2', 'c')][0]:.2f}", "PhSharedCRmse": rng(ph["shared"][("k2", "c")][1]),
+        "PhSharedN": f"{ph['shared'][('k2', 'n')][0]:.3f}", "PhSharedNRmse": rng(ph["shared"][("k2", "n")][1]),
+        "PhTrC": rng(trv(("k2", "c"))), "PhTrN": rng(trv(("k2", "n"))), "PhTrCw": rng(trv("thick")), "PhTrThin": rng(trv("thin2")),
+        "PhTrSphC": rng(trv(("sph", "c"))), "PhFe": rng([h.C1fe / h.C1 for h in hearts]),
+        "PhKappa": rng(np.concatenate([rws[h.name]["theta"][:, 0] for h in hearts]), "{:.3f}"),
+        "CoZeroSph": rng(col(("sph", "zero")), "{:.1f}"), "CoZeroKz": rng(col(("k0", "zero")), "{:.1f}"),
+        "CoZeroKtwo": rng(col(("k2", "zero")), "{:.1f}"),
+        "CoC": rng(col(("k2", "c"))), "CoCRmse": rng(col(("k2", "c", "rmse"))), "CoCRmseMed": f"{np.median(col(('k2', 'c', 'rmse'))):.2f}",
+        "CoN": rng(col(("k2", "n")), "{:.3f}"), "CoNRmse": rng(col(("k2", "n", "rmse"))),
+        "CoKzC": rng(col(("k0", "c"))), "CoKzCRmse": rng(col(("k0", "c", "rmse"))),
+        "CoKzN": rng(col(("k0", "n")), "{:.3f}"), "CoKzNRmse": rng(col(("k0", "n", "rmse"))),
+        "CoSphN": rng(col(("sph", "n")), "{:.3f}"), "CoSphNRmse": rng(col(("sph", "n", "rmse"))),
+        "CoSphC": rng(col(("sph", "c"))), "CoSphCRmse": rng(col(("sph", "c", "rmse"))),
+        "CoMapZero": f"{cm[0]:.2f}", "CoMapTR": f"{cm[1]:.2f}", "CoMapHR": f"{-cm[2]:.3f}", "CoMapRms": f"{rm:.3f}",
+        "CoNMapZero": f"{nm[0]:.3f}", "CoNMapTR": f"{nm[1]:.3f}", "CoNMapHR": f"{nm[2]:.4f}", "CoNMapRms": f"{rnm:.4f}",
+        "CoLooErr": f"{np.abs(col('c_loo') - col(('k2', 'c'))).max():.3f}", "CoLooRmse": rng(col("loo_rmse")),
+        "CoLooRmseMed": f"{np.median(col('loo_rmse')):.2f}",
+        "CoBlIcpt": f"{co['bl'][0][0]:.2f}", "CoBlSlope": f"{co['bl'][0][1]:.1f}", "CoBlRms": f"{co['bl'][1]:.3f}",
+        "CoBlRsq": f"{co['bl'][2]:.2f}", "CoBlRange": rng([co['bl'][3], co['bl'][4]]),
+        "CoMapRsq": f"{1 - rm**2 * len(cases) / np.sum((col(('k2', 'c')) - col(('k2', 'c')).mean()) ** 2):.2f}",
+        "CoNRmseMed": f"{np.median(col(('k2', 'n', 'rmse'))):.2f}", "CoKzCRmseMed": f"{np.median(col(('k0', 'c', 'rmse'))):.2f}",
+        "CoGnMed": f"{np.median(col('gn_rmse')):.2f}",
+        "CoJointC": f"{co['c_joint']:.2f}", "CoJointRmse": rng(col("joint_rmse")), "CoGn": rng(col("gn_rmse")),
+        "CoRatioLow": rng(rz2[:, 0]), "CoRatioTop": rng(rz2[:, -1]),
+        "CoRatioCLow": rng(rc2[:, 0]), "CoRatioCMid": rng(rc2[:, 3]), "CoRatioCTop": rng(rc2[:, -1]),
+        "CoExpoThreeD": rng(e3[:, -1], "{:.1f}"), "CoExpoKz": rng(e0[:, -1], "{:.1f}"), "CoExpoKtwo": rng(e2[:, -1], "{:.1f}"),
+        "CoExpoThreeDLow": rng(e3[:, 0], "{:.1f}"), "CoExpoKtwoLow": rng(e2[:, 0], "{:.1f}"),
+        "CoKappaLow": rng(th[:, 0, 0], "{:.3f}"), "CoKappaTop": rng(th[:, -1, 0], "{:.3f}"),
+        "CoInterp": f"{col('interp_err').max():.0e}",
+    }
+    cth, ctk = co["clamped"][CLAMP_CASES[0]], co["clamped"][CLAMP_CASES[1]]
+    kmax = f"clamped, $K = {CLAMP_K[-1]}$"
+    nums.update({"ClThinLow": f"{cth[kmax][0]:.2f}", "ClThinTop": f"{cth[kmax][-1]:.2f}", "ClThickLow": f"{ctk[kmax][0]:.2f}",
+                 "ClThickTop": f"{ctk[kmax][-1]:.2f}", "ClKmax": f"{CLAMP_K[-1]}",
+                 "ClLastStep": f"{100 * max(abs(cth[kmax][-1] / cth[f'clamped, $K = {CLAMP_K[-2]}$'][-1] - 1), abs(ctk[kmax][-1] / ctk[f'clamped, $K = {CLAMP_K[-2]}$'][-1] - 1)):.1f}"})
+    with open(os.path.join(d, "spheroid_fits_numbers.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        for k, v in nums.items():
+            f.write(f"\\newcommand{{\\numSpf{k}}}{{{v}}}\n")
+    print(f"wrote {d}/spheroid_variants.tex, spheroid_phantoms.tex, spheroid_clamped.tex, spheroid_fits_numbers.tex")
+
+
+def write_figures(d, out):
+    os.environ.setdefault("SOURCE_DATE_EPOCH", "0")
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from thick_sphere_0d import _style, INK, INK2, MUTED, AXIS, BLUE, ORANGE, AQUA, RAMP5
+    YELLOW = "#eda100"
+    _style(plt)
+    os.makedirs(d, exist_ok=True)
+    ph, co = out["ph"], out["co"]
+    cases, hearts = co["cases"], ph["hearts"]
+    col = lambda k: np.array([dd[k] for dd in cases])
+    Ts, Hs = sorted(set(col("T").tolist())), sorted(set(col("H").tolist()))
+    tcol = {t: RAMP5[i] for i, t in enumerate(Ts)}
+
+    # cohort ------------------------------------------------------------------------------------
+    fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.55), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.35, 1.0, 1.0]))
+    cats = [(("sph", "n", "rmse"), "sphere\n$+n$"), (("k0", "c", "rmse"), "$K{=}0$\n$+c$"), (("k0", "n", "rmse"), "$K{=}0$\n$+n$"),
+            (("k2", "n", "rmse"), "$K{=}2$\n$+n$"), (("k2", "c", "rmse"), "$K{=}2$\n$+c$"), ("loo_rmse", "$K{=}2$\nmap $c$"),
+            ("gn_rmse", "current\n$\\gamma, n$")]
+    for i, (k, lab) in enumerate(cats):
+        e = col(k)
+        jit = np.array([(Hs.index(dd["H"]) - 2) * 0.07 for dd in cases])
+        ax[0].scatter(i + jit, e, s=7, c=[tcol[dd["T"]] for dd in cases], lw=0, zorder=3)
+        ax[0].plot([i - 0.3, i + 0.3], [np.median(e)] * 2, color=INK, lw=1.2, zorder=4)
+    ax[0].set_xticks(range(len(cats)))
+    ax[0].set_xticklabels([c[1] for c in cats], fontsize=6.6)
+    ax[0].set(ylabel="RMSE [mmHg]", ylim=(0, None), title="(a) one coefficient per case (25 cases)")
+    ax[0].axvline(5.5, color=AXIS, lw=0.8)
+    ax[0].annotate("darker: thicker wall", (0.02, 0.97), xycoords="axes fraction", fontsize=6.6, color=MUTED, va="top")
+    cm, _ = co[("map", "k2", "c")]
+    for j, Hv in enumerate(Hs):
+        m = col("H") == Hv
+        TRv, cv = col("TR")[m], col(("k2", "c"))[m]
+        o = np.argsort(TRv)
+        ax[1].plot(TRv[o], cv[o], "o", color=RAMP5[j], ms=3.2, mec="none")
+        ax[1].plot(TRv[o], cm[0] + cm[1] * TRv[o] + cm[2] * Hv / cr.R_COH, color=RAMP5[j], lw=0.9, label=f"$H/R = {Hv / cr.R_COH:.2f}$")
+    ax[1].legend(loc="upper left", fontsize=6.3, handlelength=1.4)
+    ax[1].set(xlabel="$T/R$", ylabel="stiffness factor $c$", title="(b) $c$ of the $K = 2$ spheroid")
+    for dd in cases:
+        Vl, Pl = dd["V"][dd["load"]], dd["P"][dd["load"]]
+        m = Pl > 1.0
+        g = dd[("k2", "c")] * dd["cv"]["k2"](Vl[m]) / MMHG
+        ax[2].plot(Pl[m], g / Pl[m], color=tcol[dd["T"]], lw=0.8, alpha=0.9)
+    ax[2].axhline(1.0, color=AXIS, lw=0.9, zorder=1)
+    ax[2].set(xlabel="$P_{3D}$ [mmHg]", ylabel=r"$c\,P_{K=2}\,/\,P_{3D}$", ylim=(0.7, 1.3), title="(c) what $c$ leaves")
+    fig.savefig(os.path.join(d, "fig_spheroid_cohort.pdf"))
+    plt.close(fig)
+
+    # phantoms ----------------------------------------------------------------------------------
+    hcol = {h.name: c for h, c in zip(hearts, [BLUE, ORANGE, AQUA, YELLOW])}
+    fig, ax = plt.subplots(1, 2, figsize=(7.0, 2.7), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.0, 1.25]))
+    cs = ph["shared"][("k2", "c")][0]
+    for h in hearts:
+        r = ph["rows"][h.name]
+        Vq = np.linspace(h.V0, h.V.max(), 80)
+        cvk = r[("k2", "w", "curve")]
+        ax[0].plot(h.V[h.loaded] / h.V0, h.P[h.loaded], "o", color=hcol[h.name], ms=3.5, mec="none", label=h.name)
+        ax[0].plot(Vq / h.V0, h.C1 * cvk(Vq) / MMHG, "--", color=hcol[h.name], lw=0.9)
+        ax[0].plot(Vq / h.V0, cs * h.C1 * cvk(Vq) / MMHG, color=hcol[h.name], lw=1.2)
+    ax[0].legend(loc="upper left", fontsize=6.6)
+    ax[0].set(xlabel="$V/V_0$", ylabel="$P$ [mmHg]", title=f"(a) $K = 2$ spheroid, tensile $C_1$: $c = 1$ (dashed), $c = {cs:.2f}$")
+    ax[0].title.set_fontsize(7.6)
+    rowsp = [("inverse FE (paper)", None, "fe"), ("sphere, zero fit", ("sph", "w"), "zero"), ("$K = 2$, zero fit", ("k2", "w"), "zero"),
+             ("$K = 2$, zero fit, half septum", ("k2", "h"), "zero"), ("sphere $+c_w$, transferred", "thick", "tr"),
+             ("current $(\\gamma, n)$, transferred", "thin2", "tr"), ("$K = 2$ $+n$, transferred", ("k2", "n"), "tr"),
+             ("$K = 2$ $+c$, transferred", ("k2", "c"), "tr")]
+    for i, (lab, key, kind) in enumerate(rowsp):
+        y = len(rowsp) - 1 - i
+        for j, h in enumerate(hearts):
+            yy = y + (j - 1.5) * 0.12
+            if kind == "fe":
+                ax[1].plot(h.C1fe / h.C1, yy, "o", color=hcol[h.name], ms=3.6, mec="none")
+            elif kind == "zero":
+                ax[1].plot(ph["rows"][h.name][(key[0], key[1], "zero")], yy, "o", color=hcol[h.name], ms=3.6, mec="none")
+            else:
+                v = np.array([x[1] for x in ph["transfer"][key][h.name]])
+                ax[1].plot([v.min(), v.max()], [yy, yy], color=hcol[h.name], lw=1.0)
+                ax[1].plot(v.mean(), yy, "o", color=hcol[h.name], ms=3.6, mec="none")
+    ax[1].axvline(1.0, color=AXIS, lw=0.9, zorder=1)
+    ax[1].set_yticks(range(len(rowsp)))
+    ax[1].set_yticklabels([r[0] for r in rowsp][::-1], fontsize=6.8)
+    ax[1].set(xlabel=r"$C_1$ estimate / tensile $C_1$", title="(b) stiffness estimate (transfer: mean and range over 3 partners)")
+    ax[1].title.set_fontsize(7.6)
+    ax[1].grid(axis="y", visible=False)
+    fig.savefig(os.path.join(d, "fig_spheroid_phantoms.pdf"))
+    plt.close(fig)
+
+    # appendix: all 25 cohort curves ------------------------------------------------------------
+    fig, axs = plt.subplots(5, 5, figsize=(7.0, 7.6), sharex=False, sharey=True, constrained_layout=True)
+    for dd in cases:
+        i, j = Hs.index(dd["H"]), Ts.index(dd["T"])
+        a = axs[i, j]
+        Vl, Pl = dd["V"][dd["load"]], dd["P"][dd["load"]]
+        Vq = np.linspace(dd["V0"], Vl.max(), 120)
+        a.plot(Vl / dd["V0"], Pl, color=INK, lw=1.6, label="3D (loading)")
+        a.plot(Vq / dd["V0"], dd["cv"]["k0"](Vq) / MMHG, color=AQUA, lw=0.9, ls=":", label="$K = 0$, zero fit")
+        a.plot(Vq / dd["V0"], dd["cv"]["k2"](Vq) / MMHG, color=BLUE, lw=0.9, ls="--", label="$K = 2$, zero fit")
+        a.plot(Vq / dd["V0"], dd[("k2", "c")] * dd["cv"]["k2"](Vq) / MMHG, color=ORANGE, lw=1.1, label="$K = 2$ $+c$")
+        a.set_ylim(0, 60)
+        a.annotate(f"$c = {dd[('k2', 'c')]:.2f}$\n{dd[('k2', 'c', 'rmse')]:.1f} mmHg", (0.04, 0.95), xycoords="axes fraction",
+                   fontsize=6.0, va="top", color=INK2)
+        if i == 0:
+            a.set_title(f"$T = {dd['T']:g}$ cm", fontsize=7.2)
+        if j == 0:
+            a.set_ylabel(f"$H = {dd['H']:g}$ cm\n$P$ [mmHg]", fontsize=7.2)
+        if i == 4:
+            a.set_xlabel("$V/V_0$", fontsize=7.2)
+        a.tick_params(labelsize=6.2)
+    axs[0, 0].legend(loc="center left", fontsize=5.6, bbox_to_anchor=(0.0, 0.45), handlelength=1.6)
+    fig.savefig(os.path.join(d, "fig_spheroid_pv_cohort.pdf"))
+    plt.close(fig)
+    print(f"wrote {d}/fig_spheroid_cohort.pdf, fig_spheroid_phantoms.pdf, fig_spheroid_pv_cohort.pdf")
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--tables", metavar="DIR")
+    ap.add_argument("--figures", metavar="DIR")
+    args = ap.parse_args()
+    run(args.tables, args.figures)

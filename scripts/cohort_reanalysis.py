@@ -188,22 +188,24 @@ _X64, _W64 = np.polynomial.legendre.leggauss(64)
 _PHI, _WPHI = 0.25 * np.pi * (_X64 + 1), 0.25 * np.pi * _W64      # phi in [0, pi/2]
 
 
-def membrane_spheroid(R, H, T, a, b, Vratios):
-    """Two-degree-of-freedom membrane half spheroid: uniform reference thickness T on the
-    cavity surface, deformed shape a spheroid with semi-axes lc R and ll H (circumferential
-    stretch lc, meridional stretch from the mapping), energy minimized over the shape at fixed
-    volume, P = dE/dV.  Returns P [kPa], lc, ll for each V/V0 and the membrane wall volume."""
+def membrane_spheroid(R, H, T, a, b, Vratios, tprof=None):
+    """Two-degree-of-freedom membrane half spheroid: reference thickness T (times the profile
+    tprof(phi), uniform by default) on the cavity surface, deformed shape a spheroid with
+    semi-axes lc R and ll H (circumferential stretch lc, meridional stretch from the mapping),
+    energy minimized over the shape at fixed volume, P = dE/dV.  Returns P [kPa], lc, ll for
+    each V/V0 and the membrane wall volume."""
     s, c = np.sin(_PHI), np.cos(_PHI)
     g = np.sqrt(R**2 * c**2 + H**2 * s**2)
+    t = T * (np.ones_like(s) if tprof is None else tprof(_PHI))
     dA = 2 * np.pi * R * s * g
-    Vw = T * float(np.sum(_WPHI * dA))
+    Vw = float(np.sum(_WPHI * dA * t))
     V0 = 2 / 3 * np.pi * R**2 * H
 
     def energy(lc, ll):
         lm_ = np.sqrt(lc**2 * R**2 * c**2 + ll**2 * H**2 * s**2) / g
         lr = 1 / (lm_ * lc)
         W = a / (2 * b) * (np.exp(b * (lm_**2 + lc**2 + lr**2 - 3)) - 1)
-        return T * float(np.sum(_WPHI * dA * W))
+        return float(np.sum(_WPHI * dA * t * W))
 
     def emin(V):
         f = lambda lc: energy(lc, V / (2 / 3 * np.pi * lc**2 * R**2 * H))

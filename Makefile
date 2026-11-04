@@ -4,7 +4,7 @@
 #   make table    regenerate roadmap/tables/*.tex from scripts/thick_sphere_0d.py (numpy only)
 #   make figures  regenerate roadmap/figures/*.pdf (numpy + matplotlib)
 #   (both also run scripts/kolawole_fit.py, scripts/klotz_check.py, scripts/cohort_prediction.py,
-#    scripts/cohort_reanalysis.py)
+#    scripts/cohort_reanalysis.py, scripts/spheroid_0d.py, scripts/spheroid_fits.py)
 #   make check    run the script's consistency checks without writing tables
 #   make clean    remove LaTeX build files
 #   make distclean  also remove the PDF
@@ -16,6 +16,8 @@ KOLAWOLE := scripts/kolawole_fit.py
 KLOTZ    := scripts/klotz_check.py
 COHORT   := scripts/cohort_prediction.py
 REANALYSIS := scripts/cohort_reanalysis.py
+SPHEROID   := scripts/spheroid_0d.py
+SPHFITS    := scripts/spheroid_fits.py
 PYTHON  ?= python3
 LATEXMK := latexmk -pdf -cd -interaction=nonstopmode -halt-on-error
 
@@ -27,7 +29,10 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/kolawole_fit_numbers.tex $(TABLES)/klotz_fit.tex $(TABLES)/klotz_numbers.tex \
                $(TABLES)/cohort_numbers.tex $(TABLES)/cohort_observed.tex $(TABLES)/cohort_refits.tex \
                $(TABLES)/cohort_summary.tex $(TABLES)/cohort_exponent.tex $(TABLES)/cohort_windows.tex \
-               $(TABLES)/cohort_reanalysis_numbers.tex
+               $(TABLES)/cohort_reanalysis_numbers.tex \
+               $(TABLES)/spheroid_model.tex $(TABLES)/spheroid_basis.tex $(TABLES)/spheroid_model_numbers.tex \
+               $(TABLES)/spheroid_variants.tex $(TABLES)/spheroid_phantoms.tex $(TABLES)/spheroid_clamped.tex \
+               $(TABLES)/spheroid_fits_numbers.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
@@ -37,7 +42,9 @@ FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.
                 $(FIGURES)/fig_cohort_prediction.pdf $(FIGURES)/fig_cohort_observed.pdf \
                 $(FIGURES)/fig_cohort_zerofit.pdf $(FIGURES)/fig_cohort_refits.pdf $(FIGURES)/fig_cohort_ridge.pdf \
                 $(FIGURES)/fig_cohort_pv_current.pdf $(FIGURES)/fig_cohort_pv_closures.pdf \
-                $(FIGURES)/fig_cohort_res_current.pdf $(FIGURES)/fig_cohort_res_closures.pdf
+                $(FIGURES)/fig_cohort_res_current.pdf $(FIGURES)/fig_cohort_res_closures.pdf \
+                $(FIGURES)/fig_spheroid_model.pdf $(FIGURES)/fig_spheroid_phantoms.pdf \
+                $(FIGURES)/fig_spheroid_cohort.pdf $(FIGURES)/fig_spheroid_pv_cohort.pdf
 
 .PHONY: all pdf table figures check clean distclean
 
@@ -50,22 +57,27 @@ $(DOC).pdf: $(DOC).tex roadmap/refs.bib $(TABLE_FILES) $(FIGURE_FILES)
 
 # The generated tables and figures are committed, so the PDF builds without Python.
 # Run `make table figures` after changing the script.
-table: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS)
+table: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(SPHFITS)
 	$(PYTHON) $(SCRIPT) --tables $(TABLES)
 	$(PYTHON) $(KOLAWOLE) --tables $(TABLES)
 	$(PYTHON) $(KLOTZ) --tables $(TABLES)
 	$(PYTHON) $(COHORT) --tables $(TABLES)
 	$(PYTHON) $(REANALYSIS) --tables $(TABLES)
+	$(PYTHON) $(SPHEROID) --tables $(TABLES)
+	$(PYTHON) $(SPHFITS) --tables $(TABLES)
 
-figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS)
+figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(SPHFITS)
 	$(PYTHON) $(SCRIPT) --figures $(FIGURES)
 	$(PYTHON) $(KOLAWOLE) --figures $(FIGURES)
 	$(PYTHON) $(KLOTZ) --figures $(FIGURES)
 	$(PYTHON) $(COHORT) --figures $(FIGURES)
 	$(PYTHON) $(REANALYSIS) --figures $(FIGURES)
+	$(PYTHON) $(SPHEROID) --figures $(FIGURES)
+	$(PYTHON) $(SPHFITS) --figures $(FIGURES)
 
-check: $(SCRIPT)
+check: $(SCRIPT) $(SPHEROID)
 	$(PYTHON) $(SCRIPT)
+	$(PYTHON) $(SPHEROID)
 
 clean:
 	latexmk -c -cd $(DOC).tex

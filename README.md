@@ -32,6 +32,15 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   two-coefficient repairs with every closure, local exponents, and a two-degree-of-freedom
   membrane spheroid as a first check of closure 4; the appendix figures show all 25 curves
   with every fit and their residuals.
+- `scripts/spheroid_0d.py` – closure 4: the thick-walled half spheroid with a free base ring
+  and a free meridian (layered Rayleigh–Ritz, shape from energy minimization at each volume),
+  with one stiffness factor `c`; `ThickSpheroid(V0, Vw, H, a, b, c=1.0, K=2).P(V)` returns the
+  pressure in kPa for volumes in mL. Prints its checks (hemisphere = exact thick sphere, Newton
+  vs. golden-section minimizer, thin-wall limit, convergence in the meridional basis).
+- `scripts/spheroid_fits.py` – closure 4 with one coefficient (stiffness factor `c` or the
+  energy-consistent exponent `n`) on three physics bases against the phantoms and the 25-case
+  cohort: zero fits, per-case coefficients, transfer across phantoms, the map of `c` on the
+  cohort geometry, and the clamped-base comparison.
 - `data/kolawole23/`, `data/cohort/` – the input data, each with a README.
 
 ## Build
@@ -40,6 +49,6 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
 make          # roadmap/roadmap.pdf (needs latexmk, pdflatex, bibtex)
 make table    # regenerate roadmap/tables/*.tex from the script
 make figures  # regenerate roadmap/figures/*.pdf from the script (needs matplotlib)
-make check    # print the script's consistency checks
+make check    # print the consistency checks of the sphere and spheroid scripts
 make clean    # remove build files
 ```
