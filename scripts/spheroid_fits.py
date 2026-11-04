@@ -28,8 +28,9 @@ Phantoms, closure 4 with what the free-base spheroid leaves out (no coefficient 
                  with and without the two above, against c and n
 The thick-walled cylinder of Genet et al. (2023) (cylinder_0d.py, closed ends) and the plane-strain cylinder of
 closure 3 next to the sphere and closure 4: zero fits, the rounding and the ports on the phantoms, the factor c
-with its map and leave-one-out prediction and the exponent n on the cohort; and all free parameters of the
-cylinder (the cavity volume and the wall fraction) fitted to each cohort case with the passive law of the 3D runs.
+with its map and leave-one-out prediction and the exponent n on the cohort; and the inner radius, outer radius and
+length of the cylinder fitted to each cohort case with the passive law of the 3D runs (the three are not
+identifiable together, so the inner radius is fixed from the reference volume).
 Each model curve is tabulated once per geometry on a uniform grid in x = ln(V/V0) and interpolated
 in ln(P/x) (n only rescales x); the interpolation is checked against direct evaluation.
 
@@ -629,6 +630,7 @@ def cylinder_study(ph, co, res):
 
 PHI_FIT = np.r_[np.linspace(0.02, 0.98, 49), 0.985, 0.99, 0.995, 0.998, 1.0]   # wall fractions of the misfit profile
 X_FIT = np.linspace(-0.10, 0.04, 29)            # ln(V0_fit/V0_3D), grid before the golden-section refinement
+X_FINE = np.linspace(-0.10, 0.04, 1401)         # ln(V0_fit/V0_3D) for the 10 % range of L (step 1e-4)
 X_WALL = np.linspace(-0.20, 0.04, 25)           # ln(V0_fit/V0_3D) with the wall volume of the 3D runs
 V_TAB = np.linspace(0.80, 1.80, 601)            # V/V0 at which the cylinder is tabulated for the profile
 
@@ -643,14 +645,18 @@ def _best(cost, grid, iters=30):
 
 
 def cylinder_geometry_fits(co):
-    """The free parameters of the closed cylinder for each cohort case, with the passive law of the 3D runs (their a
-    and b). Ri, Re and L enter the pressure-volume relation only through the cavity volume V0 = pi Ri^2 L and the wall
-    volume Vw = pi (Re^2 - Ri^2) L. The wall is incompressible and keeps the volume of the 3D wall, which leaves the
-    cavity volume as the one free parameter (grid and golden section in ln V0, least squares in mmHg on the loading
-    branch, direct evaluation). For reference, the wall volume free as well, through the wall fraction
-    phi = Vw/(V0 + Vw) = 1 - (Ri/Re)^2 in (0, 1] (phi = 1: no outer surface): for each phi of PHI_FIT the best V0 (the
-    cylinder tabulated once per phi in V/V0), golden section in phi, and the range of phi within 10 % of the minimum;
-    and how much an unbounded wall stiffens the cylinder with the 3D cavity volume at the 50 mmHg volume."""
+    """Inner radius Ri, outer radius Re and length L of the closed cylinder fitted to each cohort case, with the passive
+    law of the 3D runs (their a and b), least squares in mmHg on the loading branch. The pressure-volume relation
+    depends on the three only through the cavity volume V0 = pi Ri^2 L and the wall fraction
+    phi = 1 - (Ri/Re)^2 = Vw/(V0 + Vw): (s Ri, s Re, L/s^2) gives the same curve for every s, so the three are not
+    identifiable together. Ri is therefore fixed from the reference volume, Ri = (V0_3D/(pi H))^(1/2), the inner
+    radius of the cylinder with the cavity volume and the height of the 3D run, and Re and L are fitted: for each phi
+    of PHI_FIT the best V0 (the cylinder tabulated once per phi in V/V0), golden section in phi, and the ranges of Re
+    and L over all (phi, V0) whose misfit is within 10 % of the minimum (Re from the profile in phi, its ends
+    interpolated linearly; L from X_FINE at every phi of PHI_FIT), with L = V0/(pi Ri^2) and Re = Ri (1 - phi)^(-1/2).
+    For comparison, the wall held at the volume of the 3D wall with V0 the one free parameter (L = V0/(pi Ri^2),
+    Re = (Ri^2 + Vw/(pi L))^(1/2)), and how much an unbounded wall stiffens the cylinder with the 3D cavity at the
+    50 mmHg volume."""
     cases = co["cases"]
     tabs = {}
 
@@ -664,45 +670,54 @@ def cylinder_geometry_fits(co):
     for d in cases:
         Vl, Pl, V0, Vw, a, b = d["V"][d["load"]], d["P"][d["load"]], d["V0"], d["Vw"], d["a"], d["b"]
         idx = d["idx"]
-        cost = lambda x: cr.rmse(ThickCylinder(V0 * np.exp(x), Vw, a, b).P(Vl) / MMHG - Pl)
-        x, e = _best(cost, X_WALL, iters=40)
-        cyl = ThickCylinder(V0 * np.exp(x), Vw, a, b)
-        f = cyl.P(Vl) / MMHG
-        r = dict(v0=float(np.exp(x)), rmse=e, phi3d=Vw / (V0 + Vw), ratio=f[idx] / Pl[idx], f=f)
-        r["phi"] = Vw / (r["v0"] * V0 + Vw)
-        r["Ri"] = np.sqrt(r["v0"] * V0 / (np.pi * d["H"]))                     # at L = H
-        r["Re"] = np.sqrt((r["v0"] * V0 + Vw) / (np.pi * d["H"]))
-        # reference: wall volume free as well
+        r = dict(R=cr.R_COH, Re3d=cr.R_COH + d["T"], H=d["H"], Ri=np.sqrt(V0 / (np.pi * d["H"])), phi3d=Vw / (V0 + Vw))
         misfit = lambda phi, xx: cr.rmse(np.interp(Vl / (V0 * np.exp(xx)), V_TAB, table(phi, a, b)) - Pl)
         best_x = lambda phi: _best(lambda xx: misfit(phi, xx), X_FIT)
-        prof = np.array([best_x(phi) for phi in PHI_FIT])
+        prof = np.array([best_x(phi) for phi in PHI_FIT])                # (ln V0/V0_3D, misfit) along the profile in phi
         phi, _ = _best(lambda q: best_x(q)[1], PHI_FIT, iters=20)
-        xf, _ = best_x(phi)
-        v0f = float(np.exp(xf))
-        r["free"] = dict(phi=phi, v0=v0f, rmse=cr.rmse(ThickCylinder(V0 * v0f, a=a, b=b, phi=phi).P(Vl) / MMHG - Pl),
-                         vw=(phi / (1 - phi) * v0f * V0 / Vw) if phi < 1 else np.inf)
-        r["free"]["interp"] = abs(r["free"]["rmse"] - misfit(phi, xf))
-        ok = np.flatnonzero(prof[:, 1] <= 1.1 * r["free"]["rmse"])
-        r["free"]["phi_lo"] = float(PHI_FIT[ok.min()])
+        x, _ = best_x(phi)
+        cyl = ThickCylinder(V0 * np.exp(x), a=a, b=b, phi=phi)
+        f = cyl.P(Vl) / MMHG
+        r.update(phi=phi, v0=float(np.exp(x)), rmse=cr.rmse(f - Pl), f=f, ratio=f[idx] / Pl[idx],
+                 vw=(phi / (1 - phi) * np.exp(x) * V0 / Vw) if phi < 1 else np.inf)
+        r["interp"] = abs(r["rmse"] - misfit(phi, x))
+        thr, e = 1.1 * r["rmse"], prof[:, 1]
+        ok = np.flatnonzero(e <= thr)                                    # one interval: the profile has one minimum
+        assert np.all(np.diff(ok) == 1), "misfit profile in phi with more than one minimum"
+        cross = lambda i, j: float(PHI_FIT[i] + (thr - e[i]) / (e[j] - e[i]) * (PHI_FIT[j] - PHI_FIT[i]))
+        r["phi_lo"] = cross(ok[0] - 1, ok[0]) if ok[0] > 0 else float(PHI_FIT[0])
+        r["phi_hi"] = cross(ok[-1], ok[-1] + 1) if ok[-1] < len(PHI_FIT) - 1 else 1.0
+        rad = lambda q: r["Ri"] / np.sqrt(1 - q) if q < 1 else np.inf
+        r["Re"], r["Re_lo"], r["Re_hi"] = rad(phi), rad(r["phi_lo"]), rad(r["phi_hi"])
+        r["L"] = r["v0"] * d["H"]                                         # V0 = pi Ri^2 L with Ri = (V0_3D/(pi H))^(1/2)
+        Vx = (Vl[None, :] / (V0 * np.exp(X_FINE)[:, None])).ravel()
+        inside = np.zeros(len(X_FINE), bool)
+        for q in PHI_FIT:
+            res_q = np.interp(Vx, V_TAB, table(q, a, b)).reshape(len(X_FINE), -1) - Pl
+            inside |= np.sqrt(np.mean(res_q ** 2, axis=1)) <= thr
+        assert inside.any() and not inside[0] and not inside[-1], "10 % range of L at the end of X_FINE"
+        r["L_lo"], r["L_hi"] = (float(np.exp(X_FINE[inside].min())) * d["H"], float(np.exp(X_FINE[inside].max())) * d["H"])
+        # for comparison: the wall volume of the 3D run, V0 free
+        cost = lambda xx: cr.rmse(ThickCylinder(V0 * np.exp(xx), Vw, a, b).P(Vl) / MMHG - Pl)
+        xw, ew = _best(cost, X_WALL, iters=40)
+        Lw = float(np.exp(xw)) * d["H"]
+        r["wall"] = dict(v0=float(np.exp(xw)), rmse=ew, L=Lw, Re=float(np.sqrt(r["Ri"] ** 2 + Vw / (np.pi * Lw))))
         V50 = Vl[idx[-1:]]
         P3d = ThickCylinder(V0, Vw, a, b).P(V50)[0]
         r["gain50"] = float(ThickCylinder(V0, a=a, b=b, phi=1.0).P(V50)[0] / P3d)       # unbounded wall, 3D cavity
         r["need50"] = float(Pl[idx[-1]] * MMHG / P3d)
         out[d["case"]] = r
     col = lambda k: np.array([out[d["case"]][k] for d in cases])
-    fcol = lambda k: np.array([out[d["case"]]["free"][k] for d in cases])
-    TR, HR = np.array([d["TR"] for d in cases]), np.array([d["HR"] for d in cases])
-    out["map_v0"] = cr.linfit2(TR, HR, col("v0"))
+    wcol = lambda k: np.array([out[d["case"]]["wall"][k] for d in cases])
     rz = np.vstack(col("ratio"))
-    print("\nclosed cylinder with the passive law of the 3D runs, free parameters per case:")
-    print(f"  wall volume of the 3D runs, cavity volume free: V0/V0_3D {rng(col('v0'), '{:.3f}')}, phi {rng(col('phi'), '{:.3f}')} "
-          f"(3D {rng(col('phi3d'), '{:.3f}')}); RMSE {rng(col('rmse'))} (median {np.median(col('rmse')):.2f}); P/P_3D at {cr.PROBE} mmHg "
-          + ", ".join(rng(rz[:, j]) for j in range(len(cr.PROBE))))
-    cm, rm = out["map_v0"]
-    print(f"  map V0/V0_3D = {cm[0]:.4f} + {cm[1]:.4f} T/R + {cm[2]:.4f} H/R (rms {rm:.4f})")
-    print(f"  wall volume free as well: phi {rng(fcol('phi'), '{:.3f}')}, Vw/Vw_3D {rng(fcol('vw'), '{:.0f}')}, V0/V0_3D {rng(fcol('v0'), '{:.3f}')}, "
-          f"RMSE {rng(fcol('rmse'))} (median {np.median(fcol('rmse')):.2f}), 10 % interval of phi from {fcol('phi_lo').min():.2f}; "
-          f"interpolation {fcol('interp').max():.0e} mmHg")
+    print("\nclosed cylinder with the passive law of the 3D runs, Ri, Re and L per case (Ri fixed from the reference volume):")
+    print(f"  Ri {rng(col('Ri'), '{:.3f}')} cm (3D R {cr.R_COH:.2f}); Re {rng(col('Re'), '{:.2f}')} cm (3D R + T {rng(col('Re3d'), '{:.2f}')}), "
+          f"within 10 % from {rng(col('Re_lo'), '{:.2f}')} up to {rng(col('Re_hi'), '{:.2f}')}; L {rng(col('L'), '{:.2f}')} cm (3D H "
+          f"{rng(col('H'), '{:.2f}')}), L/H {rng(col('v0'), '{:.3f}')}, within 10 % {rng(col('L_lo') / col('H'), '{:.3f}')} to "
+          f"{rng(col('L_hi') / col('H'), '{:.3f}')}; RMSE {rng(col('rmse'))} (median {np.median(col('rmse')):.2f}); P/P_3D at {cr.PROBE} mmHg "
+          + ", ".join(rng(rz[:, j]) for j in range(len(cr.PROBE))) + f"; Vw/Vw_3D {rng(col('vw'), '{:.0f}')}; interpolation {col('interp').max():.0e} mmHg")
+    print(f"  wall volume of the 3D run, V0 free: V0/V0_3D = L/H {rng(wcol('v0'), '{:.3f}')}, Re {rng(wcol('Re'), '{:.2f}')} cm, "
+          f"RMSE {rng(wcol('rmse'))} (median {np.median(wcol('rmse')):.2f})")
     print(f"  3D cavity volume, unbounded wall over the 3D wall at the 50 mmHg volume: {rng(col('gain50'))}; 3D over the cylinder there {rng(col('need50'))}")
     return out
 
@@ -1103,36 +1118,34 @@ def write_cylinder_tables(d, out):
     }
     cf = out["cylfit"]
     g = lambda k: np.array([cf[dd["case"]][k] for dd in cases])
-    gf = lambda k: np.array([cf[dd["case"]]["free"][k] for dd in cases])
+    gw = lambda k: np.array([cf[dd["case"]]["wall"][k] for dd in cases])
     gr = np.vstack(g("ratio"))
-    j2, j50 = cr.PROBE.index(2.0), cr.PROBE.index(50.0)
+    j2, j10, j50 = cr.PROBE.index(2.0), cr.PROBE.index(10.0), cr.PROBE.index(50.0)
+    inf = lambda x: "\\infty" if not np.isfinite(x) else f"{x:.1f}"
     with open(os.path.join(d, "spheroid_cylinder_fits.tex"), "w") as f:
         f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
-        f.write("\\begin{tabular}{lccccccccc}\n\\toprule\n")
-        f.write(" & & \\multicolumn{6}{c}{wall volume of the 3D run, $V_0$ free} & \\multicolumn{2}{c}{wall volume free as well} \\\\\n")
-        f.write("\\cmidrule(lr){3-8}\\cmidrule(lr){9-10}\n")
-        f.write(" & & & & & \\multicolumn{3}{c}{$P_{0\\mathrm D}/P_{3\\mathrm D}$ at [mmHg]} & & \\\\\n\\cmidrule(lr){6-8}\n")
-        f.write("case & $\\phi_{3\\mathrm D}$ & $V_0/V_{0,3\\mathrm D}$ & $R_i$, $R_e$ [cm] & RMSE & 2 & 10 & 50 & $\\Vw/V_{w,3\\mathrm D}$ & RMSE \\\\\n\\midrule\n")
+        f.write("\\begin{tabular}{lccccccccccc}\n\\toprule\n")
+        f.write(" & \\multicolumn{2}{c}{3D [cm]} & \\multicolumn{6}{c}{$R_i$ from $V_0$, $R_e$ and $L$ fitted} & \\multicolumn{3}{c}{wall volume of the 3D run} \\\\\n")
+        f.write("\\cmidrule(lr){2-3}\\cmidrule(lr){4-9}\\cmidrule(lr){10-12}\n")
+        f.write("case & $R + T$ & $H$ & $R_i$ & $R_e$ & within 10\\,\\% & $L$ & within 10\\,\\% & RMSE & $R_e$ & $L$ & RMSE \\\\\n\\midrule\n")
         for dd in cases:
             r = cf[dd["case"]]
             name = dd["case"].replace("_", "\\_")
-            q = r["ratio"]
-            f.write(f"{name} & {r['phi3d']:.3f} & {r['v0']:.4f} & {r['Ri']:.2f}, {r['Re']:.2f} & {r['rmse']:.2f} & {q[j2]:.2f} & "
-                    f"{q[cr.PROBE.index(10.0)]:.2f} & {q[j50]:.2f} & {r['free']['vw']:.0f} & {r['free']['rmse']:.2f} \\\\\n")
+            f.write(f"{name} & {r['Re3d']:.3f} & {r['H']:.2f} & {r['Ri']:.3f} & {r['Re']:.2f} & ${r['Re_lo']:.1f}$--${inf(r['Re_hi'])}$ & "
+                    f"{r['L']:.2f} & {r['L_lo']:.2f}--{r['L_hi']:.2f} & {r['rmse']:.2f} & {r['wall']['Re']:.2f} & {r['wall']['L']:.2f} & "
+                    f"{r['wall']['rmse']:.2f} \\\\\n")
         f.write("\\bottomrule\n\\end{tabular}\n")
-    (gm, grm) = cf["map_v0"]
-    rie = lambda phi: 1 / np.sqrt(1 - phi)
     nums.update({
-        "GVo": rng(g("v0"), "{:.3f}"), "GVoPct": rng(100 * (1 - g("v0")), "{:.1f}"), "GPhi": rng(g("phi")), "GPhiThreeD": rng(g("phi3d")),
-        "GRmse": rng(g("rmse")), "GRmseMed": f"{np.median(g('rmse')):.2f}",
-        "GRatioLow": rng(gr[:, j2]), "GRatioMid": rng(gr[:, cr.PROBE.index(10.0)]), "GRatioTop": rng(gr[:, j50]),
-        "GMapZero": f"{gm[0]:.3f}", "GMapTR": f"{-gm[1]:.3f}", "GMapHR": f"{gm[2]:.4f}", "GMapRms": f"{grm:.4f}",
-        "GRi": rng(g("Ri")), "GRe": rng(g("Re")), "GRiThreeD": f"{np.sqrt(2 / 3) * cr.R_COH:.2f}",
-        "GReThreeD": rng([np.sqrt(2 / 3) * cr.R_COH * rie(q) for q in g("phi3d")]),
-        "GFreePhi": rng(gf("phi")), "GFreeReRi": rng(rie(gf("phi")), "{:.1f}"), "GFreeVw": rng(gf("vw"), "{:.0f}"),
-        "GFreeVo": rng(gf("v0"), "{:.3f}"), "GFreeRmse": rng(gf("rmse")), "GFreeRmseMed": f"{np.median(gf('rmse')):.2f}",
-        "GFreePhiLo": rng(gf("phi_lo")), "GInterp": sci(gf("interp").max()),
-        "GGain": rng(g("gain50")), "GNeed": rng(g("need50")),
+        "GRi": f"{g('Ri').mean():.2f}", "GR": f"{cr.R_COH:.2f}", "GRiRatio": f"{g('Ri').mean() / cr.R_COH:.3f}",
+        "GRe": rng(g("Re"), "{:.1f}"), "GReThreeD": rng(g("Re3d")), "GReRatio": rng(g("Re") / g("Re3d"), "{:.1f}"),
+        "GReLo": rng(g("Re_lo"), "{:.1f}"), "GReInf": f"{int(np.sum(~np.isfinite(g('Re_hi'))))}",
+        "GH": rng(g("H")), "GLH": rng(g("v0"), "{:.3f}"), "GLPct": rng(100 * (1 - g("v0")), "{:.1f}"),
+        "GLRange": f"{100 * max(cf[dd['case']]['L_hi'] / dd['H'] - cf[dd['case']]['L_lo'] / dd['H'] for dd in cases):.1f}",
+        "GVw": rng(g("vw"), "{:.0f}"), "GRmse": rng(g("rmse")), "GRmseMed": f"{np.median(g('rmse')):.2f}",
+        "GRatioLow": rng(gr[:, j2]), "GRatioMid": rng(gr[:, j10]), "GRatioTop": rng(gr[:, j50]),
+        "GWallVoPct": rng(100 * (1 - gw("v0")), "{:.1f}"), "GWallRmse": rng(gw("rmse")), "GWallRe": rng(gw("Re")),
+        "GWallRmseMed": f"{np.median(gw('rmse')):.2f}",
+        "GInterp": sci(g("interp").max()), "GGain": rng(g("gain50")), "GNeed": rng(g("need50")),
     })
     with open(os.path.join(d, "spheroid_cylinder_numbers.tex"), "w") as f:
         f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
@@ -1356,53 +1369,40 @@ def write_figures(d, out):
     plt.close(fig)
     print(f"wrote {d}/fig_spheroid_cylinder.pdf")
 
-    # free parameters of the cylinder per cohort case --------------------------------------------------
+    # inner radius, outer radius and length of the cylinder per cohort case ------------------------------
     cf = out["cylfit"]
     g = lambda k: np.array([cf[dd["case"]][k] for dd in cases])
-    fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.6), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.0, 1.0, 1.2]))
-    gm, _ = cf["map_v0"]
-    for j, Hv in enumerate(Hs_):
-        m = col("H") == Hv
-        TRv = col("TR")[m]
-        o = np.argsort(TRv)
-        ax[0].plot(TRv[o], g("v0")[m][o], "o", color=RAMP5[j], ms=3.4, mec="none")
-        line = gm[0] + gm[1] * TRv[o] + gm[2] * Hv / cr.R_COH
-        ax[0].plot(TRv[o], line, color=RAMP5[j], lw=0.9)
-        ax[0].annotate(f"{Hv / cr.R_COH:.2f}", (TRv[o][-1] + 0.006, line[-1]), fontsize=5.8, color=RAMP5[j], va="center")
-        top = line[-1] if j == len(Hs_) - 1 else None
-    ax[0].annotate("$H/R$", (col("TR").max() + 0.006, top + 0.0035), fontsize=6.0, color=MUTED, va="center")
-    ax[0].set_xlim(right=col("TR").max() + 0.04)
-    ax[0].set(xlabel="$T/R$", ylabel=r"$V_0\,/\,V_{0,\mathrm{3D}}$", title="(a) fitted cavity volume, wall volume\nof the 3D run (lines: linear map)")
-    ax[0].title.set_fontsize(7.6)
-    band = []
-    for dd in cases:
-        Vl, Pl = dd["V"][dd["load"]], dd["P"][dd["load"]]
-        m = Pl > 1.0
-        r = cf[dd["case"]]
-        ax[1].plot(Pl[m], r["f"][m] / Pl[m], color=tcol[dd["T"]], lw=0.8, alpha=0.9)
-        o = cy["co"][dd["case"]]["cyl"]
-        band.append(np.interp(Pg, Pl[m], o["c"] * o["f"][m] / Pl[m]))
-    band = np.array(band)
-    ax[1].fill_between(Pg, band.min(axis=0), band.max(axis=0), color=AXIS, alpha=0.45, lw=0, zorder=0, label="3D volumes with $c$")
-    ax[1].axhline(1.0, color=AXIS, lw=0.9, zorder=1)
-    ax[1].legend(loc="lower right", fontsize=6.0)
-    ax[1].set(xlabel="$P_{3D}$ [mmHg]", ylabel=r"$P_{0\mathrm{D}}\,/\,P_{3D}$", ylim=(0.7, 1.3),
-              title="(b) what the fitted cavity leaves\n(lines, darker: thicker wall)")
-    ax[1].title.set_fontsize(7.6)
-    cats = [(lambda dd: cy["co"][dd["case"]]["cyl"]["zero"], "3D\nvolumes"), (lambda dd: cf[dd["case"]]["rmse"], "$V_0$\nfree"),
-            (lambda dd: cf[dd["case"]]["free"]["rmse"], "$V_0$, $V_w$\nfree"), (lambda dd: cy["co"][dd["case"]]["cyl"]["c_rmse"], "3D vol.\n$+c$"),
-            (lambda dd: dd["gn_rmse"], "current\n$\\gamma, n$")]
-    for i, (fn, lab) in enumerate(cats):
-        e = np.array([fn(dd) for dd in cases])
-        jit = np.array([(Hs_.index(dd["H"]) - 2) * 0.07 for dd in cases])
-        ax[2].scatter(i + jit, e, s=7, c=[tcol[dd["T"]] for dd in cases], lw=0, zorder=3)
-        ax[2].plot([i - 0.3, i + 0.3], [np.median(e)] * 2, color=INK, lw=1.2, zorder=4)
-    ax[2].set_yscale("log")
-    ax[2].set_xticks(range(len(cats)))
-    ax[2].set_xticklabels([c[1] for c in cats], fontsize=5.8)
-    ax[2].axvline(2.5, color=AXIS, lw=0.8)
-    ax[2].set(ylabel="RMSE [mmHg]", title="(c) cylinder fits (darker: thicker 3D wall)")
-    ax[2].title.set_fontsize(7.6)
+    gw = lambda k: np.array([cf[dd["case"]]["wall"][k] for dd in cases])
+    fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.55), constrained_layout=True)
+    colors = [tcol[dd["T"]] for dd in cases]
+    panels = [("R", "Ri", None, None, (1.9, 2.9), (1.9, 2.9), r"3D inner radius $R$ [cm]", r"cylinder $R_i$ [cm]",
+               "(a) inner radius, fixed from $V_0$"),
+              ("Re3d", "Re", "Re_lo", "Re_hi", (2.9, 3.45), (0.0, 14.0), r"3D outer radius $R + T$ [cm]", r"fitted $R_e$ [cm]",
+               "(b) outer radius, fitted"),
+              ("H", "L", "L_lo", "L_hi", (6.6, 9.6), (6.6, 9.6), r"3D height $H$ [cm]", r"fitted $L$ [cm]",
+               "(c) length, fitted")]
+    for a_, (kx, ky, klo, khi, xl, yl, xlab, ylab, title) in zip(ax, panels):
+        lo, hi = max(xl[0], yl[0]), min(xl[1], yl[1])
+        a_.plot([lo, hi], [lo, hi], color=AXIS, lw=0.9, ls="--", zorder=1)
+        x, y = g(kx), g(ky)
+        if klo:
+            top = np.where(np.isfinite(g(khi)), g(khi), yl[1])
+            for xi, yi, l_, h_, c_, unb in zip(x, y, g(klo), top, colors, ~np.isfinite(g(khi))):
+                a_.plot([xi, xi], [l_, h_], color=c_, lw=0.7, alpha=0.6, zorder=2)
+                if unb:
+                    a_.plot(xi, yl[1] - 0.012 * (yl[1] - yl[0]), "^", color=c_, ms=2.6, alpha=0.6, zorder=2, mew=0)
+        a_.scatter(x, y, s=10, c=colors, lw=0, zorder=3)
+        a_.set(xlim=xl, ylim=yl, xlabel=xlab, ylabel=ylab, title=title)
+        a_.title.set_fontsize(7.6)
+    ax[0].annotate("all 25 cases", (cf[cases[0]["case"]]["R"], cf[cases[0]["case"]]["Ri"]), xytext=(-8, 10), textcoords="offset points",
+                   ha="right", fontsize=6.4, color=MUTED, arrowprops=dict(arrowstyle="-", color=MUTED, lw=0.6))
+    ax[0].annotate(r"$R_i = (V_{0,3\mathrm{D}}/\pi H)^{1/2}$", (0.04, 0.95), xycoords="axes fraction", fontsize=6.6, color=MUTED, va="top")
+    for a_, (px, off) in zip([ax[0], ax[2]], [(2.80, 0.03), (9.35, 0.09)]):                 # above the line, away from the dots
+        a_.text(px, px + off, "fitted = 3D", rotation=45, transform_rotates_text=True, rotation_mode="anchor", ha="right", va="bottom",
+                fontsize=6.2, color=MUTED)
+    ax[1].scatter(g("Re3d"), gw("Re"), s=10, facecolors="none", edgecolors=colors, lw=0.7, zorder=3)
+    ax[1].text(3.44, 3.62, "fitted = 3D", ha="right", va="bottom", fontsize=6.2, color=MUTED)
+    ax[1].text(3.44, 1.75, "open: 3D wall volume, $L$ fitted", ha="right", va="top", fontsize=6.2, color=MUTED)
     fig.savefig(os.path.join(d, "fig_cylinder_fits.pdf"))
     plt.close(fig)
     print(f"wrote {d}/fig_cylinder_fits.pdf")
