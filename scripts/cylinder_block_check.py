@@ -14,10 +14,15 @@ and beta, Gauss-Legendre in R). Cases:
   nh_long   the same at L/(2 Ri) = 3 and P = 4 kPa (the pressure-volume relation does not depend on L)
   genet     the isotropic part of the passive law of Genet et al. (C1 = 7 Pa, C3 = 700 Pa, C4 = 2) on their
             baseline geometry (65 mL cavity, 130 mL wall, L/(2 Ri) = 1.5), P = 0.5, 1 and 2 kPa
+  ho        the passive law of the 3D cohort, the isotropic Holzapfel-Ogden term with the cohort's a and b
+            (parameters a_iso, b_iso of the block), on the V0 and Vw of cohort case H8.1_T0.53 at P = 2, 10 and
+            50 mmHg, and of the corner cases H9.2_T0.36 and H7_T0.7 at 50 mmHg (12 and 24 elements); the reduced
+            model of the verification kit has no such term, so these rows are block only
 The fibre term is switched off (C5 = 0), so the helix angles do not enter.
 
-Needs the Python module of svZeroDSolver built from that branch and its scripts/ChamberCylinder/ (numpy, scipy,
-pandas). Not part of make: its output data/cylinder/chamber_cylinder_block.csv is committed.
+Needs the Python module of svZeroDSolver built from that branch with data/cylinder/svzerod_chamber_cylinder_ho.patch
+applied (it adds a_iso and b_iso) and its scripts/ChamberCylinder/ (numpy, scipy, pandas). Not part of make: its
+output data/cylinder/chamber_cylinder_block.csv is committed.
 
 Usage:  PYTHONPATH=<svZeroDSolver>/build/python python3 scripts/cylinder_block_check.py --svzerod <svZeroDSolver>
 """
@@ -50,29 +55,39 @@ def main():
     sys.path.insert(0, HERE)
     import ChamberCylinder_verification as CV                                      # noqa: E402
     import kolawole_fit as kf                                                       # noqa: E402
+    import cohort_reanalysis as cr                                                  # noqa: E402
 
     h = next(x for x in kf.load_hearts() if x.name == "Mg1,s1")
     nh = dict(C1=h.C1 * 1e3, C2=0.0, C3=0.0, C4=0.0, C5=0.0, C6=0.0)
     genet = dict(C1=7.0, C2=0.0, C3=700.0, C4=2.0, C5=0.0, C6=0.0)
-    cases = [("nh", nh, h.V0, h.Vwn, 1.5, [1e3, 4e3, 1e4], NES),
-             ("nh_long", nh, h.V0, h.Vwn, 3.0, [4e3], [12]),
-             ("genet", genet, 65.0, 130.0, 1.5, [500.0, 1000.0, 2000.0], NES)]
+    co = {d["case"]: d for d in cr.load_cohort()}
+    ho = lambda d: dict(C1=0.0, C2=0.0, C3=0.0, C4=0.0, C5=0.0, C6=0.0, a_iso=d["a"] * 1e3, b_iso=d["b"])
+    wall = lambda d: cr.volumes(cr.R_COH, d["H"], d["T"])[1]
+    mm = cr.MMHG * 1e3                                                              # Pa per mmHg
+    cases = [("nh", nh, h.V0, h.Vwn, 1.5, [1e3, 4e3, 1e4], NES, ""),
+             ("nh_long", nh, h.V0, h.Vwn, 3.0, [4e3], [12], ""),
+             ("genet", genet, 65.0, 130.0, 1.5, [500.0, 1000.0, 2000.0], NES, "")]
+    for name, Ps, nes in [("H8.1_T0.53", [2 * mm, 10 * mm, 50 * mm], NES), ("H9.2_T0.36", [50 * mm], NES[1:]), ("H7_T0.7", [50 * mm], NES[1:])]:
+        d = co[name]
+        cases.append(("ho", ho(d), d["V0"], wall(d), 1.5, Ps, nes, name))
     rows = []
-    for name, mat, V0, Vw, aspect, Ps, nes in cases:
+    for name, mat, V0, Vw, aspect, Ps, nes, coh in cases:
         geom = geometry(V0, Vw, aspect)
         Vref = math.pi * geom["Ri"] ** 2 * geom["length"]
-        common = dict(case=name, C1_kPa=mat["C1"] / 1e3, C3_kPa=mat["C3"] / 1e3, C4=mat["C4"], V0_mL=V0, Vw_mL=Vw, aspect=aspect)
+        common = dict(case=name if not coh else f"{name}_{coh}", cohort_case=coh, C1_kPa=mat["C1"] / 1e3, C3_kPa=mat["C3"] / 1e3, C4=mat["C4"],
+                      a_kPa=mat.get("a_iso", 0.0) / 1e3, b=mat.get("b_iso", 0.0), V0_mL=V0, Vw_mL=Vw, aspect=aspect)
         for P in Ps:
             t = time.time()
-            ref = CV.static_reference(P, mat, geom)
-            rows.append(dict(common, P_kPa=P / 1e3, source="reduced", ne=0, V_over_V0=ref["V"] / Vref, axial_stretch=ref["q"][1],
-                             twist_per_length_1_per_m=ref["q"][2], settle=0.0))
+            if "a_iso" not in mat:
+                ref = CV.static_reference(P, mat, geom)
+                rows.append(dict(common, P_kPa=P / 1e3, source="reduced", ne=0, V_over_V0=ref["V"] / Vref, axial_stretch=ref["q"][1],
+                                 twist_per_length_1_per_m=ref["q"][2], settle=0.0))
             for ne in nes:
                 blk = CV.static_block(P, mat, geom, ne, Thold=10.0, dt=1e-2)
                 rows.append(dict(common, P_kPa=P / 1e3, source="block", ne=ne, V_over_V0=blk["V"] / Vref, axial_stretch=1.0 + blk["eps"],
                                  twist_per_length_1_per_m=blk["beta"], settle=blk["settle"]))
-            print(f"{name}, P = {P:g} Pa ({time.time() - t:.0f} s): reduced V/V0 {ref['V'] / Vref:.7f}, block "
-                  + ", ".join(f"ne {r['ne']}: {r['V_over_V0']:.7f}" for r in rows if r["case"] == name and r["P_kPa"] == P / 1e3 and r["ne"] > 0))
+            print(f"{common['case']}, P = {P:g} Pa ({time.time() - t:.0f} s): "
+                  + ", ".join(f"{r['source']} {r['ne']}: {r['V_over_V0']:.7f}" for r in rows if r["case"] == common["case"] and r["P_kPa"] == P / 1e3), flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", newline="") as f:
         f.write("# generated by scripts/cylinder_block_check.py from the ChamberCylinder block of svZeroDSolver -- do not edit\n")

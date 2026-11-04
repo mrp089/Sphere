@@ -56,13 +56,17 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
 - `scripts/cylinder_0d.py` – the thick-walled cylinder of Genet et al. (2023), the passive part of the
   `ChamberCylinder` block of svZeroDSolver, for an isotropic wall: a closed tube whose axial stretch
   minimizes the energy at each volume; `ThickCylinder(V0, Vw, a, b).P(V)` returns the pressure in kPa
-  for volumes in mL. Prints its checks (plane strain = closure 3 at kappa = 1/2, energy consistency,
-  small-strain stiffness, closure 4 at H/R = 40, and the block and its reduced model from
-  `data/cylinder/`); `scripts/spheroid_fits.py` fits it next to the sphere and closure 4.
+  for volumes in mL (or `ThickCylinder(V0, a=a, b=b, phi=phi)` with the wall fraction
+  phi = Vw/(V0 + Vw), phi = 1 being a wall without outer surface). Prints its checks (plane strain =
+  closure 3 at kappa = 1/2, energy consistency, small-strain stiffness, closure 4 at H/R = 40, and the
+  block and its reduced model from `data/cylinder/`); `scripts/spheroid_fits.py` fits it next to the
+  sphere and closure 4, and fits its free geometry (V0 and the wall fraction) to each cohort case with
+  the passive law of the 3D runs.
 - `scripts/cylinder_block_check.py` – runs the `ChamberCylinder` block of svZeroDSolver (branch
-  `claude/thick-walled-cylinder-model-9fa5df` of github.com/mrp089/svZeroDSolver, Python module
-  built) under static pressure and writes `data/cylinder/chamber_cylinder_block.csv`; needs that
-  build, so it is not part of `make`.
+  `claude/thick-walled-cylinder-model-9fa5df` of github.com/mrp089/svZeroDSolver with
+  `data/cylinder/svzerod_chamber_cylinder_ho.patch` applied, which adds the isotropic Holzapfel–Ogden
+  term of the 3D cohort, Python module built) under static pressure and writes
+  `data/cylinder/chamber_cylinder_block.csv`; needs that build, so it is not part of `make`.
 - `data/kolawole23/`, `data/cohort/`, `data/cylinder/` – the input data, each with a README.
 
 ## Build

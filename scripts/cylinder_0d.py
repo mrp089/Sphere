@@ -14,13 +14,16 @@ inflation and extension of a closed tube, with the volume V and the axial stretc
     lam*(V) = argmin_lam U(V, lam)   (closed ends: the axial load of the caps is part of P dV),
     P(V) = dU/dV at lam*  (envelope theorem)  = (2/lam) int_Ri^Re W1 [1/R^2 - R^2/(lam^2 r^4)] R dR.
 Every cylindrical layer keeps its enclosed volume, as in closures 1, 3 and 4.  In units of Ri, with
-V0 = pi Ri^2 L, the problem depends on Re/Ri = (1 + Vw/V0)^(1/2) and the material only: the length and the aspect
-ratio do not enter the pressure-volume relation.  With lam = 1 it is the plane-strain cylinder of closure 3
+V0 = pi Ri^2 L, the problem depends on the wall fraction phi = Vw/(V0 + Vw) = 1 - (Ri/Re)^2 and the material only:
+the length and the aspect ratio do not enter the pressure-volume relation.  The integrals are taken over
+t = (Ri/R)^2 in [1 - phi, 1] (Gauss-Legendre), U/V0 = int W dt/t^2, which keeps them accurate for thick walls and
+admits the unbounded wall phi = 1.  With lam = 1 it is the plane-strain cylinder of closure 3
 (kappa = 1/2, thick_sphere_0d.P_kappa).  For an incompressible linear wall the closed ends give lam = 1 to first
 order (the axial stress of the caps is the mean of the hoop and the radial stress), so the cylinder differs from
 closure 3 at kappa = 1/2 only at finite strain.
-Material: W = a/(2b) [exp(b (I1 - 3)) - 1] as in the other closures (neo-Hookean, C1 = a/2, for b = 0), or any
-isotropic W(I1) with its derivative W1, such as the isotropic part of the law of Genet et al.
+Material: W = a/(2b) [exp(b (I1 - 3)) - 1] as in the other closures and in the 3D cohort (neo-Hookean, C1 = a/2, for
+b = 0), or any isotropic W(I1) with its derivative W1, such as the isotropic part of the law of Genet et al.; the
+ChamberCylinder block has the same exponential term with the parameters a_iso, b_iso (patch in data/cylinder/).
 
 Checks (printed; with --tables written to roadmap/tables/cylinder_numbers.tex):
   plane strain  lam fixed at 1 against thick_sphere_0d.P_kappa at kappa = 1/2, neo-Hookean and b = 33.39
@@ -29,7 +32,8 @@ Checks (printed; with --tables written to roadmap/tables/cylinder_numbers.tex):
   long limit    closure 4 (scripts/spheroid_0d.py) at H/R = 40 against the closed and the plane-strain cylinder
   axial stretch lam - 1 = O((V/V0 - 1)^2) for the neo-Hookean wall
   block         data/cylinder/chamber_cylinder_block.csv (scripts/cylinder_block_check.py): the ChamberCylinder block
-                with 6, 12 and 24 elements through the wall and the reduced model of its verification kit
+                with 6, 12 and 24 elements through the wall and the reduced model of its verification kit, for a
+                neo-Hookean wall, the isotropic law of Genet et al. and the passive law of the 3D cohort
 Usage:  python3 scripts/cylinder_0d.py [--tables DIR]
 """
 import argparse
@@ -49,39 +53,45 @@ BLOCK_CSV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data
 
 class ThickCylinder:
     """Closed thick-walled cylinder with an isotropic incompressible wall; P in kPa for V in mL when a is in kPa.
-    law = (W, W1) replaces the exponential law by any W(I1) and its derivative."""
+    The wall is given by its volume Vw or by the wall fraction phi = Vw/(V0 + Vw) in (0, 1] (phi = 1: no outer
+    surface, which cannot extend axially, lam = 1). law = (W, W1) replaces the exponential law by any W(I1) and its
+    derivative. nq Gauss points in t, by default 48 (192 for phi > 0.99, where the far field needs them)."""
 
-    def __init__(self, V0, Vw, a=2.0, b=0.0, c=1.0, law=None, nq=48):
-        self.V0, self.Vw, self.a, self.b, self.c = float(V0), float(Vw), float(a), float(b), float(c)
+    def __init__(self, V0, Vw=None, a=2.0, b=0.0, c=1.0, law=None, nq=None, phi=None):
+        self.V0, self.a, self.b, self.c = float(V0), float(a), float(b), float(c)
+        self.phi = float(Vw / (V0 + Vw)) if phi is None else float(phi)
+        self.Vw = self.V0 * self.phi / (1 - self.phi) if self.phi < 1 else np.inf
         if law is None and self.b > 0:
             law = (lambda I1: self.a / (2 * self.b) * np.expm1(self.b * (I1 - 3)), lambda I1: 0.5 * self.a * np.exp(self.b * (I1 - 3)))
         elif law is None:
             law = (lambda I1: 0.5 * self.a * (I1 - 3), lambda I1: 0.5 * self.a + 0.0 * I1)
         self.W, self.W1 = law
-        self.g = np.sqrt(1.0 + self.Vw / self.V0)                    # Re / Ri
-        x, w = np.polynomial.legendre.leggauss(nq)
-        self.R = 0.5 * (self.g + 1) + 0.5 * (self.g - 1) * x         # reference radius in units of Ri
-        self.wR = 0.5 * (self.g - 1) * w * self.R                    # weights of int f R dR
+        x, w = np.polynomial.legendre.leggauss(nq or (48 if self.phi <= 0.99 else 192))
+        t = 1 - 0.5 * self.phi * (1 - x)                              # t = (Ri/R)^2 in [1 - phi, 1]
+        self.S = 1 / t                                                # (R/Ri)^2
+        self.wS = 0.5 * self.phi * w / t**2                           # weights of int f d(R^2/Ri^2)
 
     def _state(self, V, lam):
         v = np.atleast_1d(np.asarray(V, float)) / self.V0
         lam = np.broadcast_to(np.asarray(lam, float), v.shape)[:, None]
-        s = (v[:, None] + self.R**2 - 1) / lam                       # r^2 in units of Ri^2
-        return s, lam, s / self.R**2 + lam**2 + self.R**2 / (lam**2 * s)
+        s = (v[:, None] + self.S - 1) / lam                           # r^2 in units of Ri^2
+        return s, lam, s / self.S + lam**2 + self.S / (lam**2 * s)
 
     def energy(self, V, lam):
         """Strain energy per unit unloaded cavity volume, U/V0 [kPa]."""
         _, _, I1 = self._state(V, lam)
-        return 2.0 * np.sum(self.wR * self.W(I1), axis=1)
+        return np.sum(self.wS * self.W(I1), axis=1)
 
     def lam_opt(self, V, lo=0.5, hi=2.0, iters=64):
         """Axial stretch of minimal energy at the volumes V (bisection on dU/dlam, which increases with lam)."""
         v = np.atleast_1d(np.asarray(V, float))
+        if self.phi >= 1:
+            return np.ones(v.shape)
         lo, hi = np.full(v.shape, lo), np.full(v.shape, hi)
         for _ in range(iters):
             m = 0.5 * (lo + hi)
             s, L, I1 = self._state(v, m)
-            f = np.sum(self.wR * self.W1(I1) * (2 * L - s / (L * self.R**2) - self.R**2 / (L**3 * s)), axis=1)
+            f = np.sum(self.wS * self.W1(I1) * (2 * L - s / (L * self.S) - self.S / (L**3 * s)), axis=1)
             lo, hi = np.where(f < 0, m, lo), np.where(f < 0, hi, m)
         return 0.5 * (lo + hi)
 
@@ -89,7 +99,7 @@ class ThickCylinder:
         """(P / c, lam) at the volumes V; lam = None minimizes the energy (closed ends), lam = 1 is plane strain."""
         lam = self.lam_opt(V) if lam is None else np.broadcast_to(np.asarray(lam, float), np.atleast_1d(V).shape)
         s, L, I1 = self._state(V, lam)
-        return 2.0 * np.sum(self.wR * self.W1(I1) * (1 / self.R**2 - self.R**2 / (L**2 * s**2)), axis=1) / L[:, 0], np.asarray(lam, float)
+        return np.sum(self.wS * self.W1(I1) * (1 / self.S - self.S / (L**2 * s**2)), axis=1) / L[:, 0], np.asarray(lam, float)
 
     def P(self, V):
         return self.c * self.P_raw(V)[0]
@@ -109,10 +119,12 @@ def long_limit(HR, Vw, a, b, v, V0=1.0):
     return np.array(out)
 
 
-def genet_law(C1, C3, C4):
-    """Isotropic part of the passive law of Genet et al. (2023), W = C1 (I1 - 3) + C3 [exp(C4 (I1 - 3)^2) - 1]."""
-    return (lambda I1: C1 * (I1 - 3) + C3 * np.expm1(C4 * (I1 - 3) ** 2),
-            lambda I1: C1 + 2 * C3 * C4 * (I1 - 3) * np.exp(C4 * (I1 - 3) ** 2))
+def block_law(C1, C3, C4, a=0.0, b=0.0):
+    """Isotropic passive law of the ChamberCylinder block: the isotropic part of the law of Genet et al. (2023),
+    C1 (I1 - 3) + C3 [exp(C4 (I1 - 3)^2) - 1], plus the isotropic Holzapfel-Ogden term a/(2b) [exp(b (I1 - 3)) - 1]."""
+    ho = (lambda I1: a / (2 * b) * np.expm1(b * (I1 - 3))) if b > 0 else (lambda I1: 0.5 * a * (I1 - 3))
+    return (lambda I1: C1 * (I1 - 3) + C3 * np.expm1(C4 * (I1 - 3) ** 2) + ho(I1),
+            lambda I1: C1 + 2 * C3 * C4 * (I1 - 3) * np.exp(C4 * (I1 - 3) ** 2) + 0.5 * a * np.exp(b * (I1 - 3)))
 
 
 def volume_at(cyl, P, vmax=4.0, iters=80):
@@ -132,7 +144,8 @@ def read_block(fn=BLOCK_CSV):
 
 
 def block_check(fn=BLOCK_CSV):
-    """The ChamberCylinder block and the reduced model of its verification kit against this implementation."""
+    """The ChamberCylinder block and the reduced model of its verification kit (where it applies: it has no
+    Holzapfel-Ogden term) against this implementation."""
     rows = read_block(fn)
     out = dict(cases={})
     for r in rows:
@@ -142,14 +155,15 @@ def block_check(fn=BLOCK_CSV):
     red, blk, rich, twist, lam_err, order = [], [], [], [], [], []
     for (case, P), c in out["cases"].items():
         m = c["meta"]
-        C1, C3, C4 = float(m["C1_kPa"]), float(m["C3_kPa"]), float(m["C4"])
-        cyl = ThickCylinder(float(m["V0_mL"]), float(m["Vw_mL"]), law=genet_law(C1, C3, C4))
+        law = block_law(float(m["C1_kPa"]), float(m["C3_kPa"]), float(m["C4"]), float(m.get("a_kPa") or 0), float(m.get("b") or 0))
+        cyl = ThickCylinder(float(m["V0_mL"]), float(m["Vw_mL"]), law=law)
         v = float(volume_at(cyl, P)[0])
         lam = float(cyl.P_raw(v * cyl.V0)[1][0])
         c["ours"] = (v, lam)
-        Vr, lr, _ = c["src"][("reduced", 0)]
-        red.append(abs(Vr - v) / v)
-        lam_err.append(abs(lr - lam))
+        if ("reduced", 0) in c["src"]:
+            Vr, lr, _ = c["src"][("reduced", 0)]
+            red.append(abs(Vr - v) / v)
+            lam_err.append(abs(lr - lam))
         nes = sorted(ne for s, ne in c["src"] if s == "block")
         twist.append(max(abs(c["src"][("block", ne)][2]) for ne in nes))
         e = [abs(c["src"][("block", ne)][0] - v) / v for ne in nes]
@@ -167,6 +181,13 @@ def block_check(fn=BLOCK_CSV):
     out["genet_lam"] = max(c["ours"][1] for c in gen)
     out["genet_v"] = max(c["ours"][0] for c in gen)
     out["nh_lam"] = max(c["ours"][1] for (case, _), c in out["cases"].items() if case == "nh")
+    ho = {k: c for k, c in out["cases"].items() if k[0].startswith("ho")}
+    if ho:
+        out["ho"] = dict(fine=max(max(c["err"].values()) if len(c["err"]) == 1 else c["err"][max(c["err"])] for c in ho.values()),
+                         rich=max(abs(c["src"][("block", 24)][0] + (c["src"][("block", 24)][0] - c["src"][("block", 12)][0]) / 3 - c["ours"][0]) / c["ours"][0]
+                                  for c in ho.values() if ("block", 12) in c["src"] and ("block", 24) in c["src"]),
+                         v=max(c["ours"][0] for c in ho.values()), lam=max(c["ours"][1] for c in ho.values()),
+                         P=max(k[1] for k in ho) / 0.133322, cases=sorted(set(c["meta"]["cohort_case"] for c in ho.values())))
     return out
 
 
@@ -208,11 +229,16 @@ def checks():
         bc = block_check()
         out["block"] = bc
         for (case, P), c in bc["cases"].items():
-            print(f"  {case:7s} P = {P:5.2f} kPa: V/V0 here {c['ours'][0]:.7f} (lam {c['ours'][1]:.6f}), reduced model "
-                  f"{c['src'][('reduced', 0)][0]:.7f}, block " + ", ".join(f"{ne}: {c['src'][('block', ne)][0]:.7f}" for ne in sorted(c["err"])))
+            red = f"{c['src'][('reduced', 0)][0]:.7f}" if ("reduced", 0) in c["src"] else "(no HO term)"
+            print(f"  {case:7s} P = {P:5.2f} kPa: V/V0 here {c['ours'][0]:.7f} (lam {c['ours'][1]:.6f}), reduced model {red}, block "
+                  + ", ".join(f"{ne}: {c['src'][('block', ne)][0]:.7f}" for ne in sorted(c["err"])))
         print(f"  block check: reduced model {bc['reduced']:.1e}, axial stretch {bc['lam']:.1e}; block at 24 elements {bc['block']:.1e}, "
               f"Richardson from 12 and 24 {bc['rich']:.1e}, order {bc['order'][0]:.2f}-{bc['order'][1]:.2f}; twist {bc['twist']:.0e} 1/m; "
               f"aspect 1.5 vs 3: {bc['aspect']:.0e}")
+        if "ho" in bc:
+            h = bc["ho"]
+            print(f"  passive law of the 3D cohort (cases {', '.join(h['cases'])}, up to {h['P']:.0f} mmHg, V/V0 {h['v']:.3f}, lam {h['lam']:.4f}): "
+                  f"block at 24 elements within {h['fine']:.1e}, Richardson within {h['rich']:.1e}")
     return out
 
 
@@ -238,6 +264,10 @@ def write_tables(d, out):
         nums.update({"BlkNhV": f"{top['ours'][0]:.6f}", "BlkNhVsix": f"{top['src'][('block', 6)][0]:.6f}",
                      "BlkNhVtwelve": f"{top['src'][('block', 12)][0]:.6f}", "BlkNhVtwentyfour": f"{top['src'][('block', 24)][0]:.6f}",
                      "BlkNhP": f"{float(top['meta']['P_kPa']) / 0.133322:.0f}"})
+        if "ho" in bc:
+            h = bc["ho"]
+            nums.update({"BlkHoFine": bound(h["fine"]), "BlkHoRich": bound(h["rich"]), "BlkHoV": f"{h['v']:.3f}", "BlkHoLam": f"{h['lam']:.3f}",
+                         "BlkHoP": f"{h['P']:.0f}", "BlkHoCases": ", ".join(c.replace("_", "\\_") for c in h["cases"])})
     with open(os.path.join(d, "cylinder_numbers.tex"), "w") as f:
         f.write("% generated by scripts/cylinder_0d.py -- do not edit\n")
         for k, v in nums.items():

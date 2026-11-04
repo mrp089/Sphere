@@ -11,8 +11,9 @@
 #
 #   scripts/kolawole_geometry.py and scripts/kolawole_perimeter.py need the raw phantom data
 #   of the authors (not in git) and are run by hand; their outputs in data/kolawole23/ are committed
-#   scripts/cylinder_block_check.py needs the svZeroDSolver build of the ChamberCylinder branch and is
-#   run by hand; its output data/cylinder/chamber_cylinder_block.csv is committed
+#   scripts/cylinder_block_check.py needs the svZeroDSolver build of the ChamberCylinder branch (with
+#   data/cylinder/svzerod_chamber_cylinder_ho.patch) and is run by hand; its output
+#   data/cylinder/chamber_cylinder_block.csv is committed
 
 DOC     := roadmap/roadmap
 TABLES  := roadmap/tables
@@ -41,7 +42,7 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/spheroid_fits_numbers.tex $(TABLES)/spheroid_reserve.tex $(TABLES)/spheroid_reserve_geom.tex \
                $(TABLES)/spheroid_reserve_numbers.tex $(TABLES)/spheroid_rounding.tex \
                $(TABLES)/spheroid_rounding_conv.tex $(TABLES)/cylinder_numbers.tex \
-               $(TABLES)/spheroid_cylinder.tex $(TABLES)/spheroid_cylinder_numbers.tex
+               $(TABLES)/spheroid_cylinder.tex $(TABLES)/spheroid_cylinder_numbers.tex $(TABLES)/spheroid_cylinder_fits.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
@@ -54,7 +55,7 @@ FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.
                 $(FIGURES)/fig_cohort_res_current.pdf $(FIGURES)/fig_cohort_res_closures.pdf \
                 $(FIGURES)/fig_spheroid_model.pdf $(FIGURES)/fig_spheroid_phantoms.pdf \
                 $(FIGURES)/fig_spheroid_cohort.pdf $(FIGURES)/fig_spheroid_pv_cohort.pdf \
-                $(FIGURES)/fig_spheroid_reserve.pdf $(FIGURES)/fig_spheroid_cylinder.pdf
+                $(FIGURES)/fig_spheroid_reserve.pdf $(FIGURES)/fig_spheroid_cylinder.pdf $(FIGURES)/fig_cylinder_fits.pdf
 
 .PHONY: all pdf table figures check clean distclean
 

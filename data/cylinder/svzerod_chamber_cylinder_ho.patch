@@ -1,0 +1,106 @@
+From a3d300e1995d027c8717af156cc45fb49e3394fd Mon Sep 17 00:00:00 2001
+From: Martin Pfaller <martin.pfaller@yale.edu>
+Date: Wed, 4 Nov 2026 08:27:46 -0500
+Subject: [PATCH] ChamberCylinder: optional isotropic Holzapfel-Ogden term
+
+Adds the optional parameters a_iso and b_iso (default 0): the deviatoric
+energy gains a/(2b)[exp(b(I1b - 3)) - 1], or a/2 (I1b - 3) for b = 0, so that
+the wall can be given the passive law of 3D models that use it (here the
+3D-0D comparison cohort of the Sphere project, a = 1.472 kPa, b = 33.39).
+With a_iso = 2 C1 and b_iso = 0 the block reproduces a neo-Hookean C1 run to
+all digits; existing configurations are unchanged (defaults 0), and the
+chamber_cylinder regression and verification tests pass.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Nzvpp2yyC7UZXCpVoaqLoV
+---
+ src/model/ChamberCylinder.cpp |  8 ++++++--
+ src/model/ChamberCylinder.h   | 18 +++++++++++++++---
+ 2 files changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/src/model/ChamberCylinder.cpp b/src/model/ChamberCylinder.cpp
+index 5f77e8a..0b3db76 100644
+--- a/src/model/ChamberCylinder.cpp
++++ b/src/model/ChamberCylinder.cpp
+@@ -45,7 +45,8 @@ inline T clamp_max(T x, double m) {
+ /// Material parameters passed to the continuum kernel.
+ struct MatParams {
+   double C1, C2, C3, C4, C5, C6, gamma;
+-  double p_mix = 0.0;  ///< mixed u/p element hydrostatic pressure
++  double a_iso = 0.0, b_iso = 0.0;  ///< isotropic Holzapfel-Ogden term
++  double p_mix = 0.0;               ///< mixed u/p element hydrostatic pressure
+ };
+ 
+ /// Active-stress input at an integration point (Genet BCS): bond stress `tauc`
+@@ -186,7 +187,8 @@ Mat3<T> compute_stress(const Kinematics<T>& k, const T xidot[6],
+   const T a1 = p.C4 * (I1b - 3.0) * (I1b - 3.0);
+   const T a4 = p.C6 * (I4b - 1.0) * (I4b - 1.0);
+   const T w1 =
+-      p.C1 + 2.0 * p.C3 * p.C4 * (I1b - 3.0) * std::exp(clamp_max(a1, 300.0));
++      p.C1 + 2.0 * p.C3 * p.C4 * (I1b - 3.0) * std::exp(clamp_max(a1, 300.0)) +
++      0.5 * p.a_iso * std::exp(clamp_max(p.b_iso * (I1b - 3.0), 300.0));
+   const T w2 = T(p.C2);
+   const T w4 = 2.0 * p.C5 * p.C6 * (I4b - 1.0) * std::exp(clamp_max(a4, 300.0));
+ 
+@@ -502,6 +504,8 @@ void ChamberCylinder::update_solution(
+   p.C5 = parameters[global_param_ids[ParamId::C5]];
+   p.C6 = parameters[global_param_ids[ParamId::C6]];
+   p.gamma = parameters[global_param_ids[ParamId::gamma]];
++  p.a_iso = parameters[global_param_ids[ParamId::a_iso]];
++  p.b_iso = parameters[global_param_ids[ParamId::b_iso]];
+   const double sigma_max = parameters[global_param_ids[ParamId::sigma_max]];
+   const double Rip = parameters[global_param_ids[ParamId::Ri]];
+   const double Lp = parameters[global_param_ids[ParamId::length]];
+diff --git a/src/model/ChamberCylinder.h b/src/model/ChamberCylinder.h
+index 6420be1..dffa581 100644
+--- a/src/model/ChamberCylinder.h
++++ b/src/model/ChamberCylinder.h
+@@ -57,7 +57,11 @@
+  * \Sigma^a\f$, with
+  * - transversely isotropic deviatoric energy
+  *   \f$W^e = C_1(\bar I_1-3) + C_2(\bar I_2-3) + C_3 e^{C_4(\bar I_1-3)^2} +
+- *   C_5 e^{C_6(\bar I_4-1)^2}\f$, \f$\Sigma^d=\partial W^e/\partial E\f$;
++ *   C_5 e^{C_6(\bar I_4-1)^2}\f$, \f$\Sigma^d=\partial W^e/\partial E\f$,
++ *   optionally plus the isotropic Holzapfel-Ogden term
++ *   \f$\frac{a}{2b}\left[e^{b(\bar I_1-3)}-1\right]\f$ (`a_iso`, `b_iso`;
++ *   \f$\frac{a}{2}(\bar I_1-3)\f$ for \f$b = 0\f$), so that the wall can be
++ *   given the passive law of 3D models that use it;
+  * - an incompressibility bulk term \f$\Sigma^b = p\,J\,C^{-1}\f$ with
+  *   \f$p\f$ an independent hydrostatic-pressure field (\cite genet23 mixed
+  *   u/p formulation), discretized element-wise constant (P0, LBB-stable with
+@@ -153,6 +157,10 @@
+  *   kg/m^3 = the paper's 1 kg/L)
+  * * `fv_reg` - BCS force-velocity regularizer \f$\epsilon\f$ smoothing
+  *   \f$|\dot e_c|\approx\sqrt{\dot e_c^2+\epsilon}\f$ (optional, default 1e-4)
++ * * `a_iso` - Stiffness \f$a\f$ of the optional isotropic Holzapfel-Ogden
++ *   term \f$\frac{a}{2b}[e^{b(\bar I_1-3)}-1]\f$ (optional, default 0)
++ * * `b_iso` - Exponent \f$b\f$ of that term (optional, default 0, which
++ *   gives the neo-Hookean \f$\frac{a}{2}(\bar I_1-3)\f$)
+  *
+  * The ECG-derived activation \f$\nu(t)\f$ is supplied separately as an
+  * `activation_function` object (type `nagumo`, see \ref NagumoActivation) with
+@@ -202,7 +210,9 @@ class ChamberCylinder : public Block {
+     mu,         // BCS active dissipation
+     bcs_alpha,  // BCS activation rate constant (paper's alpha)
+     density,    // reference mass density rho_0 (inertia, genet23 Eq. 18)
+-    fv_reg      // BCS force-velocity regularizer (|e_c dot| smoothing eps)
++    fv_reg,     // BCS force-velocity regularizer (|e_c dot| smoothing eps)
++    a_iso,      // isotropic Holzapfel-Ogden stiffness a
++    b_iso       // isotropic Holzapfel-Ogden exponent b
+   };
+ 
+   /**
+@@ -232,7 +242,9 @@ class ChamberCylinder : public Block {
+                {"mu", InputParameter(true, false, true, 70.0)},
+                {"bcs_alpha", InputParameter(true, false, true, 0.0)},
+                {"density", InputParameter(true, false, true, 1000.0)},
+-               {"fv_reg", InputParameter(true, false, true, 1.0e-4)}}) {}
++               {"fv_reg", InputParameter(true, false, true, 1.0e-4)},
++               {"a_iso", InputParameter(true, false, true, 0.0)},
++               {"b_iso", InputParameter(true, false, true, 0.0)}}) {}
+ 
+   /**
+    * @brief Set up the degrees of freedom (DOF) of the block
+-- 
+2.43.0
+
