@@ -28,6 +28,17 @@ silicone (label map + PLY surface), the paper's FEBio model (model.feb) and its 
   lv_area_profile.csv  unloaded LV chamber cross-section area along the long axis (0.6 mm spacing)
   registration.csv     rigid map x_MRI = R x_FE + t from the FE frame to the MRI frame, MRI grid
 
+Perimeter profile, written by `python3 scripts/kolawole_perimeter.py` (numpy only, a few seconds) from
+the same raw data (--raw DIR if moved); not listed in columns.csv, which kolawole_geometry.py writes:
+
+  lv_perimeter_profile.csv  the LV endocardial surface (LVendo of model.feb) cut at the heights of
+                       lv_area_profile.csv. Columns: phantom; y_mm (FE frame); s_mm = y - y_apex_endo;
+                       P_endo_mm, perimeter of the cut; A_endo_mm2, enclosed area (equal to A_chamber_mm2
+                       of lv_area_profile.csv below the port necks to 0.7-1.0 mm^2 median); A_circ_mm2 =
+                       P^2/(4 pi), area of the circle with the same perimeter; below_neck = 1 below the
+                       lowest LV port neck. The integral of A_circ - A_endo over the chamber body is the
+                       isoperimetric reserve of the shape-reserve section of the roadmap.
+
 Recommended 0D inputs: V0 = V0_LV_chamber_mL (V0 of the PV file minus the ~rigid port lumens; use
 V_LV_chamber_mL of loading.csv for the loaded phases) and Vw = Vw_LV_mL (LV free wall + septum), with
 Vw_LV_halfsept_mL as the lower bound of the septum assignment.

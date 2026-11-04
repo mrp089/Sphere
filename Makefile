@@ -8,6 +8,9 @@
 #   make check    run the script's consistency checks without writing tables
 #   make clean    remove LaTeX build files
 #   make distclean  also remove the PDF
+#
+#   scripts/kolawole_geometry.py and scripts/kolawole_perimeter.py need the raw phantom data
+#   of the authors (not in git) and are run by hand; their outputs in data/kolawole23/ are committed
 
 DOC     := roadmap/roadmap
 TABLES  := roadmap/tables
@@ -32,7 +35,8 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/cohort_reanalysis_numbers.tex \
                $(TABLES)/spheroid_model.tex $(TABLES)/spheroid_basis.tex $(TABLES)/spheroid_model_numbers.tex \
                $(TABLES)/spheroid_variants.tex $(TABLES)/spheroid_phantoms.tex $(TABLES)/spheroid_clamped.tex \
-               $(TABLES)/spheroid_fits_numbers.tex
+               $(TABLES)/spheroid_fits_numbers.tex $(TABLES)/spheroid_reserve.tex $(TABLES)/spheroid_reserve_geom.tex \
+               $(TABLES)/spheroid_reserve_numbers.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
@@ -44,7 +48,8 @@ FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.
                 $(FIGURES)/fig_cohort_pv_current.pdf $(FIGURES)/fig_cohort_pv_closures.pdf \
                 $(FIGURES)/fig_cohort_res_current.pdf $(FIGURES)/fig_cohort_res_closures.pdf \
                 $(FIGURES)/fig_spheroid_model.pdf $(FIGURES)/fig_spheroid_phantoms.pdf \
-                $(FIGURES)/fig_spheroid_cohort.pdf $(FIGURES)/fig_spheroid_pv_cohort.pdf
+                $(FIGURES)/fig_spheroid_cohort.pdf $(FIGURES)/fig_spheroid_pv_cohort.pdf \
+                $(FIGURES)/fig_spheroid_reserve.pdf
 
 .PHONY: all pdf table figures check clean distclean
 

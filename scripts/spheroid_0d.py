@@ -26,9 +26,10 @@ in scripts/spheroid_fits.py.
 Energy:  U(V, theta) = int_wall W(I1) dV_ref,  W = a/(2b) [exp(b (I1 - 3)) - 1]  (neo-Hookean for b = 0),
          theta = (kappa, eps_1 ... eps_K),  theta*(V) = argmin U  (damped Newton, finite differences),
          P(V) = c dU/dV at fixed theta*  (envelope theorem).
-c is the one free coefficient: a stiffness factor for what the free-base spheroid leaves out (the
-clamped base of the 3D models and phantoms, the septum, wall-thickness variation, ...); c = 1 is the
-uncorrected model.  c and a enter only as the product c a.
+Corrections (one at a time): the shape reserve delta, a shape mode in series with the spheroid that can take
+up the volume D = delta V0 (rounding of non-circular cross-sections, septal shift) and locks as it is used up
+(see shape_reserve; energy consistent, P(V0) = 0, small-strain stiffness k0/2 for kx = 1, the spheroid curve
+shifted by D at high pressure); or a stiffness factor c (c and a enter only as the product c a).
 Limits: H = R gives kappa* = 1/3, eps* = 0 and the exact thick sphere (closure 1); T -> 0 the membrane
 spheroid; K = 2 is converged in the meridional basis (K = 3 changes P by < 0.5 %).
 
@@ -63,9 +64,10 @@ def wall_thickness(R, H, Vw):
 class ThickSpheroid:
     """Free-base thick-walled half prolate spheroid; P in kPa for V in mL when a is in kPa."""
 
-    def __init__(self, V0, Vw, H, a, b, c=1.0, K=2, base="free"):
+    def __init__(self, V0, Vw, H, a, b, c=1.0, K=2, base="free", delta=0.0, kx=1.0):
         self.V0, self.Vw, self.H, self.a, self.b = float(V0), float(Vw), float(H), float(a), float(b)
         self.c, self.K, self.base = float(c), int(K), base
+        self.delta, self.kx = float(delta), float(kx)                                # shape reserve D = delta V0
         self.p = self.K if base == "clamped" else 1 + self.K                       # number of shape parameters
         self.R = np.sqrt(3 * self.V0 / (2 * np.pi * self.H))
         self.T = wall_thickness(self.R, self.H, self.Vw)
@@ -96,9 +98,9 @@ class ThickSpheroid:
         self.wv = w / w.sum()                                                         # enclosed-volume mean
 
     @classmethod
-    def from_RHT(cls, R, H, T, a, b, c=1.0, K=2, base="free"):
+    def from_RHT(cls, R, H, T, a, b, c=1.0, K=2, base="free", delta=0.0, kx=1.0):
         V0 = 2 / 3 * np.pi * R**2 * H
-        return cls(V0, 2 / 3 * np.pi * ((R + T) ** 2 * (H + T) - R**2 * H), H, a, b, c, K, base)
+        return cls(V0, 2 / 3 * np.pi * ((R + T) ** 2 * (H + T) - R**2 * H), H, a, b, c, K, base, delta, kx)
 
     def W(self, I1):
         if self.b < 1e-9:
@@ -171,10 +173,48 @@ class ThickSpheroid:
         P = (self.energy(Vs + dv, th) - self.energy(Vs - dv, th)) / (2 * dv)
         return np.where(V > self.V0 * (1 + 2e-7), P, 0.0), th
 
+    def k0(self):
+        """Small-strain chamber stiffness dP/dV at V0 of the uncorrected model."""
+        h = 1e-4
+        return float(self.P_raw(np.array([self.V0 * (1 + h)]))[0][0] / (self.V0 * h))
+
     def P(self, V):
-        """Pressure with the correction coefficient c."""
-        P, th = self.P_raw(V)
-        return self.c * P, th
+        """Pressure with the corrections: shape reserve delta (series shape mode, see shape_reserve) and factor c."""
+        V = np.atleast_1d(V).astype(float)
+        if self.delta <= 0:
+            P, th = self.P_raw(V)
+            return self.c * P, th
+        # the bisection runs on a table of the uncorrected curve (x = ln(V/V0), interpolated in ln(P/x));
+        # the pressure is then evaluated directly at the spheroid volume V - v
+        xmax = np.log(max(V.max(), self.V0 * 1.001) / self.V0) * 1.01
+        x = np.linspace(0.0, xmax, 241)[1:]
+        f = np.log(self.P_raw(self.V0 * np.exp(x))[0] / x)
+        table = lambda W: np.where(W > self.V0, np.log(np.maximum(W, self.V0) / self.V0)
+                                   * np.exp(np.interp(np.log(np.maximum(W, self.V0) / self.V0), x, f)), 0.0)
+        _, v = shape_reserve(table, V, self.V0, self.delta * self.V0, self.k0(), self.kx)
+        P, th = self.P_raw(V - v)
+        return self.c * np.where(V > self.V0 * (1 + 2e-7), P, 0.0), th
+
+
+def shape_reserve(Pfun, V, V0, D, k0, kx=1.0, iters=60):
+    """Shape reserve: the cavity volume change V - V0 is split into a change V - v of the spheroid and a shape
+    mode v in [0, D) (rounding of the cross-sections, septal shift) with the energy U_x(v) = -kx k0 D^2
+    [ln(1 - v/D) + v/D], i.e. U_x'(v) = kx k0 v / (1 - v/D): as compliant as kx times the spheroid at the start
+    (k0 = its stiffness at V0), locked as v -> D.  Minimizing U_sph(V - v) + U_x(v) over v gives
+        P = Pfun(V - v) = kx k0 v / (1 - v/D),
+    and P = dU/dV (envelope theorem).  Vectorized bisection (the left side falls, the right side rises in v).
+    Returns P and v."""
+    V = np.atleast_1d(V).astype(float)
+    dV = V - V0
+    if D <= 0:
+        return Pfun(V), np.zeros_like(V)
+    lo, hi = np.zeros_like(V), np.clip(dV, 0.0, D * (1 - 1e-12))
+    for _ in range(iters):
+        m = 0.5 * (lo + hi)
+        up = Pfun(V - m) > kx * k0 * m / (1 - m / D)
+        lo, hi = np.where(up, m, lo), np.where(up, hi, m)
+    v = 0.5 * (lo + hi)
+    return np.where(dV > 0, Pfun(V - v), 0.0), v
 
 
 # ----------------------------------------------------------------------------- checks
@@ -279,6 +319,27 @@ def checks():
     out["shapes"] = shapes
     print(f"theta at V = 1.4 V0, b = 33.39: K = 0 {np.round(shapes[0][3], 3)}, K = 2 {np.round(shapes[2][3], 3)}; inner-layer "
           f"lam_theta apex/base K = 0 {shapes[0][1][0]:.3f}/{shapes[0][1][-1]:.3f}, K = 2 {shapes[2][1][0]:.3f}/{shapes[2][1][-1]:.3f}")
+    # 7. shape reserve: energy consistency (P = dU/dV with U = U_sph(V - v) + U_x(v)), stiffness k0/2 at V0, and the
+    #    spheroid curve shifted by D at high pressure; neo-Hookean (phantom-like) and exponential (cohort-like) walls
+    rr = {}
+    for key, (a, b, V0, Vw, H, dl, vr) in {"nh": (2.0, 0.0, 68.5, 118.0, 7.92, 0.02, [1.002, 1.01, 1.05, 1.12]),
+                                            "exp": (1.472, 33.39, 100.0, 50.0, 6.6, 0.03, [1.002, 1.05, 1.2, 1.35])}.items():
+        sp0, spd = ThickSpheroid(V0, Vw, H, a, b), ThickSpheroid(V0, Vw, H, a, b, delta=dl)
+        V = V0 * np.array(vr)
+        P = spd.P(V)[0]
+        k0, D = spd.k0(), dl * V0
+        x = np.linspace(0.0, np.log(vr[-1] * 1.02), 400)[1:]
+        tab = lambda W, x=x, Pg=sp0.P_raw(V0 * np.exp(x))[0]: np.interp(W, np.r_[V0, V0 * np.exp(x)], np.r_[0.0, Pg])
+
+        def U(Vv, tab=tab, k0=k0, D=D, sp0=sp0, V0=V0):
+            _, v = shape_reserve(tab, Vv, V0, D, k0)
+            return sp0.energy(Vv - v, sp0.theta_opt(Vv - v)) - k0 * D**2 * (np.log(1 - v / D) + v / D)
+        h = 1e-4 * V0
+        rr[key] = dict(energy=float(np.max(np.abs((U(V + h) - U(V - h)) / (2 * h) / P - 1))), small=float(P[0] / sp0.P_raw(V[:1])[0][0]),
+                       shift=float(P[-1] / sp0.P_raw(V[-1:] - D)[0][0]), zero=float(np.max(np.abs(ThickSpheroid(V0, Vw, H, a, b, delta=0.0).P(V)[0] / sp0.P_raw(V)[0] - 1))))
+        print(f"shape reserve ({key}, delta = {dl}): |dU/dV / P - 1| <= {rr[key]['energy']:.1e}; P/P_sph at {vr[0]} V0 = {rr[key]['small']:.3f} "
+              f"(1/2 at V0); P(V)/P_sph(V - D) at {vr[-1]} V0 = {rr[key]['shift']:.3f}; delta = 0 reproduces closure 4 to {rr[key]['zero']:.0e}")
+    out["reserve"] = rr
     return out
 
 
@@ -321,7 +382,9 @@ def write_tables(d, out):
                           ("KzOverKtwoCohSix", f"{np.interp(1.6, out['ratio_vr'], r[33.39]):.2f}"),
                           ("ConvKoneCoh", f"{100 * abs(out['conv'][33.39][1] - 1).max():.1f}"),
                           ("ConvKtwoCoh", f"{100 * abs(1 - out['conv'][33.39][2]).max():.1f}"),
-                          ("ConvKthreeCoh", f"{100 * abs(1 - out['conv'][33.39][3]).max():.2f}")]:
+                          ("ConvKthreeCoh", f"{100 * abs(1 - out['conv'][33.39][3]).max():.2f}"),
+                          ("ResEnergy", bound(max(r["energy"] for r in out["reserve"].values()))),
+                          ("ResSmallNH", f"{out['reserve']['nh']['small']:.3f}"), ("ResShiftExp", f"{out['reserve']['exp']['shift']:.3f}")]:
             f.write(f"\\newcommand{{\\numSphd{name}}}{{{val}}}\n")
     print(f"wrote {d}/spheroid_model.tex, spheroid_basis.tex, spheroid_model_numbers.tex")
 

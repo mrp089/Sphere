@@ -30,7 +30,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from spheroid_0d import ThickSpheroid                                          # noqa: E402
+from spheroid_0d import ThickSpheroid, shape_reserve                           # noqa: E402
 from thick_sphere_0d import P_thick_sphere, P_thin                             # noqa: E402
 import cohort_reanalysis as cr                                                 # noqa: E402
 import kolawole_fit as kf                                                      # noqa: E402
@@ -261,9 +261,146 @@ def cohort():
     return out
 
 
+# ----------------------------------------------------------------------------- shape reserve
+KX = [0.5, 1.0, 2.0]                     # initial compliance of the shape mode relative to the spheroid
+D_GRID = np.linspace(0.0, 0.06, 61)       # reserve delta = D/V0, grid before the golden-section refinement
+C_GRID = np.linspace(0.5, 1.5, 41)
+F_GRID = np.exp(np.linspace(np.log(0.6), np.log(2.0), 49))     # C1/C1_tensile for the identifiability profile
+
+
+def port_compliance(hearts):
+    """Lumen compliance of the LV port tubes [mL per kPa for C1 = 1 kPa]: each tube a thick-walled incompressible
+    neo-Hookean cylinder in plane strain at small strain, dV/dP = V_lumen / (2 C1 (1 - r_i^2/r_o^2)); the tube
+    length follows from the lumen volume and radius (ports.csv), the outer radius from the LV port wall volume
+    (geometry.csv) split in proportion to the lengths.  An upper estimate: the cap and the roof hold the ends."""
+    ports = {}
+    for r in kf.read_rows("ports.csv"):
+        if r["ventricle"] == "LV":
+            ports.setdefault(r["phantom"], []).append((float(r["lumen_radius_mm"]) / 10, float(r["lumen_volume_mL"]), float(r["y_neck_mm"])))
+    G = {r["phantom"]: r for r in kf.read_rows("geometry.csv")}
+    out = {}
+    for h in hearts:
+        P = ports[h.name]
+        L = [v / (np.pi * ri**2) for ri, v, _ in P]
+        Wtot = float(G[h.name]["V_LVports_mL"])
+        C, ro = 0.0, []
+        for (ri, v, _), Li in zip(P, L):
+            ro2 = Wtot * Li / sum(L) / (np.pi * Li) + ri**2
+            C += v / (2 * (1 - ri**2 / ro2))
+            ro.append(10 * np.sqrt(ro2))
+        out[h.name] = dict(C=C, neck=min(y for _, _, y in P), rmax=10 * max(ri for ri, _, _ in P), ro=ro,
+                           lumen=float(G[h.name]["Vport_LV_mL"]), wall=Wtot)
+    return out
+
+
+def geometric_reserve(hearts, ports):
+    """Isoperimetric reserve of the unloaded chamber body: the integral of P^2/(4 pi) - A over the endocardial
+    cross-sections below the lowest LV port neck less one port-lumen radius (lv_perimeter_profile.csv), i.e.
+    the volume the chamber body gains if every cross-section becomes a circle of the same perimeter."""
+    prof = {}
+    for r in kf.read_rows("lv_perimeter_profile.csv"):
+        prof.setdefault(r["phantom"], []).append((float(r["y_mm"]), float(r["A_endo_mm2"]), float(r["A_circ_mm2"])))
+    out = {}
+    for h in hearts:
+        a = np.array(prof[h.name])
+        m = a[:, 0] < ports[h.name]["neck"] - ports[h.name]["rmax"]
+        out[h.name] = dict(D=float(np.sum(a[m, 2] - a[m, 1]) * 0.6 / 1000), Vbody=float(np.sum(a[m, 1]) * 0.6 / 1000),
+                           ratio=float(np.median(a[m, 1] / a[m, 2])))
+    return out
+
+
+def corrected(cv, Vq, V0, p, val, k0, Cp=0.0, kx=1.0, m=600):
+    """Pressure at the measured volumes Vq of closure 4 with one correction and the port tubes in parallel.
+    The spheroid volume W is the parameter: x = P_sph(W) (with the factor c or the exponent n applied), the shape
+    mode holds v = x / (kx k0 + x/D) (shape_reserve solved for v), the ports Cp x, and V = W + v + Cp x is
+    monotonic in W, so P(Vq) follows by interpolation."""
+    W = V0 + (np.max(Vq) - V0) * np.linspace(0.0, 1.0, m)
+    if p == "c":
+        x = val * cv(W)
+    elif p == "n":
+        x = cv(W, val)
+    else:
+        x = cv(W)
+    v = x / (kx * k0 + x / (val * V0)) if (p == "d" and val > 0) else 0.0 * x
+    return np.interp(Vq, W + v + Cp * x, x)
+
+
+def reserve_study(ph):
+    """Closure 4 (K = 2) with the stiffness factor c, the exponent n or the shape reserve delta on the phantoms,
+    with the port tubes rigid (as in the rest of the section) and compliant (port_compliance)."""
+    hearts = ph["hearts"]
+    ports = port_compliance(hearts)
+    geo = geometric_reserve(hearts, ports)
+    grids = {"c": C_GRID, "n": N_GRID, "d": D_GRID}
+    cv = {h.name: ph["rows"][h.name][("k2", "w", "curve")] for h in hearts}
+    k0 = {h.name: float(cv[h.name](np.array([h.V0 * 1.0001]))[0] / (h.V0 * 1e-4)) for h in hearts}
+    Cp = lambda pm, h: ports[h.name]["C"] if pm == "ports" else 0.0
+    unit = lambda h, p, val, pm, kx=1.0: corrected(cv[h.name], h.V[h.loaded], h.V0, p, val, k0[h.name], Cp(pm, h), kx)
+    out = dict(ports=ports, geo=geo, k0=k0, fit={}, shared={}, transfer={}, profile={}, kx={})
+    for pm in ["rigid", "ports"]:
+        for p in ["c", "n", "d"]:
+            for h in hearts:
+                P = h.P[h.loaded]
+                out["fit"][(pm, p, h.name)] = cr.fit1(lambda val: cr.rmse(h.C1 * unit(h, p, val, pm) / MMHG - P), grids[p])
+            val, _ = cr.fit1(lambda val: cr.rmse(np.concatenate([(h.C1 * unit(h, p, val, pm) / MMHG - h.P[h.loaded]) / h.P.max()
+                                                               for h in hearts])), grids[p])
+            out["shared"][(pm, p)] = (val, [cr.rmse(h.C1 * unit(h, p, val, pm) / MMHG - h.P[h.loaded]) for h in hearts])
+            out["transfer"][(pm, p)] = {h.name: [(hp.name, ls_scale(unit(h, p, out["fit"][(pm, p, hp.name)][0], pm) / MMHG, h.P[h.loaded])[0] / h.C1,
+                                                  hp.geom == h.geom) for hp in hearts if hp is not h] for h in hearts}
+        for kx in KX:
+            out["kx"][(pm, kx)] = {h.name: cr.fit1(lambda val: cr.rmse(h.C1 * unit(h, "d", val, pm, kx) / MMHG - h.P[h.loaded]), D_GRID)[0]
+                                   for h in hearts}
+        for h in hearts:                       # C1 free: misfit profile over C1 with the reserve re-fitted at every C1
+            P = h.P[h.loaded]
+            misfit = lambda f: cr.fit1(lambda val: cr.rmse(f * h.C1 * unit(h, "d", val, pm) / MMHG - P), D_GRID)[1]
+            prof = np.array([misfit(f) for f in F_GRID])
+            ok = np.flatnonzero(prof <= 1.1 * prof.min())          # coarse 10 % interval, refined on a fine grid
+            fine = np.exp(np.linspace(np.log(F_GRID[max(ok.min() - 1, 0)]), np.log(F_GRID[min(ok.max() + 1, len(F_GRID) - 1)]), 81))
+            pf = np.array([misfit(f) for f in fine])
+            i = int(np.argmin(pf))
+            ok = fine[pf <= 1.1 * pf[i]]
+            out["profile"][(pm, h.name)] = (prof, fine[i], ok.min(), ok.max())
+    print("\nshape reserve on the phantoms (closure 4, K = 2, tensile C1):")
+    for h in hearts:
+        po, g = ports[h.name], geo[h.name]
+        print(f"  {h.name}: ports {po['lumen']:.2f} mL lumen, wall {po['wall']:.1f} mL, r_o {', '.join(f'{r:.1f}' for r in po['ro'])} mm, "
+              f"compliance {po['C']:.2f} mL/kPa x (1 kPa/C1) = {100 * po['C'] * k0[h.name]:.1f} % of the chamber's; "
+              f"isoperimetric reserve of the body {g['D']:.2f} mL ({100 * g['D'] / h.V0:.2f} % V0, body {g['Vbody']:.1f} mL)")
+        for pm in ["rigid", "ports"]:
+            f = {p: out["fit"][(pm, p, h.name)] for p in "cnd"}
+            print(f"     {pm:5s}: c {f['c'][0]:.3f} ({f['c'][1]:.2f})  n {f['n'][0]:.3f} ({f['n'][1]:.2f})  delta {f['d'][0]:.4f} ({f['d'][1]:.2f}) "
+                  f"= {f['d'][0] * h.V0:.2f} mL = {f['d'][0] * h.V0 / g['D']:.2f} of the isoperimetric reserve; "
+                  f"C1 free: best {out['profile'][(pm, h.name)][1]:.2f}, 10 % interval {out['profile'][(pm, h.name)][2]:.2f}-{out['profile'][(pm, h.name)][3]:.2f}")
+    for pm in ["rigid", "ports"]:
+        for p in "cnd":
+            v, e = out["shared"][(pm, p)]
+            t = np.array([x[1] for h in hearts for x in out["transfer"][(pm, p)][h.name]])
+            print(f"  {pm:5s} {p}: shared {v:.4f}, RMSE {rng(e)}; transfer C1/C1_tensile {t.min():.3f}-{t.max():.3f}")
+        for kx in KX:
+            d = np.array([out["kx"][(pm, kx)][h.name] for h in hearts if h.geom == "g1"])
+            print(f"  {pm:5s} kx = {kx}: delta " + ", ".join(f"{out['kx'][(pm, kx)][h.name]:.4f}" for h in hearts)
+                  + f"; g1 spread {100 * (d.max() - d.min()) / d.mean():.1f} %")
+    return out
+
+
+def cohort_reserve(co):
+    """The shape reserve on the cohort (it can only soften; the fixed-base 3D runs are stiffer)."""
+    res = []
+    for d in co["cases"]:
+        Vl, Pl = d["V"][d["load"]], d["P"][d["load"]]
+        cv = d["cv"]["k2"]
+        k0 = float(cv(np.array([d["V0"] * 1.0001]))[0] / (d["V0"] * 1e-4))
+        res.append(cr.fit1(lambda val: cr.rmse(corrected(cv, Vl, d["V0"], "d", val, k0) / MMHG - Pl), np.linspace(0.0, 0.05, 26)))
+    res = np.array(res)
+    print(f"\ncohort, shape reserve (delta >= 0): delta {res[:, 0].min():.4f}-{res[:, 0].max():.4f}, RMSE {res[:, 1].min():.2f}-{res[:, 1].max():.2f}")
+    return res
+
+
 # ----------------------------------------------------------------------------- main
 def run(tables_dir=None, figures_dir=None):
     out = {"ph": phantoms(), "co": cohort()}
+    out["res"] = reserve_study(out["ph"])
+    out["co_res"] = cohort_reserve(out["co"])
     if tables_dir:
         write_tables(tables_dir, out)
     if figures_dir:
@@ -286,6 +423,11 @@ def summary(out):
                      rng(pc, "{:.2f}" if p == "c" else "{:.3f}"), rng(tr)))
     e = col("loo_rmse")
     rows.append((LABEL["k2"], "$c$ from the map", rng(col("c_loo")), rng(e), f"{np.median(e):.2f}", "", ""))
+    res, cres = out["res"], out["co_res"]
+    pd = [100 * res["fit"][("rigid", "d", h.name)][0] for h in hearts]
+    tr = [x[1] for h in hearts for x in res["transfer"][("rigid", "d")][h.name]]
+    rows.append((LABEL["k2"], r"shape reserve $\delta$ [\%]", rng(100 * cres[:, 0]), rng(cres[:, 1]), f"{np.median(cres[:, 1]):.2f}",
+                 rng(pd), rng(tr)))
     e = col("gn_rmse")
     tr = [x[1] for h in hearts for x in ph["transfer"]["thin2"][h.name]]
     rows.append(("current model", r"$\gamma, n$ (two)", "", rng(e), f"{np.median(e):.2f}", "", rng(tr)))
@@ -381,7 +523,107 @@ def write_tables(d, out):
         f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
         for k, v in nums.items():
             f.write(f"\\newcommand{{\\numSpf{k}}}{{{v}}}\n")
+    write_reserve_tables(d, out)
     print(f"wrote {d}/spheroid_variants.tex, spheroid_phantoms.tex, spheroid_clamped.tex, spheroid_fits_numbers.tex")
+
+
+def write_reserve_tables(d, out):
+    ph, res = out["ph"], out["res"]
+    hearts = ph["hearts"]
+    po, geo, k0 = res["ports"], res["geo"], res["k0"]
+    with open(os.path.join(d, "spheroid_reserve_geom.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        f.write("\\begin{tabular}{lccccccc}\n\\toprule\n")
+        f.write(" & \\multicolumn{3}{c}{LV port tubes} & \\multicolumn{4}{c}{chamber body below the port necks} \\\\\n")
+        f.write("\\cmidrule(lr){2-4}\\cmidrule(lr){5-8}\n")
+        f.write("phantom & lumen & wall & compliance & volume & median & \\multicolumn{2}{c}{reserve} \\\\\n")
+        f.write(" & [mL] & [mL] & [\\% of chamber] & [mL] & $A/A_\\circ$ & [mL] & [\\% of $V_0$] \\\\\n\\midrule\n")
+        for h in hearts:
+            p, g = po[h.name], geo[h.name]
+            f.write(f"{h.name.replace(',', ', ')} & {p['lumen']:.2f} & {p['wall']:.1f} & {100 * p['C'] * k0[h.name]:.1f} & {g['Vbody']:.1f} & "
+                    f"{g['ratio']:.3f} & {g['D']:.2f} & {100 * g['D'] / h.V0:.2f} \\\\\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+    with open(os.path.join(d, "spheroid_reserve.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        f.write("\\begin{tabular}{llcccccccc}\n\\toprule\n")
+        f.write(" & & \\multicolumn{2}{c}{factor $c$} & \\multicolumn{2}{c}{exponent $n$} & \\multicolumn{4}{c}{shape reserve $\\delta$} \\\\\n")
+        f.write("\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-10}\n")
+        f.write("phantom & ports & value & RMSE & value & RMSE & [\\% of $V_0$] & RMSE & / isoperim. & $C_1$ free \\\\\n\\midrule\n")
+        for h in hearts:
+            for j, pm in enumerate(["rigid", "ports"]):
+                c, n, dl = (res["fit"][(pm, p, h.name)] for p in "cnd")
+                pr = res["profile"][(pm, h.name)]
+                f.write((h.name.replace(",", ", ") if j == 0 else "") + f" & {'rigid' if pm == 'rigid' else 'compliant'} & {c[0]:.3f} & {c[1]:.2f} & "
+                        f"{n[0]:.3f} & {n[1]:.2f} & {100 * dl[0]:.2f} & {dl[1]:.2f} & {dl[0] * h.V0 / geo[h.name]['D']:.2f} & "
+                        f"{pr[1]:.2f} ({pr[2]:.2f}--{pr[3]:.2f}) \\\\\n")
+        f.write("\\midrule\n")
+        for pm in ["rigid", "ports"]:
+            cells = []
+            for p in "cnd":
+                v, e = res["shared"][(pm, p)]
+                cells.append((f"{100 * v:.2f}" if p == "d" else f"{v:.3f}") + " & " + rng(e))
+            f.write(f"shared & {'rigid' if pm == 'rigid' else 'compliant'} & " + " & ".join(cells) + " & & \\\\\n")
+        for pm in ["rigid", "ports"]:
+            t = [rng([x[1] for h in hearts for x in res["transfer"][(pm, p)][h.name]]) for p in "cnd"]
+            f.write(f"transfer & {'rigid' if pm == 'rigid' else 'compliant'} & \\multicolumn{{2}}{{c}}{{{t[0]}}} & \\multicolumn{{2}}{{c}}{{{t[1]}}} & "
+                    f"\\multicolumn{{2}}{{c}}{{{t[2]}}} & & \\\\\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+    # numbers
+    fitv = lambda pm, p: [res["fit"][(pm, p, h.name)][0] for h in hearts]
+    fite = lambda pm, p: [res["fit"][(pm, p, h.name)][1] for h in hearts]
+    frac = lambda pm: [res["fit"][(pm, "d", h.name)][0] * h.V0 / geo[h.name]["D"] for h in hearts]
+    g1 = [h for h in hearts if h.geom == "g1"]
+    kxs = lambda pm, kx: np.array([res["kx"][(pm, kx)][h.name] for h in g1])
+    spread = lambda a: f"{100 * (a.max() - a.min()) / a.mean():.0f}"
+    tr = lambda pm, p: [x[1] for h in hearts for x in res["transfer"][(pm, p)][h.name]]
+    best = lambda pm: [res["profile"][(pm, h.name)][1] for h in hearts]
+    nums = {
+        "PortC": rng([100 * po[h.name]["C"] * k0[h.name] for h in hearts], "{:.0f}"),
+        "PortWall": rng([po[h.name]["wall"] for h in hearts], "{:.0f}"), "PortLumen": rng([po[h.name]["lumen"] for h in hearts], "{:.1f}"),
+        "GeoD": rng([geo[h.name]["D"] for h in hearts]), "GeoDpct": rng([100 * geo[h.name]["D"] / h.V0 for h in hearts], "{:.1f}"),
+        "GeoRatio": rng([geo[h.name]["ratio"] for h in hearts], "{:.3f}"), "GeoBody": rng([100 * geo[h.name]["Vbody"] / h.V0 for h in hearts], "{:.0f}"),
+        "DRigid": rng(100 * np.array(fitv("rigid", "d"))), "DRigidG": rng(100 * np.array([res["fit"][("rigid", "d", h.name)][0] for h in g1])),
+        "DRigidTwo": f"{100 * res['fit'][('rigid', 'd', 'Mg2,s1')][0]:.2f}",
+        "DRigidmL": rng([res["fit"][("rigid", "d", h.name)][0] * h.V0 for h in hearts]),
+        "DPorts": rng(100 * np.array(fitv("ports", "d"))), "DPortsmL": rng([res["fit"][("ports", "d", h.name)][0] * h.V0 for h in hearts]),
+        "DRigidRmse": rng(fite("rigid", "d")), "CRigidRmse": rng(fite("rigid", "c")),
+        "DPortsRmse": rng(fite("ports", "d")), "CPortsRmse": rng(fite("ports", "c")),
+        "CPorts": rng(fitv("ports", "c")), "NPorts": rng(fitv("ports", "n"), "{:.3f}"),
+        "FracRigid": rng(frac("rigid")), "FracPorts": rng(frac("ports")),
+        "DSharedRigid": f"{100 * res['shared'][('rigid', 'd')][0]:.2f}", "DSharedRigidRmse": rng(res["shared"][("rigid", "d")][1]),
+        "CSharedRigidRmse": rng(res["shared"][("rigid", "c")][1]),
+        "DSharedPorts": f"{100 * res['shared'][('ports', 'd')][0]:.2f}", "DSharedPortsRmse": rng(res["shared"][("ports", "d")][1]),
+        "CSharedPorts": f"{res['shared'][('ports', 'c')][0]:.2f}", "CSharedPortsRmse": rng(res["shared"][("ports", "c")][1]),
+        "TrDRigid": rng(tr("rigid", "d")), "TrCRigid": rng(tr("rigid", "c")), "TrDPorts": rng(tr("ports", "d")), "TrCPorts": rng(tr("ports", "c")),
+        "KxHalfSpread": spread(kxs("rigid", 0.5)), "KxOneSpread": spread(kxs("rigid", 1.0)), "KxTwoSpread": spread(kxs("rigid", 2.0)),
+        "KxHalfSpreadPorts": spread(kxs("ports", 0.5)), "KxOneSpreadPorts": spread(kxs("ports", 1.0)), "KxTwoSpreadPorts": spread(kxs("ports", 2.0)),
+        "KxHalf": rng(100 * np.array([res["kx"][("rigid", 0.5)][h.name] for h in hearts])),
+        "KxTwo": rng(100 * np.array([res["kx"][("rigid", 2.0)][h.name] for h in hearts])),
+        "BestRigid": rng(best("rigid")), "BestPorts": rng(best("ports")),
+        "CoRes": rng(100 * out["co_res"][:, 0]), "CoResRmse": rng(out["co_res"][:, 1], "{:.1f}"),
+    }
+    first, rest, second, dv = {"c": [], "d": []}, [], {"d": [], "dv": []}, []
+    for h in hearts:                                   # model / data at the measured points, rigid ports
+        cv, V, P = ph["rows"][h.name][("k2", "w", "curve")], h.V[h.loaded], h.P[h.loaded]
+        dv.append(100 * (V[0] - h.V0) / h.V0)
+        for p in "cd":
+            r = h.C1 * corrected(cv, V, h.V0, p, res["fit"][("rigid", p, h.name)][0], k0[h.name]) / MMHG / P
+            first[p].append(r[0])
+            if p == "c":
+                rest.extend(r[(V - h.V0) / h.V0 > 0.015])
+            elif h.geom == "g1":                       # second point of mould g1, where the reserve is still filling
+                second["d"].append(r[1])
+                second["dv"].append(100 * (V[1] - h.V0) / h.V0)
+    two = next(h for h in hearts if h.name == "Mg2,s1")
+    nums.update({"FirstPct": rng(dv, "{:.1f}"), "DSecond": rng(second["d"]), "DSecondPct": rng(second["dv"], "{:.1f}"),
+                 "CFirst": rng(first["c"], "{:.1f}"), "DFirst": rng(first["d"]), "CRest": rng(rest),
+                 "MgTwoC": f"{res['fit'][('rigid', 'c', two.name)][1]:.2f}", "MgTwoD": f"{res['fit'][('rigid', 'd', two.name)][1]:.2f}",
+                 "MgTwoBest": f"{res['profile'][('rigid', two.name)][1]:.2f}", "MgTwoFE": f"{two.C1fe / two.C1:.2f}"})
+    with open(os.path.join(d, "spheroid_reserve_numbers.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        for k, v in nums.items():
+            f.write(f"\\newcommand{{\\numRes{k}}}{{{v}}}\n")
+    print(f"wrote {d}/spheroid_reserve_geom.tex, spheroid_reserve.tex, spheroid_reserve_numbers.tex")
 
 
 def write_figures(d, out):
@@ -497,6 +739,44 @@ def write_figures(d, out):
     fig.savefig(os.path.join(d, "fig_spheroid_pv_cohort.pdf"))
     plt.close(fig)
     print(f"wrote {d}/fig_spheroid_cohort.pdf, fig_spheroid_phantoms.pdf, fig_spheroid_pv_cohort.pdf")
+
+    # shape reserve on the phantoms ----------------------------------------------------------------
+    res = out["res"]
+    fig, ax = plt.subplots(1, 3, figsize=(7.0, 2.5), constrained_layout=True, gridspec_kw=dict(width_ratios=[1.15, 1.0, 0.9]))
+    for h in hearts:
+        cv, k0 = ph["rows"][h.name][("k2", "w", "curve")], res["k0"][h.name]
+        Vq = h.V0 + (h.V.max() - h.V0) * np.linspace(0.0, 1.0, 120)
+        dl, c = res["fit"][("rigid", "d", h.name)][0], res["fit"][("rigid", "c", h.name)][0]
+        ax[0].plot((h.V[h.loaded] - h.V0) / h.V0 * 100, h.P[h.loaded], "o", color=hcol[h.name], ms=3.5, mec="none", label=h.name)
+        ax[0].plot((Vq - h.V0) / h.V0 * 100, h.C1 * corrected(cv, Vq, h.V0, "d", dl, k0) / MMHG, color=hcol[h.name], lw=1.2)
+        ax[0].plot((Vq - h.V0) / h.V0 * 100, h.C1 * corrected(cv, Vq, h.V0, "c", c, k0) / MMHG, "--", color=hcol[h.name], lw=0.9)
+        V, P = h.V[h.loaded], h.P[h.loaded]
+        x = (V - h.V0) / h.V0 * 100
+        ax[1].plot(x, h.C1 * corrected(cv, V, h.V0, "c", c, k0) / MMHG / P, "o", mfc="none", mec=hcol[h.name], ms=4.0)
+        ax[1].plot(x, h.C1 * corrected(cv, V, h.V0, "d", dl, k0) / MMHG / P, "o", color=hcol[h.name], ms=3.5, mec="none")
+        for pm, mk in [("rigid", "o"), ("ports", "s")]:
+            ax[2].plot(res["geo"][h.name]["D"], res["fit"][(pm, "d", h.name)][0] * h.V0, mk, color=hcol[h.name], ms=4.0,
+                       mfc=(hcol[h.name] if pm == "rigid" else "none"), mec=hcol[h.name])
+    ax[0].legend(loc="upper left", fontsize=6.6)
+    ax[0].set(xlabel=r"$\Delta V/V_0$ [%]", ylabel="$P$ [mmHg]", title=r"(a) reserve $\delta$ (solid), factor $c$ (dashed)")
+    ax[1].axhline(1.0, color=AXIS, lw=0.9, zorder=1)
+    ax[1].set_xscale("log")
+    ax[1].set_xticks([0.3, 1, 3, 10])
+    ax[1].set_xticklabels(["0.3", "1", "3", "10"])
+    ax[1].set(xlabel=r"$\Delta V/V_0$ [%]", ylabel=r"$P_{0\mathrm{D}}/P_{\mathrm{measured}}$", ylim=(0.6, 2.6),
+              title="(b) model / data (open: $c$)")
+    gd = np.array([res["geo"][h.name]["D"] for h in hearts])
+    for pm, ls in [("rigid", "-"), ("ports", "--")]:
+        fr = np.mean([res["fit"][(pm, "d", h.name)][0] * h.V0 / res["geo"][h.name]["D"] for h in hearts])
+        xx = np.array([0.0, gd.max() * 1.15])
+        ax[2].plot(xx, fr * xx, ls, color=AXIS, lw=0.9, zorder=1)
+        ax[2].annotate(f"{fr:.2f}" + (" (rigid ports)" if pm == "rigid" else " (compliant)"), (xx[1], fr * xx[1]), fontsize=6.4,
+                       color=MUTED, ha="right", va="bottom")
+    ax[2].set(xlim=(0, gd.max() * 1.2), ylim=(0, None), xlabel="isoperimetric reserve [mL]", ylabel=r"fitted reserve $\delta V_0$ [mL]",
+              title="(c) fitted vs measured")
+    fig.savefig(os.path.join(d, "fig_spheroid_reserve.pdf"))
+    plt.close(fig)
+    print(f"wrote {d}/fig_spheroid_reserve.pdf")
 
 
 if __name__ == "__main__":

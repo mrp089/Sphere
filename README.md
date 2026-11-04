@@ -22,6 +22,10 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   and the other derived files) from the raw MRI segmentations and FEBio models of the authors;
   the raw data are not in the repository (see `data/kolawole23/README.md`); needs scipy and pynrrd,
   so it is not part of `make`.
+- `scripts/kolawole_perimeter.py` – perimeter and enclosed area of the unloaded LV endocardial
+  cross-sections from the FEBio models of the authors (`data/kolawole23/lv_perimeter_profile.csv`),
+  for the isoperimetric reserve of the chamber; needs the raw data (numpy only), so it is not part
+  of `make` either.
 - `scripts/klotz_check.py` – material parameters each closure needs to reproduce the
   normalized Klotz EDPVR (in vivo passive target).
 - `scripts/cohort_prediction.py` – the (γ, n) map that thick-wall physics alone predicts for
@@ -34,13 +38,18 @@ spherical reduction of Caruel et al. (2014) and moving to a thick-walled formula
   with every fit and their residuals.
 - `scripts/spheroid_0d.py` – closure 4: the thick-walled half spheroid with a free base ring
   and a free meridian (layered Rayleigh–Ritz, shape from energy minimization at each volume),
-  with one stiffness factor `c`; `ThickSpheroid(V0, Vw, H, a, b, c=1.0, K=2).P(V)` returns the
-  pressure in kPa for volumes in mL. Prints its checks (hemisphere = exact thick sphere, Newton
-  vs. golden-section minimizer, thin-wall limit, convergence in the meridional basis).
+  with one stiffness factor `c` or a shape reserve `delta` (a stiffening shape mode of capacity
+  `delta * V0` that takes part of the first volume before the wall stretches);
+  `ThickSpheroid(V0, Vw, H, a, b, c=1.0, K=2, delta=0.0).P(V)` returns the pressure in kPa for
+  volumes in mL. Prints its checks (hemisphere = exact thick sphere, Newton vs. golden-section
+  minimizer, thin-wall limit, convergence in the meridional basis, energy consistency and limits
+  of the shape reserve).
 - `scripts/spheroid_fits.py` – closure 4 with one coefficient (stiffness factor `c` or the
   energy-consistent exponent `n`) on three physics bases against the phantoms and the 25-case
   cohort: zero fits, per-case coefficients, transfer across phantoms, the map of `c` on the
-  cohort geometry, and the clamped-base comparison.
+  cohort geometry, and the clamped-base comparison; then the shape reserve on the phantoms with
+  the port tubes rigid or compliant, against `c` and `n` and against the isoperimetric reserve of
+  the unloaded chambers.
 - `data/kolawole23/`, `data/cohort/` – the input data, each with a README.
 
 ## Build
