@@ -36,7 +36,8 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/spheroid_model.tex $(TABLES)/spheroid_basis.tex $(TABLES)/spheroid_model_numbers.tex \
                $(TABLES)/spheroid_variants.tex $(TABLES)/spheroid_phantoms.tex $(TABLES)/spheroid_clamped.tex \
                $(TABLES)/spheroid_fits_numbers.tex $(TABLES)/spheroid_reserve.tex $(TABLES)/spheroid_reserve_geom.tex \
-               $(TABLES)/spheroid_reserve_numbers.tex $(TABLES)/spheroid_rounding.tex
+               $(TABLES)/spheroid_reserve_numbers.tex $(TABLES)/spheroid_rounding.tex \
+               $(TABLES)/spheroid_rounding_conv.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \

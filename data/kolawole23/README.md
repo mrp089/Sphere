@@ -43,6 +43,8 @@ the same raw data (--raw DIR if moved); not listed in columns.csv, which kolawol
                        the radius about the centroid in the deficit A_circ - A_endo; D_fourier_ratio, the
                        second-order deficit from these modes over the exact one (about 1 in the chamber
                        body). The roadmap's rounding of the non-circular cross-sections uses these columns.
+  lv_perimeter_profile_fine.csv  the same columns with cuts every 0.15 mm (three between neighbours of the
+                       0.6 mm grid, whose rows it contains exactly), for the convergence study of the rounding.
 
 Recommended 0D inputs: V0 = V0_LV_chamber_mL (V0 of the PV file minus the ~rigid port lumens; use
 V_LV_chamber_mL of loading.csv for the loaded phases) and Vw = Vw_LV_mL (LV free wall + septum), with

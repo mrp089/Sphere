@@ -29,7 +29,9 @@ ratio of the second-order deficit to the exact one (a check of the expansion).
 Input: the raw data of the authors (not in git), one folder per phantom with FEBio_models/model.feb,
 at the repository root (as for scripts/kolawole_geometry.py; --raw DIR if moved), and geometry.csv and
 ports.csv of data/kolawole23/.
-Output: data/kolawole23/lv_perimeter_profile.csv
+Output: data/kolawole23/lv_perimeter_profile.csv (at the 0.6 mm grid of lv_area_profile.csv) and
+data/kolawole23/lv_perimeter_profile_fine.csv (the same columns at 0.15 mm, three cuts between neighbours of
+the 0.6 mm grid, which it contains exactly; for the convergence study of the rounding in spheroid_fits.py)
     phantom, y_mm, s_mm (= y - y_apex_endo), P_endo_mm, A_endo_mm2, A_circ_mm2 (= P^2/(4 pi)),
     below_neck (1 if the cut lies below the lowest LV port neck, where the cross-section is the chamber),
     t_mean_mm, t_cube_mm (= <t^3>^(1/3)), t_harm_mm (= <t^-3>^(-1/3)): in-plane LV wall thickness,
@@ -48,6 +50,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
 DATA = os.path.join(REPO, "data", "kolawole23")
+DY_FINE = 0.15                   # spacing of the fine profile for the convergence study [mm]
 FOLDERS = {"Mg1,s1": "TR13122v2_20%184", "Mg1,s2": "TR13122v2_25%184", "Mg1,s3": "TR13122v2_30%184",
            "Mg2,s1": "TR13121v3_20%184"}
 
@@ -153,26 +156,34 @@ def main():
     prof = {}
     for r in csv.DictReader(open(os.path.join(DATA, "lv_area_profile.csv"))):
         prof.setdefault(r["phantom"], []).append((float(r["y_mm"]), float(r["A_chamber_mm2"])))
-    rows = []
+    rows, fine = [], []
     for name, folder in FOLDERS.items():
         X, S, E = read_feb(os.path.join(args.raw, folder, "FEBio_models", "model.feb"))
         T = X[S["LVendo"][:, :3]]
         To = X[boundary_faces(E, S["LVendo"][:, :3])]
         y_apex, y_roof = float(G[name]["y_apex_endo_mm"]), float(G[name]["y_roof_endo_mm"])
+        A_prof = dict(prof[name])
+        ym = [y for y, _ in prof[name] if y_apex + 1e-6 < y < y_roof]          # the grid of lv_area_profile.csv
+        grid = [(ym[0] - DY_FINE * j, False) for j in (3, 2, 1) if ym[0] - DY_FINE * j > y_apex + 1e-6]
+        for a, b in zip(ym[:-1], ym[1:]):                                       # the fine grid contains it exactly
+            grid += [(a, True)] + [(a + (b - a) * j / 4, False) for j in (1, 2, 3)]
+        grid += [(ym[-1], True)] + [(ym[-1] + DY_FINE * j, False) for j in (1, 2, 3) if ym[-1] + DY_FINE * j < y_roof]
         dev, Vb, Vgain, tb, s2, rat = [], 0.0, 0.0, [], [], []
-        for y, A_prof in prof[name]:
-            if y <= y_apex + 1e-6 or y >= y_roof:
-                continue
+        for y, on_main in grid:
             P, A, s = cut(T, y)
             t, w = thickness(s, cut_segments(To, y))
             sh, d2 = modes(s)
             tm, t3, th = (float(np.sum(w * t) / w.sum()), float(np.sum(w * t**3) / w.sum()) ** (1 / 3),
                           float(np.sum(w * t**-3.0) / w.sum()) ** (-1 / 3))
             below = y < neck[name]
-            rows.append([name, f"{y:.2f}", f"{y - y_apex:.2f}", f"{P:.3f}", f"{A:.2f}", f"{P * P / (4 * np.pi):.2f}", int(below),
-                         f"{tm:.3f}", f"{t3:.3f}", f"{th:.3f}", *[f"{q:.4f}" for q in sh], f"{d2 / (P * P / (4 * np.pi) - A):.3f}"])
+            row = [name, f"{y:.2f}", f"{y - y_apex:.2f}", f"{P:.3f}", f"{A:.2f}", f"{P * P / (4 * np.pi):.2f}", int(below),
+                   f"{tm:.3f}", f"{t3:.3f}", f"{th:.3f}", *[f"{q:.4f}" for q in sh], f"{d2 / (P * P / (4 * np.pi) - A):.3f}"]
+            fine.append(row)
+            if not on_main:
+                continue
+            rows.append(row)
             if below:
-                dev.append(abs(A - A_prof))
+                dev.append(abs(A - A_prof[y]))
                 Vb += A * 0.6 / 1000
                 Vgain += (P * P / (4 * np.pi) - A) * 0.6 / 1000
                 tb.append(tm)
@@ -181,14 +192,16 @@ def main():
         print(f"{name}: chamber below the port neck {Vb:.2f} mL, isoperimetric reserve {Vgain:.2f} mL; "
               f"|A_cut - A_chamber| median {np.median(dev):.2f} mm^2, max {np.max(dev):.1f} mm^2; "
               f"{len(To)} outer boundary faces, mean wall thickness below the neck {np.min(tb):.1f}-{np.max(tb):.1f} mm (median {np.median(tb):.1f}); "
-              f"mode-2 share of the deficit median {np.median(s2):.2f}, second-order / exact deficit median {np.median(rat):.2f} ({np.min(rat):.2f}-{np.max(rat):.2f})")
-    fn = os.path.join(DATA, "lv_perimeter_profile.csv")
-    with open(fn, "w", newline="") as f:
-        w = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
-        w.writerow(["phantom", "y_mm", "s_mm", "P_endo_mm", "A_endo_mm2", "A_circ_mm2", "below_neck", "t_mean_mm", "t_cube_mm", "t_harm_mm",
-                    "D2_share", "D3_share", "D4_share", "D5_share", "D6_share", "D7plus_share", "D_fourier_ratio"])
-        w.writerows(rows)
-    print(f"wrote {fn} ({len(rows)} rows)")
+              f"mode-2 share of the deficit median {np.median(s2):.2f}, second-order / exact deficit median {np.median(rat):.2f} ({np.min(rat):.2f}-{np.max(rat):.2f}); "
+              f"{len(grid)} cuts on the fine grid")
+    head = ["phantom", "y_mm", "s_mm", "P_endo_mm", "A_endo_mm2", "A_circ_mm2", "below_neck", "t_mean_mm", "t_cube_mm", "t_harm_mm",
+            "D2_share", "D3_share", "D4_share", "D5_share", "D6_share", "D7plus_share", "D_fourier_ratio"]
+    for fn, rr in [("lv_perimeter_profile.csv", rows), ("lv_perimeter_profile_fine.csv", fine)]:
+        with open(os.path.join(DATA, fn), "w", newline="") as f:
+            w = csv.writer(f, quoting=csv.QUOTE_MINIMAL)
+            w.writerow(head)
+            w.writerows(rr)
+        print(f"wrote {os.path.join(DATA, fn)} ({len(rr)} rows)")
 
 
 if __name__ == "__main__":

@@ -276,6 +276,8 @@ C_GRID = np.linspace(0.5, 1.5, 41)
 F_GRID = np.exp(np.linspace(np.log(0.6), np.log(2.0), 49))     # C1/C1_tensile for the identifiability profile
 NMODE = np.array([2, 3, 4, 5, 6, 7])             # Fourier modes of the cross-sections (7 stands for 7 and above)
 DY = 0.6                                         # spacing of the cross-sections in lv_perimeter_profile.csv [mm]
+DY_FINE = 0.15                                   # spacing in lv_perimeter_profile_fine.csv [mm], which contains the 0.6 mm grid
+CONV_K = [1, 2, 4, 8, 16, 32, 64, 128]           # section spacings of the convergence study, in units of DY_FINE
 TKEYS = ["t", "t3", "th"]                        # wall thickness: mean, <t^3>^(1/3), <t^-3>^(-1/3)
 
 
@@ -304,25 +306,39 @@ def port_compliance(hearts):
     return out
 
 
+PROFILE_COLS = ["y_mm", "A_endo_mm2", "A_circ_mm2", "P_endo_mm", "t_mean_mm", "t_cube_mm", "t_harm_mm",
+                "D2_share", "D3_share", "D4_share", "D5_share", "D6_share", "D7plus_share"]
+
+
+def body_profile(fn, hearts, ports):
+    """Rows of a perimeter profile (PROFILE_COLS) for the cross-sections of the chamber body: below the lowest LV
+    port neck less one port-lumen radius."""
+    prof = {}
+    for r in kf.read_rows(fn):
+        prof.setdefault(r["phantom"], []).append([float(r[k]) for k in PROFILE_COLS])
+    out = {}
+    for h in hearts:
+        a = np.array(prof[h.name])
+        out[h.name] = a[a[:, 0] < ports[h.name]["neck"] - ports[h.name]["rmax"]]
+    return out
+
+
+def sections(a, dy):
+    """Cross-sections for rounding_volume from body_profile rows a, spaced dy [mm] apart."""
+    return dict(dA=a[:, 2] - a[:, 1], Ri=a[:, 3] / (2 * np.pi), t=a[:, 4], t3=a[:, 5], th=a[:, 6], sh=a[:, 7:13], dy=dy)
+
+
 def geometric_reserve(hearts, ports):
     """Isoperimetric reserve of the unloaded chamber body: the integral of P^2/(4 pi) - A over the endocardial
     cross-sections below the lowest LV port neck less one port-lumen radius (lv_perimeter_profile.csv), i.e.
     the volume the chamber body gains if every cross-section becomes a circle of the same perimeter."""
-    cols = ["y_mm", "A_endo_mm2", "A_circ_mm2", "P_endo_mm", "t_mean_mm", "t_cube_mm", "t_harm_mm",
-            "D2_share", "D3_share", "D4_share", "D5_share", "D6_share", "D7plus_share"]
-    prof = {}
-    for r in kf.read_rows("lv_perimeter_profile.csv"):
-        prof.setdefault(r["phantom"], []).append([float(r[k]) for k in cols])
     out = {}
-    for h in hearts:
-        a = np.array(prof[h.name])
-        a = a[a[:, 0] < ports[h.name]["neck"] - ports[h.name]["rmax"]]
-        dA = a[:, 2] - a[:, 1]
-        sec = dict(dA=dA, Ri=a[:, 3] / (2 * np.pi), t=a[:, 4], t3=a[:, 5], th=a[:, 6], sh=a[:, 7:13])
-        w = dA / dA.sum()
-        out[h.name] = dict(D=float(dA.sum() * DY / 1000), Vbody=float(np.sum(a[:, 1]) * DY / 1000),
-                           ratio=float(np.median(a[:, 1] / a[:, 2])), sec=sec, modes=w @ sec["sh"],
-                           t=float(np.median(sec["t"])), tR=float(np.median(sec["t"] / (sec["Ri"] + sec["t"] / 2))))
+    for name, a in body_profile("lv_perimeter_profile.csv", hearts, ports).items():
+        sec = sections(a, DY)
+        w = sec["dA"] / sec["dA"].sum()
+        out[name] = dict(D=float(sec["dA"].sum() * DY / 1000), Vbody=float(np.sum(a[:, 1]) * DY / 1000), n=len(a),
+                         ratio=float(np.median(a[:, 1] / a[:, 2])), sec=sec, modes=w @ sec["sh"],
+                         t=float(np.median(sec["t"])), tR=float(np.median(sec["t"] / (sec["Ri"] + sec["t"] / 2))))
     return out
 
 
@@ -336,7 +352,7 @@ def rounding_volume(sec, x, tkey="t"):
     pn = (2.0 / 3.0) * (NMODE[None, :] ** 2 - 1) * (t / (sec["Ri"] + t / 2))[:, None] ** 3
     Dn = sec["dA"][:, None] * sec["sh"]
     x = np.atleast_1d(x)[:, None, None]
-    return DY * 1e-3 * np.sum(Dn[None] * (1.0 - (1.0 + x / pn[None]) ** -2), axis=(1, 2))
+    return sec["dy"] * 1e-3 * np.sum(Dn[None] * (1.0 - (1.0 + x / pn[None]) ** -2), axis=(1, 2))
 
 
 def corrected(cv, Vq, V0, p, val, k0, Cp=0.0, kx=1.0, m=600, sec=None, tkey="t"):
@@ -458,6 +474,53 @@ def rounding_study(ph, res):
     return out
 
 
+def rounding_convergence(ph, res):
+    """Convergence of closure 4 with the rounding and the port tubes in the discretization of the rounding: the
+    spacing of the cross-sections (every subset of the 0.15 mm profile with k times its spacing, for every offset)
+    and the Fourier modes kept (the deficit of the modes left out does not round)."""
+    hearts = ph["hearts"]
+    body = body_profile("lv_perimeter_profile_fine.csv", hearts, res["ports"])
+    out = dict(k={}, n={}, modes={}, check=0.0)
+    print("\nconvergence of the rounding (closure 4 + rounding + ports, tensile C1): deficit [mL], C1/C1_tensile, RMSE [mmHg]")
+    for h in hearts:
+        cv, k0, Cp = ph["rows"][h.name][("k2", "w", "curve")], res["k0"][h.name], res["ports"][h.name]["C"]
+        V, P = h.V[h.loaded], h.P[h.loaded]
+        a = body[h.name]
+
+        def metrics(sec):
+            g = corrected(cv, V, h.V0, "c", 1.0, k0, Cp, sec=sec) / MMHG
+            return [sec["dy"] * 1e-3 * sec["dA"].sum(), ls_scale(g, P)[0] / h.C1, cr.rmse(h.C1 * g - P)]
+
+        for k in CONV_K:
+            out["k"][(h.name, k)] = np.array([metrics(sections(a[o::k], DY_FINE * k)) for o in range(k)])
+            out["n"][(h.name, k)] = [len(a[o::k]) for o in range(k)]
+        prod = np.array(metrics(res["geo"][h.name]["sec"]))          # the 0.6 mm grid: offset 3 of k = 4
+        fine_m = corrected(cv, V, h.V0, "c", 1.0, k0, Cp, m=2400, sec=res["geo"][h.name]["sec"]) / MMHG
+        out["interp"] = max(out.get("interp", 0.0), abs(ls_scale(fine_m, P)[0] / h.C1 - prod[1]))
+        out["check"] = max(out["check"], float(np.max(np.abs(prod - out["k"][(h.name, 4)][3]))))
+        full = sections(a, DY_FINE)
+        for N in range(2, 8):                                         # modes 2..N kept; N = 7 keeps all (7+ lumped)
+            sh = full["sh"].copy()
+            sh[:, N - 1:] = 0.0
+            out["modes"][(h.name, N)] = np.array(metrics(dict(full, sh=sh)))
+        r = out["k"]
+        print(f"  {h.name}: " + "; ".join(f"dy {DY_FINE * k:.2f} mm ({max(out['n'][(h.name, k)])}): D {r[(h.name, k)][:, 0].min():.3f}-{r[(h.name, k)][:, 0].max():.3f}, "
+                                         f"C1 {r[(h.name, k)][:, 1].min():.4f}-{r[(h.name, k)][:, 1].max():.4f}" for k in CONV_K[:4])
+              + "; modes 2..N, C1: " + ", ".join(f"{N}: {out['modes'][(h.name, N)][1]:.4f}" for N in range(2, 8)))
+    ref = {h.name: out["k"][(h.name, 1)][0] for h in hearts}
+    out["dev"] = {}
+    for k in CONV_K:
+        dv = np.array([np.abs(out["k"][(h.name, k)] - ref[h.name]) / np.array([ref[h.name][0], ref[h.name][1], 1.0]) for h in hearts])
+        out["dev"][k] = (100 * dv[:, :, 0].max(), 100 * dv[:, :, 1].max(), dv[:, :, 2].max())
+        print(f"  dy {DY_FINE * k:5.2f} mm: sections {min(min(out['n'][(h.name, k)]) for h in hearts)}-{max(max(out['n'][(h.name, k)]) for h in hearts)}, "
+              f"max change over offsets: deficit {out['dev'][k][0]:.2f} %, C1 {out['dev'][k][1]:.2f} %, RMSE {out['dev'][k][2]:.3f} mmHg")
+    dy = np.array([DY_FINE * k for k in CONV_K[1:]])
+    out["order"] = float(np.polyfit(np.log(dy), np.log([out["dev"][k][1] for k in CONV_K[1:]]), 1)[0])
+    print(f"  0.6 mm grid of Section 9 = offset 3 of dy 0.6 mm in the fine profile to {out['check']:.1e}; order of the C1 change "
+          f"{out['order']:.2f}; 2400 instead of 600 points in corrected(): C1 changes by {out['interp']:.1e}")
+    return out
+
+
 def cohort_reserve(co):
     """The shape reserve on the cohort (it can only soften; the fixed-base 3D runs are stiffer)."""
     res = []
@@ -476,6 +539,7 @@ def run(tables_dir=None, figures_dir=None):
     out = {"ph": phantoms(), "co": cohort()}
     out["res"] = reserve_study(out["ph"])
     out["rnd"] = rounding_study(out["ph"], out["res"])
+    out["conv"] = rounding_convergence(out["ph"], out["res"])
     out["co_res"] = cohort_reserve(out["co"])
     if tables_dir:
         write_tables(tables_dir, out)
@@ -737,11 +801,47 @@ def write_reserve_tables(d, out):
         "RndDTopTwo": f"{100 * rnd[two.name]['d_top'][0]:.2f}",
         "RndMgTwoRmse": f"{rnd[two.name]['rmse']['ports']:.2f}", "RndMgTwoRmseD": f"{rnd[two.name]['d_top'][1]:.2f}",
     })
+    conv = out["conv"]
+    nsec = lambda k: (min(min(conv["n"][(h.name, k)]) for h in hearts), max(max(conv["n"][(h.name, k)]) for h in hearts))
+    c1rng = lambda arr: f"{arr.min():.2f}--{arr.max():.2f}"
+    with open(os.path.join(d, "spheroid_rounding_conv.tex"), "w") as f:
+        f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
+        f.write("\\begin{tabular}{llcccc}\n\\toprule\n")
+        f.write(" & sections & zero-fit & \\multicolumn{3}{c}{largest change from the finest} \\\\\n\\cmidrule(lr){4-6}\n")
+        f.write("discretization & per phantom & $C_1/C_1^{\\mathrm{tensile}}$ & deficit [\\%] & $C_1$ [\\%] & RMSE [mmHg] \\\\\n\\midrule\n")
+        for k in CONV_K:
+            lo, hi = nsec(k)
+            vals = np.concatenate([conv["k"][(h.name, k)][:, 1] for h in hearts])
+            dv = conv["dev"][k]
+            tag = " (\\cref{sec:rounding})" if abs(DY_FINE * k - DY) < 1e-9 else ""
+            cells = "-- & -- & --" if k == 1 else f"{dv[0]:.2f} & {dv[1]:.2f} & {dv[2]:.3f}"
+            f.write(f"spacing {DY_FINE * k:.2f}\\,mm{tag} & {lo}--{hi} & {c1rng(vals)} & {cells} \\\\\n")
+        f.write("\\midrule\n")
+        allm = {h.name: conv["modes"][(h.name, 7)] for h in hearts}
+        for N in range(2, 8):
+            vals = np.array([conv["modes"][(h.name, N)][1] for h in hearts])
+            dc = max(100 * abs(conv["modes"][(h.name, N)][1] - allm[h.name][1]) / allm[h.name][1] for h in hearts)
+            de = max(abs(conv["modes"][(h.name, N)][2] - allm[h.name][2]) for h in hearts)
+            lab = "all modes (7 and above as 7)" if N == 7 else ("mode 2" if N == 2 else f"modes 2--{N}")
+            cells = "-- & --" if N == 7 else f"{dc:.2f} & {de:.3f}"
+            f.write(f"{lab} & & {c1rng(vals)} & & {cells} \\\\\n")
+        f.write("\\bottomrule\n\\end{tabular}\n")
+    one = max(k for k in CONV_K if conv["dev"][k][1] < 1.0)
+    nums.update({
+        "ConvNFine": "\\ensuremath{{{}\\text{{--}}{}}}".format(*nsec(1)), "ConvNProd": rng([geo[h.name]["n"] for h in hearts], "{:d}"),
+        "ConvDProd": f"{conv['dev'][4][0]:.1f}", "ConvCProd": f"{conv['dev'][4][1]:.2f}", "ConvRmseProd": f"{conv['dev'][4][2]:.2f}",
+        "ConvOnePct": f"{DY_FINE * one:.1f}", "ConvOnePctN": "\\ensuremath{{{}\\text{{--}}{}}}".format(*nsec(one)),
+        "ConvCoarse": f"{conv['dev'][CONV_K[-1]][1]:.0f}", "ConvCoarseDy": f"{DY_FINE * CONV_K[-1]:.1f}",
+        "ConvOrder": f"{conv['order']:.1f}", "ConvInterp": "10^{" + f"{int(np.ceil(np.log10(max(conv['interp'], 1e-16))))}" + "}",
+        "ModeTwo": rng([conv["modes"][(h.name, 2)][1] for h in hearts]), "ModeTwoThree": rng([conv["modes"][(h.name, 3)][1] for h in hearts]),
+        "ModeLump": f"{max(100 * abs(conv['modes'][(h.name, 6)][1] - conv['modes'][(h.name, 7)][1]) / conv['modes'][(h.name, 7)][1] for h in hearts):.1f}",
+    })
     with open(os.path.join(d, "spheroid_reserve_numbers.tex"), "w") as f:
         f.write("% generated by scripts/spheroid_fits.py -- do not edit\n")
         for k, v in nums.items():
             f.write(f"\\newcommand{{\\numRes{k}}}{{{v}}}\n")
-    print(f"wrote {d}/spheroid_reserve_geom.tex, spheroid_rounding.tex, spheroid_reserve.tex, spheroid_reserve_numbers.tex")
+    print(f"wrote {d}/spheroid_reserve_geom.tex, spheroid_rounding.tex, spheroid_rounding_conv.tex, spheroid_reserve.tex, "
+          f"spheroid_reserve_numbers.tex")
 
 
 def write_figures(d, out):
