@@ -4,13 +4,15 @@
 #   make table    regenerate roadmap/tables/*.tex from scripts/thick_sphere_0d.py (numpy only)
 #   make figures  regenerate roadmap/figures/*.pdf (numpy + matplotlib)
 #   (both also run scripts/kolawole_fit.py, scripts/klotz_check.py, scripts/cohort_prediction.py,
-#    scripts/cohort_reanalysis.py, scripts/spheroid_0d.py, scripts/spheroid_fits.py)
+#    scripts/cohort_reanalysis.py, scripts/spheroid_0d.py, scripts/cylinder_0d.py, scripts/spheroid_fits.py)
 #   make check    run the script's consistency checks without writing tables
 #   make clean    remove LaTeX build files
 #   make distclean  also remove the PDF
 #
 #   scripts/kolawole_geometry.py and scripts/kolawole_perimeter.py need the raw phantom data
 #   of the authors (not in git) and are run by hand; their outputs in data/kolawole23/ are committed
+#   scripts/cylinder_block_check.py needs the svZeroDSolver build of the ChamberCylinder branch and is
+#   run by hand; its output data/cylinder/chamber_cylinder_block.csv is committed
 
 DOC     := roadmap/roadmap
 TABLES  := roadmap/tables
@@ -21,6 +23,7 @@ COHORT   := scripts/cohort_prediction.py
 REANALYSIS := scripts/cohort_reanalysis.py
 SPHEROID   := scripts/spheroid_0d.py
 SPHFITS    := scripts/spheroid_fits.py
+CYLINDER   := scripts/cylinder_0d.py
 PYTHON  ?= python3
 LATEXMK := latexmk -pdf -cd -interaction=nonstopmode -halt-on-error
 
@@ -37,7 +40,8 @@ TABLE_FILES := $(TABLES)/numbers.tex $(TABLES)/thick_vs_thin.tex \
                $(TABLES)/spheroid_variants.tex $(TABLES)/spheroid_phantoms.tex $(TABLES)/spheroid_clamped.tex \
                $(TABLES)/spheroid_fits_numbers.tex $(TABLES)/spheroid_reserve.tex $(TABLES)/spheroid_reserve_geom.tex \
                $(TABLES)/spheroid_reserve_numbers.tex $(TABLES)/spheroid_rounding.tex \
-               $(TABLES)/spheroid_rounding_conv.tex
+               $(TABLES)/spheroid_rounding_conv.tex $(TABLES)/cylinder_numbers.tex \
+               $(TABLES)/spheroid_cylinder.tex $(TABLES)/spheroid_cylinder_numbers.tex
 FIGURES      := roadmap/figures
 FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.pdf \
                 $(FIGURES)/fig_material_dependence.pdf $(FIGURES)/fig_load_share.pdf \
@@ -50,7 +54,7 @@ FIGURE_FILES := $(FIGURES)/fig_thick_vs_thin.pdf $(FIGURES)/fig_thin_wall_error.
                 $(FIGURES)/fig_cohort_res_current.pdf $(FIGURES)/fig_cohort_res_closures.pdf \
                 $(FIGURES)/fig_spheroid_model.pdf $(FIGURES)/fig_spheroid_phantoms.pdf \
                 $(FIGURES)/fig_spheroid_cohort.pdf $(FIGURES)/fig_spheroid_pv_cohort.pdf \
-                $(FIGURES)/fig_spheroid_reserve.pdf
+                $(FIGURES)/fig_spheroid_reserve.pdf $(FIGURES)/fig_spheroid_cylinder.pdf
 
 .PHONY: all pdf table figures check clean distclean
 
@@ -63,16 +67,17 @@ $(DOC).pdf: $(DOC).tex roadmap/refs.bib $(TABLE_FILES) $(FIGURE_FILES)
 
 # The generated tables and figures are committed, so the PDF builds without Python.
 # Run `make table figures` after changing the script.
-table: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(SPHFITS)
+table: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(CYLINDER) $(SPHFITS)
 	$(PYTHON) $(SCRIPT) --tables $(TABLES)
 	$(PYTHON) $(KOLAWOLE) --tables $(TABLES)
 	$(PYTHON) $(KLOTZ) --tables $(TABLES)
 	$(PYTHON) $(COHORT) --tables $(TABLES)
 	$(PYTHON) $(REANALYSIS) --tables $(TABLES)
 	$(PYTHON) $(SPHEROID) --tables $(TABLES)
+	$(PYTHON) $(CYLINDER) --tables $(TABLES)
 	$(PYTHON) $(SPHFITS) --tables $(TABLES)
 
-figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(SPHFITS)
+figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(CYLINDER) $(SPHFITS)
 	$(PYTHON) $(SCRIPT) --figures $(FIGURES)
 	$(PYTHON) $(KOLAWOLE) --figures $(FIGURES)
 	$(PYTHON) $(KLOTZ) --figures $(FIGURES)
@@ -81,9 +86,10 @@ figures: $(SCRIPT) $(KOLAWOLE) $(KLOTZ) $(COHORT) $(REANALYSIS) $(SPHEROID) $(SP
 	$(PYTHON) $(SPHEROID) --figures $(FIGURES)
 	$(PYTHON) $(SPHFITS) --figures $(FIGURES)
 
-check: $(SCRIPT) $(SPHEROID)
+check: $(SCRIPT) $(SPHEROID) $(CYLINDER)
 	$(PYTHON) $(SCRIPT)
 	$(PYTHON) $(SPHEROID)
+	$(PYTHON) $(CYLINDER)
 
 clean:
 	latexmk -c -cd $(DOC).tex
