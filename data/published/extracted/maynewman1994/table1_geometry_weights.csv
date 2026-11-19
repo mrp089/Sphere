@@ -1,0 +1,11 @@
+dog,body_weight_kg,heart_weight_g,heart_weight_estimated,wall_thickness_mm,bead_set_thickness_mm,base_to_apex_distance_pct
+6,22.8,160,1,13,11,55
+7,27.6,195,1,12,9,69
+9,41.0,298,0,13,13,65
+10,22.0,194,0,12,10,56
+11,27.0,240,0,17,13,53
+12,31.2,255,0,13,9,72
+14,26.0,210,0,12,9,65
+18,20.2,178,0,13,11,46
+mean,27.2,216,,13,11,60
+sd,6.6,45,,2,2,9

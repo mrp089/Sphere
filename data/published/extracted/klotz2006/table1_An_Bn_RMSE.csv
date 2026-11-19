@@ -1,0 +1,7 @@
+setting,species,An_mmHg,Bn,RMSE_mmHg_mean_sd,R2_V30
+ex vivo,human,27.8,2.76,1.74 ± 1.19 (P<0.05),0.99546
+ex vivo,rat,28.3,2.67,1.76 ± 0.79 (P<0.05),0.99786
+in vivo,human,,,2.99 ± 1.72,0.89058
+in vivo,chronic dog,,,3.02 ± 1.44,0.97833
+in vivo,acute dog,,,1.07 ± 0.65 (P<0.05),0.88961
+in vivo,rat,,,1.02 ± 0.66 (P<0.05),0.96741

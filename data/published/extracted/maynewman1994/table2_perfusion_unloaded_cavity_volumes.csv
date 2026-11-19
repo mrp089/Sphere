@@ -1,0 +1,11 @@
+dog,perfusion_pressure_mmHg,flow_mL_per_min,flow_per_heart_weight_mL_per_min_per_g,unloaded_cavity_volume_unperfused_mL,unloaded_cavity_volume_perfused_mL,bead_set_volume_change_pct
+6,125,515,3.22,6.0,5.1,32
+7,110,390,2.00,11.5,10.9,10
+9,95,470,1.58,10.0,10.0,13
+10,95,400,2.06,24.2,10.9,8
+11,110,280,1.17,9.5,10.9,13
+12,110,730,2.86,14.0,7.4,15
+14,105,660,3.14,1.6,3.3,19
+18,108,595,3.34,24.4,20.0,5
+mean,107,505,2.30,12.7,9.8,14
+sd,10,151,0.96,8.1,5.0,8

@@ -46,6 +46,25 @@ the same raw data (--raw DIR if moved); not listed in columns.csv, which kolawol
   lv_perimeter_profile_fine.csv  the same columns with cuts every 0.15 mm (three between neighbours of the
                        0.6 mm grid, whose rows it contains exactly), for the convergence study of the rounding.
 
+Fits of thin and thick spheres and cylinders, written by `scripts/kolawole_blocks.py --run` and `--profile`
+(svZeroDSolver pull request 267 and scipy; not part of make). Models: thin_sphere (ChamberSphere block), thick_sphere
+(closure 1, closed form), thin_cylinder (membrane cylinder with closed ends, closed form), thick_cylinder
+(ChamberCylinder block); all from the cavity volume V0 and the wall volume Vw:
+
+  blocks_fits.csv      one row per phantom, model and fit: forward (measured V0, Vw, tensile C1), G (tensile C1; V0 and Vw
+                       fitted), Gw (tensile C1, V0 measured; Vw fitted), M (V0 and Vw measured; C1 fitted). Fitted values
+                       and their ratios to the measured, half-septum, tensile and inverse-FE values, relative standard
+                       errors (*_relse, of the logarithm), correlation of V0 and Vw, RMSE over all phases, wall ratio
+                       (thickness over inner radius), inner and outer radius (and length of the cylinders), the optimum
+                       of a second start of G, and the residuals [mmHg] at every phase
+  blocks_curves.csv    pressure-volume curves of the models at the parameters of each row of blocks_fits.csv
+  blocks_profile.csv   RMSE over all phases of fit G over Vw/Vw_measured (41 points around the fitted value; Vw_over_fit),
+                       with V0 re-fitted at every point (V0_ratio)
+  blocks_checks.csv    the block runs against the closed forms, convergence in time points and elements, linearity in
+                       C1, independence of the cylinder length, the fits of the blocks repeated with their closed forms,
+                       the thin cylinder against the thick one in the thin-wall limit and against its energy, and the
+                       effect of plane strain on the fitted C1 of both cylinders
+
 Recommended 0D inputs: V0 = V0_LV_chamber_mL (V0 of the PV file minus the ~rigid port lumens; use
 V_LV_chamber_mL of loading.csv for the loaded phases) and Vw = Vw_LV_mL (LV free wall + septum), with
 Vw_LV_halfsept_mL as the lower bound of the septum assignment.

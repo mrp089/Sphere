@@ -1,0 +1,72 @@
+dataset,curve,V0_mL,Vw_mL,Vw_lo_mL,Vw_hi_mL,volume_ref,V0_source,Vw_source,note
+glantz75,dog5,20.0000,62.6781,,,absolute,Table 1 V0 (Diamond et al. fit parameter),Table 1 LV weight 66 g / 1.053,wall thickness h = 1.1 cm
+glantz75,dog4,28.0000,79.7721,,,absolute,Table 1 V0 (Diamond et al. fit parameter),Table 1 LV weight 84 g / 1.053,wall thickness h = 1.1 cm
+glantz75,dog2,15.0000,58.8794,,,absolute,Table 1 V0 (Diamond et al. fit parameter),Table 1 LV weight 62 g / 1.053,wall thickness h = 1.1 cm
+klotz06,fig4A,110.9240,221.8480,110.9240,332.7720,absolute,Fig 4 annotation (measured V0),not reported: 2 V0 assumed,
+klotz06,fig4B,78.7050,157.4100,78.7050,236.1150,absolute,Fig 4 annotation (measured V0),not reported: 2 V0 assumed,
+klotz06,fig4C,111.6590,223.3180,111.6590,334.9770,absolute,Fig 4 annotation (measured V0),not reported: 2 V0 assumed,
+klotz06,fig4D,65.6925,131.3850,65.6925,197.0775,absolute,Fig 4 annotation (measured V0),not reported: 2 V0 assumed,
+klotz06,fig1_02,30.1000,60.2000,30.1000,90.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_03,31.1000,62.2000,31.1000,93.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_04,31.1000,62.2000,31.1000,93.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_05,37.0000,74.0000,37.0000,111.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_06,39.1000,78.2000,39.1000,117.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_07,53.0000,106.0000,53.0000,159.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_08,56.0000,112.0000,56.0000,168.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_09,57.0000,114.0000,57.0000,171.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_10,58.1000,116.2000,58.1000,174.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_11,58.1000,116.2000,58.1000,174.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_12,59.1000,118.2000,59.1000,177.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_13,63.0000,126.0000,63.0000,189.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_14,63.0000,126.0000,63.0000,189.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_15,68.1000,136.2000,68.1000,204.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_16,68.1000,136.2000,68.1000,204.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_17,77.1000,154.2000,77.1000,231.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_18,78.1000,156.2000,78.1000,234.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_19,79.1000,158.2000,79.1000,237.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_20,82.0000,164.0000,82.0000,246.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_21,84.0000,168.0000,84.0000,252.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_22,86.1000,172.2000,86.1000,258.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_23,87.1000,174.2000,87.1000,261.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_24,90.0000,180.0000,90.0000,270.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_25,93.0000,186.0000,93.0000,279.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_26,96.1000,192.2000,96.1000,288.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_27,98.1000,196.2000,98.1000,294.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_28,99.1000,198.2000,99.1000,297.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_29,103.0000,206.0000,103.0000,309.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_30,104.1000,208.2000,104.1000,312.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; V10 marker for this heart not visible (likely hidden under another marker)
+klotz06,fig1_31,104.1000,208.2000,104.1000,312.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by monotonic volume
+klotz06,fig1_32,106.1000,212.2000,106.1000,318.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_33,106.1000,212.2000,106.1000,318.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_34,109.0000,218.0000,109.0000,327.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_35,111.0000,222.0000,111.0000,333.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_36,111.0000,222.0000,111.0000,333.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_37,112.0000,224.0000,112.0000,336.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_38,115.1000,230.2000,115.1000,345.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_39,119.0000,238.0000,119.0000,357.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_40,120.0000,240.0000,120.0000,360.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_41,122.1000,244.2000,122.1000,366.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_42,127.1000,254.2000,127.1000,381.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_43,128.0000,256.0000,128.0000,384.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_44,128.0000,256.0000,128.0000,384.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,2 hearts share V0; paired by rank of volume
+klotz06,fig1_45,132.1000,264.2000,132.1000,396.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_46,135.1000,270.2000,135.1000,405.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_47,138.0000,276.0000,138.0000,414.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_48,140.0000,280.0000,140.0000,420.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_49,141.1000,282.2000,141.1000,423.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_50,144.1000,288.2000,144.1000,432.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_51,158.0000,316.0000,158.0000,474.0000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,V15 marker sits at the right edge of the axis (350 mL); V20 and V25 beyond the plotted range
+klotz06,fig1_52,159.1000,318.2000,159.1000,477.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+klotz06,fig1_53,164.1000,328.2000,164.1000,492.3000,absolute,Fig 1 V0 (measured),not reported: 2 V0 assumed,
+nikolic88,dog04,44.7000,149.0978,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 157 g / 1.053,
+nikolic88,dog05,35.3000,117.7588,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 124 g / 1.053,
+nikolic88,dog06,26.5000,88.3191,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 93 g / 1.053,
+nikolic88,dog07,35.9000,119.6581,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 126 g / 1.053,
+nikolic88,dog08,41.3000,137.7018,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 145 g / 1.053,
+nikolic88,dog09,37.8000,126.3058,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 133 g / 1.053,
+nikolic88,dog10,34.1000,113.9601,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 120 g / 1.053,
+nikolic88,dog11,41.6000,138.6515,,,relative,"Table 2 estimate, 0.285 mL per g LV",Table 2 LV weight 146 g / 1.053,
+spotnitz66,mean,12.5000,91.5480,,,absolute,Table 1 (0 mmHg),Table 1 footnote LV weight 96.4 g / 1.053,the paper's sphere radii imply Vw = 96 mL (density 1.0)
+mcculloch89,mean,40.0000,100.0000,100.0000,137.7018,relative,Table 1 mean cast volume (Fig 2 caption: 40 mL),"100 mL, the authors' assumption; up to 145 g / 1.053 = 138 mL",
+maynewman94,unperfused,18.7000,123.0769,102.5641,143.5897,relative,Table 2 mean 12.7 mL + 6 mL balloon and plug (interpretation),LV share 0.6 of the 216 g heart / 1.053,
+maynewman94,perfused,15.8000,123.0769,102.5641,143.5897,relative,Table 2 mean 9.8 mL + 6 mL balloon and plug (interpretation),LV share 0.6 of the 216 g heart / 1.053,perfused at 110 mmHg

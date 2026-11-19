@@ -1,0 +1,16 @@
+check,model,value,unit,note
+b->0 limit vs neo-Hookean closed form (C1 = a/2),thin_sphere,3.9880931e-10,max rel. difference,
+b->0 limit vs neo-Hookean closed form (C1 = a/2),thick_sphere,3.26117407e-10,max rel. difference,
+b->0 limit vs neo-Hookean closed form (C1 = a/2),thin_cylinder,3.67023593e-10,max rel. difference,
+b->0 limit vs neo-Hookean closed form (C1 = a/2),thick_cylinder,3.75034005e-10,max rel. difference,
+"thin-wall limit, Vw/V0 = 0.01",thin_sphere vs thick_sphere,0.0328640238,max rel. difference,
+"thin-wall limit, Vw/V0 = 0.001",thin_sphere vs thick_sphere,0.00327664835,max rel. difference,
+"thin-wall limit, Vw/V0 = 0.01",thin_cylinder vs thick_cylinder,0.0308350246,max rel. difference,
+"thin-wall limit, Vw/V0 = 0.001",thin_cylinder vs thick_cylinder,0.00307579975,max rel. difference,
+"thick sphere quadrature, 48 vs 192 points, b = 20, v = 0.5..3",thick_sphere,9.86049145e-14,max rel. difference,
+"thick cylinder, P vs dU/dV, b = 5",thick_cylinder,1.4999912e-10,max rel. difference,
+"thick cylinder, Illinois vs bisection axial stretch, b = 0, v = 0.5..3",thick_cylinder,7.60325136e-12,max abs. difference in lam_z,
+"thick cylinder, Illinois vs bisection axial stretch, b = 5, v = 0.5..3",thick_cylinder,6.26743102e-12,max abs. difference in lam_z,
+"thick cylinder, Illinois vs bisection axial stretch, b = 20, v = 0.5..3",thick_cylinder,5.4942717e-12,max abs. difference in lam_z,
+"block vs closed form, W1 (I1-3) + C0 exp(C1 (I1-3)^2), v = 0.62..2.18",thin_sphere,0.00680816814,max abs. difference [mmHg],"P range -49.5..36.3 mmHg (1.4e-04 of max |P|), 0 s"
+"block vs closed form, W1 (I1-3) + C0 exp(C1 (I1-3)^2), v = 0.62..2.18",thick_cylinder,0.0137196394,max abs. difference [mmHg],"P range -7.3..8.9 mmHg (1.5e-03 of max |P|), 1 s"

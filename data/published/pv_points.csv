@@ -1,0 +1,893 @@
+dataset,curve,V_mL,P_mmHg,sigma_V_mL,sigma_P_mmHg,kind,source,branch
+glantz75,dog5,20.8100,0.6400,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,21.5200,0.7200,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,22.2400,0.8100,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,23.1600,0.8900,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,23.7500,1.4800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,24.5000,1.3100,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,25.4200,1.4800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,26.2200,1.6500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,27.0100,1.9000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,27.6800,2.4900,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,28.5200,1.7300,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,29.2800,2.4100,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,29.8600,2.8300,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,30.7000,3.0800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,31.5800,3.0000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,32.3800,3.2500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,33.0100,3.5000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,33.7200,3.5800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,34.5600,3.7500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,35.4800,3.9200,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,36.3200,4.2600,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,36.9000,4.7600,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,37.6600,4.5900,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,38.6600,4.7600,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,39.3400,4.9300,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,39.9200,5.2700,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,40.8400,5.1000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,41.6000,5.7700,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,42.5200,6.0200,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,42.8600,6.1100,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,43.7800,6.2800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,44.7000,7.2000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,45.3700,6.7000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,46.1200,6.9500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,46.8800,7.7900,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,47.7200,7.7100,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,48.6800,7.6200,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,49.1400,8.5500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,49.9000,8.9700,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,50.0600,8.5500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,51.7000,8.8900,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,52.9100,10.4800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,53.6700,10.0600,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,54.3400,10.4800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,55.4300,11.0700,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,56.1000,12.0800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,56.6900,12.5000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,57.6100,13.1800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,58.5300,13.9300,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,59.2000,14.6100,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,59.8700,15.7000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,60.6300,17.5500,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,61.5500,17.6400,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,62.4700,19.5700,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,62.9700,20.5800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,63.7300,22.5200,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,64.4800,24.0300,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,65.5700,27.0200,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,65.9100,29.5800,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,66.6600,34.0400,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog5,67.5800,39.6000,0.1680,0.500,digitized,"Fig 4, dog5_curve2D (worst fit)",
+glantz75,dog4,28.8600,1.1300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,29.5300,1.7200,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,30.2800,1.8500,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,31.1200,1.9700,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,31.8800,2.3900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,32.5500,2.6500,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,33.4300,2.7300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,34.2200,3.1500,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,34.8900,3.4900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,35.6500,3.7400,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,36.6100,3.9900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,37.2400,3.9900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,37.9100,4.1600,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,38.6600,4.6600,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,39.5000,4.6600,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,40.3400,4.9200,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,41.0100,5.1700,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,41.8500,5.5900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,42.6000,5.7600,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,43.5300,6.0900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,44.2800,6.6000,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,44.7000,6.6800,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,45.5400,6.9300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,46.2900,7.3500,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,47.2100,7.9400,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,47.9700,8.1100,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,48.7200,8.5300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,49.5600,8.7800,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,50.4000,9.3700,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,50.9000,10.1300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,51.6600,10.5500,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,52.5800,11.4700,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,53.5000,12.0600,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,54.0000,13.2400,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,54.7600,14.0800,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,55.6800,15.1300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,56.4300,16.6800,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,57.2700,17.6100,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,57.8600,19.6200,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,58.7000,21.6400,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,59.5400,24.3300,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,60.3700,26.0900,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,61.0400,29.1200,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,61.8000,32.9800,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog4,62.6400,35.7600,0.1680,0.500,digitized,"Fig 4, dog4_curve3D (average fit)",
+glantz75,dog2,14.7800,0.5600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,15.7800,0.5600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,16.4500,0.7300,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,17.4200,0.7300,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,18.2600,0.8500,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,18.7400,1.0100,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,19.4700,1.5800,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,20.3100,1.7500,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,21.1500,1.5800,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,21.6100,1.9200,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,22.4000,2.4400,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,23.4100,2.6900,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,24.2500,2.9100,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,25.4200,3.4600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,26.3400,3.8000,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,27.2700,3.9700,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,27.7700,4.5700,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,28.6100,4.7400,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,29.3600,5.5600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,30.2800,5.7700,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,30.9500,6.4500,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,31.5800,6.8300,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,32.2900,7.5600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,33.1300,8.4200,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,34.1400,8.7600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,34.4700,9.7900,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,35.5600,10.9800,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,36.4000,12.5200,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,37.2400,13.4600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,37.7400,14.6600,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,38.5000,16.4500,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,39.3400,18.3300,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,40.1700,20.4300,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,40.9300,22.4400,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,41.6800,25.0000,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,42.5200,27.3900,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,43.3600,30.0000,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,44.1100,32.6100,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,44.7800,35.7700,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,45.5400,37.7400,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+glantz75,dog2,46.4500,40.0000,0.1680,0.500,digitized,"Fig 4, dog2_curve2 (best fit)",
+klotz06,fig4A,110.9240,0.0000,0.0000,0.500,annotation,"Fig 4, V0 printed in the panel",
+klotz06,fig4A,150.0000,0.6700,0.9600,0.500,digitized,"Fig 4A, measured",
+klotz06,fig4A,175.7000,2.3500,0.9600,0.500,digitized,"Fig 4A, measured",
+klotz06,fig4A,200.5000,5.7300,0.9600,0.500,digitized,"Fig 4A, measured",
+klotz06,fig4A,210.1000,8.4800,0.9600,0.500,digitized,"Fig 4A, measured",
+klotz06,fig4A,220.1000,12.6000,0.9600,0.500,digitized,"Fig 4A, measured",
+klotz06,fig4A,230.1000,19.5700,0.9600,0.500,digitized,"Fig 4A, measured, used as (Vm, Pm)",
+klotz06,fig4A,240.1000,27.2800,0.9600,0.500,digitized,"Fig 4A, measured",
+klotz06,fig4B,78.7050,0.0000,0.0000,0.500,annotation,"Fig 4, V0 printed in the panel",
+klotz06,fig4B,75.2000,0.1400,0.6400,0.500,digitized,"Fig 4B, measured",
+klotz06,fig4B,99.9000,0.1400,0.6400,0.500,digitized,"Fig 4B, measured",
+klotz06,fig4B,125.0000,2.3500,0.6400,0.500,digitized,"Fig 4B, measured",
+klotz06,fig4B,150.0000,12.4900,0.6400,0.500,digitized,"Fig 4B, measured, used as (Vm, Pm)",
+klotz06,fig4B,162.4000,23.6900,0.6400,0.500,digitized,"Fig 4B, measured",
+klotz06,fig4C,111.6590,0.0000,0.0000,0.500,annotation,"Fig 4, V0 printed in the panel",
+klotz06,fig4C,124.7000,0.8100,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4C,150.0000,1.8700,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4C,176.7000,3.6700,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4C,200.1000,8.0100,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4C,210.6000,11.1900,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4C,219.6000,15.4200,0.9600,0.500,digitized,"Fig 4C, measured, used as (Vm, Pm)",
+klotz06,fig4C,230.1000,20.9200,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4C,239.7000,26.6300,0.9600,0.500,digitized,"Fig 4C, measured",
+klotz06,fig4D,65.6925,0.0000,0.0000,0.500,annotation,"Fig 4, V0 printed in the panel",
+klotz06,fig4D,50.2000,0.3900,0.6400,0.500,digitized,"Fig 4D, measured",
+klotz06,fig4D,75.2000,1.0300,0.6400,0.500,digitized,"Fig 4D, measured",
+klotz06,fig4D,100.3000,3.9900,0.6400,0.500,digitized,"Fig 4D, measured",
+klotz06,fig4D,124.7000,12.4600,0.6400,0.500,digitized,"Fig 4D, measured, used as (Vm, Pm)",
+klotz06,fig4D,150.0000,23.7800,0.6400,0.500,digitized,"Fig 4D, measured",
+klotz06,fig1_02,30.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_02,77.6000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_02,86.6000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_02,91.5000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_02,94.6000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_03,31.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_03,59.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_03,66.3000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_03,71.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_03,75.4000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_04,31.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_04,110.9000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_04,127.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_04,141.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_04,155.8000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_05,37.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_05,73.7000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_05,81.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_05,87.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_05,92.4000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_06,39.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_06,206.9000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_06,224.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_06,236.6000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_06,245.5000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_07,53.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_07,194.6000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_07,211.7000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_07,223.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_07,232.9000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_08,56.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_08,215.1000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_08,243.7000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_08,264.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_08,280.0000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_09,57.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_09,104.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_09,110.6000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_09,115.5000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_09,119.4000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_10,58.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_10,110.2000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_10,117.5000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_10,122.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_10,127.4000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_11,58.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_11,136.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_11,145.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_11,152.0000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_11,157.3000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_12,59.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_12,170.9000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_12,190.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_12,205.0000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_12,217.2000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_13,63.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_13,90.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_13,96.5000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_13,100.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_13,103.9000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_14,63.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_14,108.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_14,114.0000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_14,118.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_14,121.8000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_15,68.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_15,111.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_15,117.3000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_15,121.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_15,125.3000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_16,68.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_16,205.9000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_16,229.2000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_16,246.8000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_16,260.8000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_17,77.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_17,118.6000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_17,124.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_17,129.8000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_17,133.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_18,78.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_18,115.5000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_18,120.6000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_18,124.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_18,128.2000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_19,79.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_19,133.4000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_19,141.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_19,148.5000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_19,154.1000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_20,82.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_20,145.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_20,153.2000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_20,159.0000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_20,163.6000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_21,84.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_21,137.6000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_21,144.2000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_21,149.2000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_21,153.1000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_22,86.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_22,176.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_22,190.9000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_22,202.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_22,211.3000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_23,87.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_23,137.1000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_23,145.9000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_23,153.0000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_23,158.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_24,90.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_24,128.0000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_24,134.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_24,140.4000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_24,145.0000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_25,93.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_25,146.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_25,155.0000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_25,161.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_25,167.5000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_26,96.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_26,164.7000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_26,175.0000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_26,183.2000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_26,190.0000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_27,98.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_27,205.1000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_27,224.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_27,240.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_27,254.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_28,99.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_28,146.6000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_28,154.0000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_28,159.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_28,164.4000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_29,103.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_29,269.5000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_29,290.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_29,307.8000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_29,323.6000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_30,104.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_30,153.7000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_30,161.1000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_30,167.5000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_31,104.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_31,216.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_31,243.4000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_31,265.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_31,284.0000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_32,106.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_32,172.5000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_32,196.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_32,207.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_32,213.9000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_33,106.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_33,200.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_33,216.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_33,229.4000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_33,239.5000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_34,109.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_34,270.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_34,292.2000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_34,310.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_34,326.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_35,111.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_35,182.5000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_35,194.4000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_35,204.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_35,212.8000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_36,111.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_36,203.7000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_36,217.4000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_36,228.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_36,237.9000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_37,112.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_37,149.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_37,155.6000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_37,160.0000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_37,163.6000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_38,115.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_38,234.4000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_38,262.0000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_38,275.1000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_38,283.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_39,119.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_39,204.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_39,215.9000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_39,225.2000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_39,232.9000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_40,120.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_40,218.5000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_40,233.2000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_40,244.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_40,254.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_41,122.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_41,181.3000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_41,191.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_41,198.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_41,205.6000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_42,127.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_42,194.0000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_42,217.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_42,231.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_42,240.4000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_43,128.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_43,165.9000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_43,172.5000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_43,177.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_43,182.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_44,128.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_44,190.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_44,200.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_44,207.7000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_44,213.9000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_45,132.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_45,206.9000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_45,217.4000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_45,225.6000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_45,232.3000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_46,135.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_46,217.2000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_46,229.7000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_46,240.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_46,249.3000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_47,138.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_47,294.6000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_47,311.1000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_47,324.0000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_47,334.8000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_48,140.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_48,212.4000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_48,222.4000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_48,230.2000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_48,236.6000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_49,141.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_49,214.7000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_49,225.7000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_49,234.5000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_49,242.2000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_50,144.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_50,227.7000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_50,241.8000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_50,253.3000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_50,263.5000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_51,158.0000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_51,310.5000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_51,352.7000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_52,159.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_52,275.1000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_52,294.4000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_52,306.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_52,316.2000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+klotz06,fig1_53,164.1000,0.0000,0.0000,0.500,vector,"Fig 1, V0",
+klotz06,fig1_53,236.8000,10.0000,0.0000,0.500,vector,"Fig 1, V10",
+klotz06,fig1_53,250.2000,15.0000,0.0000,0.500,vector,"Fig 1, V15",
+klotz06,fig1_53,261.9000,20.0000,0.0000,0.500,vector,"Fig 1, V20",
+klotz06,fig1_53,272.7000,25.0000,0.0000,0.500,vector,"Fig 1, V25",
+nikolic88,dog04,27.0300,-5.0400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,28.5600,-4.3600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,30.1700,-3.9700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,32.6400,-3.2800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,35.0700,-3.3200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,35.4800,-1.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,35.7500,-3.1700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,35.9500,-2.2500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,37.0000,-2.8200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,37.6400,-2.4400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,37.6400,-1.8700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,38.6500,-2.2500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,39.7300,-1.2600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,40.1400,-1.9100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,40.6100,-1.4100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,41.0200,-0.8800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,41.2200,-1.2200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,42.3000,-1.1800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog04,45.9500,0.1900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,46.6300,0.4200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,46.6900,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,47.0300,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,47.7100,0.5700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,47.9800,0.8800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,49.6000,1.0300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,50.1400,1.2600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,50.8100,1.0300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,51.2200,1.4100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,51.7600,1.2600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,52.4700,1.2600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,52.7700,1.6400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,53.1500,1.4100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,53.7200,1.4100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,54.3200,1.7600,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,54.6100,2.0800,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,55.1100,1.7200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,55.4500,2.2900,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,55.7500,1.8300,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,55.8000,2.2900,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,56.4800,1.8700,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,56.6200,2.3900,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,57.2100,2.0200,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,58.0200,2.1300,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog04,58.6500,2.2500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,59.1900,2.6700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,59.5300,3.0900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,60.2400,3.0900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,60.6100,3.2400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,61.1200,3.3200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,61.7300,3.4000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,62.3000,3.4700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,62.8400,3.6300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,63.4800,4.0500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog04,63.7200,4.2700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,21.5800,-5.8800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,21.7200,-3.8900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,23.9800,-6.1500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,24.0200,-3.9300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,25.1600,-6.3000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,25.2300,-4.1600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,25.3000,-3.7000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,25.7700,-4.3100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,25.9100,-3.7000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,26.6500,-3.9300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,26.9200,-3.6600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,27.0600,-2.9400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,27.4800,-2.3800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,27.8700,-2.4800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,28.4800,-1.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,28.5400,-1.1500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,28.8100,-2.1800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,28.9500,-1.6400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,29.0200,-1.7200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,29.5600,-0.6500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,29.6200,-1.3400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,29.8900,-1.5300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,31.9200,-0.4600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,32.6300,-0.7300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,33.4100,-0.9200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,33.8100,-0.5300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog05,35.7100,0.1500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,36.3800,0.1900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,36.9900,0.4200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,38.3100,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,39.3500,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,39.9600,0.8400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,40.6400,0.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,42.2600,1.1500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,43.6100,1.4900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,44.5600,1.7200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,45.5000,1.6400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,45.6000,2.1000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,46.0400,2.7100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,46.3800,1.8700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,46.5800,3.5100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,47.2100,2.5800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,47.2600,3.2100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,47.3300,1.9800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,47.7300,2.6300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,47.8700,3.7800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,48.2700,2.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,48.4100,2.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,48.8100,3.0900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,49.4200,3.3200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,49.4900,2.5200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,50.2100,3.4200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,50.5000,2.8600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,51.1100,3.5900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,51.5200,4.3500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,51.6900,3.7000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,52.6600,4.0100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog05,53.6800,4.6600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,14.4100,-6.2200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,15.1700,-5.6700,0.1360,0.500,digitized (recovered),Fig 5,suction
+nikolic88,dog06,16.3600,-5.1100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,17.0100,-4.3100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,17.3400,-4.1600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,19.6100,-3.4000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,19.6100,-2.7500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,21.4300,-1.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,23.0200,-0.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,24.9500,0.1100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog06,27.2400,0.2700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,27.9200,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,28.6400,0.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,29.1400,0.8400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,29.6800,0.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,30.1500,1.2600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,30.2200,1.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,30.7200,1.3400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,31.3600,1.4500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,31.9700,1.7600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,32.6500,1.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog06,33.1900,2.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,27.2500,-5.2700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,27.7200,-4.4700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,28.2000,-4.5400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,28.2300,-2.5600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,28.4300,-3.5500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,28.6000,-2.6700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,29.0100,-2.2500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,29.3500,-2.0600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,29.4800,-1.5300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,30.0200,-1.4100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,30.4300,-1.7200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,30.7600,-1.1800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,31.5800,-1.0300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,31.7400,-3.4000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,32.3200,-0.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,32.9900,-0.7300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,33.0600,-1.8700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,33.0600,-1.1800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,33.6300,-0.7200,0.1360,0.500,digitized (recovered),Fig 5,suction
+nikolic88,dog07,34.1400,-1.1100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,35.2200,-0.4200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog07,36.5800,0.4200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,37.9300,0.5700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,38.5000,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,39.4800,0.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,39.9500,1.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,40.4300,1.4100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,40.8300,1.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,41.3700,1.6400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,41.6400,1.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,41.7800,1.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,42.1800,2.0200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,42.6600,1.4900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,42.7900,2.1400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,43.1600,2.2500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,43.7400,2.2500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,44.1800,2.4000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,44.7500,2.7100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,44.8200,1.8700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,45.2200,3.1700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,45.5600,2.1400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,45.8300,3.2800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,45.9700,2.8600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,46.1900,2.2800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,46.4400,3.0900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,46.7800,3.6300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,46.9100,2.4800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,47.3900,2.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,47.4500,4.0800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,47.9300,3.7000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,47.9900,3.0200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,48.3800,4.2600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,48.4700,3.4700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,49.0000,3.9800,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog07,49.1100,3.6400,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog07,49.4100,3.0900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,49.5000,3.9500,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog07,49.9900,4.5400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,50.1600,3.7800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,50.3600,4.4700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,50.7000,4.0100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,50.9300,4.7300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,51.5800,4.1600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,51.6400,4.6900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,52.4900,4.9200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,52.5200,4.3100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,52.9300,4.5400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,53.2700,5.2000,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog07,53.6000,4.6200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,54.0100,5.4600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,54.4100,4.6200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,54.6600,5.2300,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog07,55.2200,5.4600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,55.9300,5.6100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,56.7100,5.0000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,57.0500,5.7600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,57.4500,5.4600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,57.7200,5.9900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,58.2600,5.5400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,58.3300,6.2200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,58.8700,5.6900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,59.6200,5.6900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,60.0900,5.9900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,60.6300,5.8400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,61.2000,5.9200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,61.7800,6.3000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog07,62.7200,6.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,27.4500,-13.2400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,27.6500,-14.0100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,27.9900,-12.9000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,28.3000,-9.7600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,28.5300,-8.0500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,29.1400,-6.2600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,29.4800,-5.5000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,29.8100,-4.5800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,29.8800,-5.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,29.8800,-5.1500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,30.4900,-3.1700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,30.6200,-3.9300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,30.7600,-2.7900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,31.3000,-3.0200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,31.9800,-2.8200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,32.3100,-2.4800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,32.5200,-2.9400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,32.6500,-11.3400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,32.7200,-7.1400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,33.0900,-2.1800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,33.6000,-1.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,33.8700,-2.8200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,33.8700,-1.3400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,34.3700,-1.4900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,34.6800,-3.4700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,34.8100,-1.8700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,35.3500,-1.3700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,36.8100,-1.8700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,36.8400,-0.8400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,36.9400,-1.1800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,38.2600,-0.7300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,38.8000,-0.5700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,40.1500,-0.1900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog08,41.5000,0.1900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,42.2500,0.0400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,42.8500,0.0400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,42.9200,0.5300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,43.4600,1.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,44.7500,0.7300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,45.0500,1.6400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,45.2200,0.8800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,45.6000,1.5900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,45.6600,1.0300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,46.1600,1.2600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,46.5700,1.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,47.1800,1.5600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,47.2500,2.1000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,47.7200,1.3400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,48.1200,1.8700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,48.2600,1.3400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,48.8700,1.9100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,48.9000,1.4900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,49.6100,1.6400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,49.6100,2.1000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,50.0800,2.4000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,50.4200,1.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,51.0300,2.1400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,51.4700,2.3300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,51.9100,2.4800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,53.0200,3.3200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,53.6000,3.3600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,54.3400,3.5500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,54.9500,3.7000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,55.5600,3.8900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,55.8900,4.4700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,56.1000,3.9300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,56.8700,4.2400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,57.5800,4.3900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,58.1200,0.6900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,58.2600,4.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,58.9400,4.6900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,59.4100,5.0000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,59.8100,4.7700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,60.3200,4.9200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,60.9600,5.0000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,61.7700,5.1900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,62.3100,5.3800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,63.0600,5.5300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,63.6000,5.6900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog08,64.3400,5.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,27.3600,-1.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,27.7300,-4.5400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,28.0000,-3.4700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,28.2700,-1.4900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,28.4800,-4.8500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,28.5900,-5.5900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,29.0800,-1.4900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,29.6200,-2.8600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,29.6900,-2.4000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,29.7600,-1.5600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,29.7600,-1.1100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,30.1000,-2.9400,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,30.1000,-2.2500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,30.2700,-1.2600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,30.7700,-1.0300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,30.8400,-2.1000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,31.1800,-0.8000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,31.8300,-0.9000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,31.8500,-1.4500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,32.3300,-0.8000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,32.6600,-1.0300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,32.9400,-0.5700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,33.3400,-0.9500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,33.9800,-0.6100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,35.7700,-0.7300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog09,38.8100,0.4200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,39.3500,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,41.1800,0.5700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,41.4500,1.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,41.8500,0.7300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,42.2600,0.8000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,42.6000,2.0600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,42.9100,0.8300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,43.3100,2.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,43.4300,0.9300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,44.0500,1.0300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,44.5900,1.1800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,44.8600,2.7100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,45.1000,1.4900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,45.3000,2.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,45.8900,3.2400,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog09,46.0400,1.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,46.2500,2.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,46.6700,3.2600,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog09,46.7200,1.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,47.3300,3.4300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,47.3900,2.0600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,48.0000,2.2900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,48.2400,3.7800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,48.6800,4.0400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog09,49.4200,4.2700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,29.1700,-5.5300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,29.7800,-6.3000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,30.0500,-4.3900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,30.1100,-3.4700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,30.6900,-5.5300,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,30.7200,-1.1500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,31.8000,-3.2100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,32.4100,-0.8800,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog10,34.7800,0.5000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,35.6500,0.5700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,36.9400,0.7300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,37.6800,0.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,37.8800,1.4100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,38.3900,1.3400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,38.8600,1.3700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,39.1700,1.7200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,39.5400,1.8300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,40.0500,1.8700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,41.4000,1.9500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,42.0700,2.0200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,42.3400,2.4000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,42.5500,1.8700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,42.9500,2.3700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,43.0900,3.1700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,44.1700,2.3700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,45.0500,2.8600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,49.0000,3.4700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog10,51.2600,4.3100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,33.3200,-2.8200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,33.4600,-2.2100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,33.8000,-3.6600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,33.9600,-1.3000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,34.3700,-1.0700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,34.8400,-0.9900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,35.2800,-0.9200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,35.4900,-1.7600,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,35.8200,-2.2900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,36.2600,-1.6000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,36.3600,-2.5200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,37.2100,-1.6000,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,37.5500,-0.6900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,38.1200,-1.4500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,38.1900,-1.3700,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,38.3900,-0.6500,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,38.9600,-0.6900,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,39.1300,-1.2200,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,40.4200,-0.6100,0.1360,0.500,digitized (detected),Fig 5,suction
+nikolic88,dog11,43.5900,0.7300,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,44.0000,1.1500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,44.5700,1.3700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,44.9900,0.7900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,45.3200,1.9100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,46.0600,2.7500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,46.3000,2.2500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,46.9000,2.6700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,47.2400,1.9800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,47.3800,0.9900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,47.6800,2.2900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,48.0500,2.1400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,48.3900,2.5200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,48.7300,1.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,48.7300,2.6700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,48.8000,2.7500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,49.1800,2.8500,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,49.4000,1.6800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,50.3500,2.1000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,50.6900,2.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,51.1900,2.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,51.2300,3.3600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,51.7700,2.6700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,51.9700,3.6600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,52.4100,3.1900,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog11,52.7800,2.6000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,53.0000,3.3500,0.1360,0.500,digitized (recovered),Fig 5,filling
+nikolic88,dog11,53.3900,2.8200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,53.8000,3.6600,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,53.8600,3.5900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,54.4400,2.9000,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,55.9600,3.2800,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,56.5700,3.5100,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,57.0700,3.5900,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,57.4400,3.7400,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,57.8500,3.8200,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,58.1900,3.9700,0.1360,0.500,digitized (detected),Fig 5,filling
+nikolic88,dog11,58.8000,4.1200,0.1360,0.500,digitized (detected),Fig 5,filling
+spotnitz66,mean,12.5000,0.0000,0.9000,0.500,table (mean of 27),Table 1,
+spotnitz66,mean,36.2000,5.0000,2.5000,0.500,table (mean of 27),Table 1,
+spotnitz66,mean,49.3000,10.0000,3.6000,0.500,table (mean of 27),Table 1,
+spotnitz66,mean,53.0000,12.0000,3.9600,0.500,table (mean of 27),"Table 1, SE interpolated",
+spotnitz66,mean,57.2000,15.0000,4.5000,0.500,table (mean of 27),Table 1,
+spotnitz66,mean,62.0000,20.0000,4.5000,0.500,table (mean of 27),Table 1,
+mcculloch89,mean,44.0800,1.0000,0.6532,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,48.2600,2.0000,0.5185,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,57.0200,5.0000,0.8981,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,66.8200,10.0000,1.2574,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,72.0500,15.0000,1.3717,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,74.4200,20.0000,1.5268,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,75.7400,25.0000,1.5718,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+mcculloch89,mean,76.7800,30.0000,1.6861,0.500,digitized (mean of 6),"Fig 2, nominal pressure, SD/sqrt(6)",
+maynewman94,unperfused,41.7600,5.0000,1.2975,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,unperfused,53.4900,10.0000,1.8385,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,unperfused,61.9100,15.0000,2.1319,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,unperfused,68.5200,20.0000,2.4077,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,perfused,35.0800,5.0000,1.1314,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,perfused,47.4600,10.0000,1.5415,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,perfused,55.2300,15.0000,1.7359,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",
+maynewman94,perfused,61.2300,20.0000,2.0895,0.500,digitized (mean of 8),"Fig 3, nominal pressure, SD/sqrt(8)",

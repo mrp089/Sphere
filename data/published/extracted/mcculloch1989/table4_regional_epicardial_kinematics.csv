@@ -1,0 +1,31 @@
+region,n_hearts,LV_volume_change_pct_of_cast_volume,major_stretch_pct,major_stretch_sd,minor_stretch_pct,minor_stretch_sd,wall_thinning_pct,wall_thinning_sd,principal_angle_deg,principal_angle_sd,epicardial_rotation_deg,epicardial_rotation_sd,translation_angle_deg,translation_angle_sd
+anterior midventricle (control),6,15,2.5,0.5,1.2,0.6,3.6,0.3,-22,32,-0.3,0.4,0.7,0.4
+anterior midventricle (control),6,30,5.0,0.8,2.7,0.9,7.2,0.6,-22,33,-0.8,0.7,1.5,0.7
+anterior midventricle (control),6,45,7.3,1.0,4.6,1.3,10.9,1.4,-22,35,-1.3,1.0,2.3,0.9
+anterior midventricle (control),6,60,9.8,1.1,6.6,2.0,14.6,2.1,-49,50,-1.9,1.4,3.2,1.1
+anterior midventricle (control),6,75,12.8,1.8,8.4,2.6,18.2,2.9,-52,46,-2.5,1.7,4.1,1.4
+posterior midventricle,1,15,2.3,,0.7,,3.0,,-3,,-1.0,,1.5,
+posterior midventricle,1,30,4.8,,1.9,,6.4,,1,,-2.1,,3.1,
+posterior midventricle,1,45,7.4,,3.6,,10.1,,5,,-3.3,,4.7,
+posterior midventricle,1,60,9.8,,5.9,,14.0,,8,,-4.5,,6.3,
+posterior midventricle,1,75,12.0,,8.8,,17.9,,11,,-5.7,,7.9,
+anterior base,1,15,1.4,,-0.6,,0.8,,-54,,-0.6,,0.5,
+anterior base,1,30,2.7,,-0.7,,2.0,,-50,,-1.3,,1.2,
+anterior base,1,45,4.0,,-0.2,,3.6,,-48,,-2.0,,1.9,
+anterior base,1,60,5.2,,0.7,,5.6,,-46,,-2.7,,2.6,
+anterior base,1,75,6.4,,2.1,,7.9,,-47,,-3.5,,3.4,
+posterior base,1,15,2.0,,0.6,,2.5,,-27,,-0.1,,0.4,
+posterior base,1,30,3.9,,1.2,,4.9,,-30,,-0.2,,0.8,
+posterior base,1,45,5.8,,1.8,,7.1,,-34,,-0.4,,1.1,
+posterior base,1,60,7.7,,2.4,,9.4,,-37,,-0.5,,1.5,
+posterior base,1,75,9.6,,3.1,,11.6,,-41,,-0.6,,1.8,
+anterior apex,1,15,3.5,,2.7,,6.0,,21,,-1.3,,0.9,
+anterior apex,1,30,7.6,,5.9,,12.2,,13,,-2.9,,2.1,
+anterior apex,1,45,11.7,,9.5,,18.3,,4,,-4.6,,3.7,
+anterior apex,1,60,15.7,,13.5,,23.9,,-17,,-6.3,,5.5,
+anterior apex,1,75,20.7,,16.3,,28.8,,-43,,-7.8,,7.6,
+posterior apex,1,15,3.8,,1.2,,4.8,,-47,,-0.2,,1.6,
+posterior apex,1,30,7.7,,2.0,,9.0,,-51,,-0.5,,3.1,
+posterior apex,1,45,11.8,,2.6,,12.8,,-54,,-0.9,,4.5,
+posterior apex,1,60,15.9,,3.2,,16.4,,-57,,-1.5,,5.7,
+posterior apex,1,75,20.0,,3.9,,19.8,,-59,,-2.3,,6.7,

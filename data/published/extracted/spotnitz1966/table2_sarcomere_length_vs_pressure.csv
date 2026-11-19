@@ -1,0 +1,7 @@
+LV_pressure_range_mmHg,hearts_sampled,mean_sarcomere_length_um,average_deviation_um
+0-0.5,4,1.93,0.06
+0.5-5.0,5,2.1,0.08
+5-12,4,2.2,0.04
+12-22,4,2.28,0.02
+22-30,4,2.33,0.04
+30-55,5,2.38,0.01

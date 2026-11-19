@@ -1,0 +1,34 @@
+heart,kind,volume_mL,pressure_mmHg,refine_score
+A,measured,150.0,0.67,0.52
+A,measured,175.7,2.35,0.55
+A,measured,200.5,5.73,0.58
+A,measured,210.1,8.48,0.59
+A,measured,220.1,12.6,0.66
+A,"measured, used as (Vm, Pm)",230.1,19.57,0.81
+A,measured,240.1,27.28,0.63
+A,V0 measured (figure annotation),110.924,0.0,
+A,V30 measured (figure annotation),243.125,30.0,
+B,measured,75.2,0.14,0.41
+B,measured,99.9,0.14,0.56
+B,measured,125.0,2.35,0.83
+B,"measured, used as (Vm, Pm)",150.0,12.49,0.84
+B,measured,162.4,23.69,0.44
+B,V0 measured (figure annotation),78.705,0.0,
+B,V30 measured (figure annotation),168.881,30.0,
+C,measured,124.7,0.81,0.38
+C,measured,150.0,1.87,0.69
+C,measured,176.7,3.67,0.37
+C,measured,200.1,8.01,0.73
+C,measured,210.6,11.19,0.67
+C,"measured, used as (Vm, Pm)",219.6,15.42,0.87
+C,measured,230.1,20.92,0.59
+C,measured,239.7,26.63,0.39
+C,V0 measured (figure annotation),111.659,0.0,
+C,V30 measured (figure annotation),244.533,30.0,
+D,measured,50.2,0.39,0.45
+D,measured,75.2,1.03,0.81
+D,measured,100.3,3.99,0.62
+D,"measured, used as (Vm, Pm)",124.7,12.46,0.8
+D,measured,150.0,23.78,0.6
+D,V0 measured (figure annotation),65.6925,0.0,
+D,V30 measured (figure annotation),157.515,30.0,

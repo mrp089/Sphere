@@ -1,0 +1,9 @@
+experiment,dog_weight_kg,myocardial_weight_g,LV_cast_volume_mL,hypothermic_duration_min,total_duration_min,region_first,region_second
+2-2,24,132,42,40,63,PA,AM
+2-4,24,160,54,32,51,AA,AM
+2-5,25,126,38,32,49,AM,PM
+2-6,30,173,39,40,56,AM,
+2-7,21,128,27,38,51,AM,PB
+2-8,27,153,40,37,52,AB,AM
+mean,25,145,40,37,54,,
+sd,3,19,9,4,5,,
