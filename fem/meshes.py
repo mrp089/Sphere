@@ -88,3 +88,61 @@ def sphere_octant(Ri, Re, h, order=2):
     mesh = _gmsh_to_mesh(gmsh, ptags, order)
     gmsh.finalize()
     return mesh
+
+
+def lv_ellipsoid(rs_i, rl_i, rs_o, rl_o, z_b, h, order=2):
+    """Truncated ellipsoidal left ventricle (the geometry family of Land et al.
+    2015): endocardium x^2/rs_i^2 + y^2/rs_i^2 + z^2/rl_i^2 = 1, epicardium
+    likewise with (rs_o, rl_o), cut by the base plane z = z_b. Faces endo,
+    epi, base."""
+    import gmsh
+    gmsh.initialize()
+    gmsh.option.setNumber("General.Terminal", 0)
+    gmsh.model.add("lv")
+    occ = gmsh.model.occ
+    outer = occ.addSphere(0, 0, 0, 1.0)
+    occ.dilate([(3, outer)], 0, 0, 0, rs_o, rs_o, rl_o)
+    inner = occ.addSphere(0, 0, 0, 1.0)
+    occ.dilate([(3, inner)], 0, 0, 0, rs_i, rs_i, rl_i)
+    shell, _ = occ.cut([(3, outer)], [(3, inner)])
+    L = 4.0 * max(rs_o, rl_o)
+    box = occ.addBox(-L, -L, z_b, 2 * L, 2 * L, L)
+    vol, _ = occ.cut(shell, [(3, box)])
+    occ.synchronize()
+    # the base is the plane; of the two ellipsoidal surfaces the epicardium
+    # has the larger area (bounding boxes of B-spline surfaces are loose)
+    groups = {"endo": [], "epi": [], "base": []}
+    curved = []
+    for dim, tag in gmsh.model.getBoundary(vol, oriented=False):
+        if gmsh.model.getType(dim, tag) == "Plane":
+            groups["base"].append(tag)
+        else:
+            curved.append((occ.getMass(dim, tag), tag))
+    assert len(curved) == 2 and len(groups["base"]) == 1, (curved, groups)
+    curved.sort()
+    groups["endo"].append(curved[0][1])
+    groups["epi"].append(curved[1][1])
+    ptags = {n: gmsh.model.addPhysicalGroup(2, t) for n, t in groups.items()}
+    gmsh.model.addPhysicalGroup(3, [t for _, t in vol])
+    gmsh.option.setNumber("Mesh.MeshSizeMin", h)
+    gmsh.option.setNumber("Mesh.MeshSizeMax", h)
+    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+    gmsh.model.mesh.generate(3)
+    if order == 2:
+        gmsh.option.setNumber("Mesh.SecondOrderLinear", 0)
+        gmsh.model.mesh.setOrder(2)
+    mesh = _gmsh_to_mesh(gmsh, ptags, order)
+    gmsh.finalize()
+    mesh["geometry"] = dict(rs_i=rs_i, rl_i=rl_i, rs_o=rs_o, rl_o=rl_o, z_b=z_b)
+    return mesh
+
+
+def ellipsoid_volume(rs, rl, z_b):
+    """Volume of the ellipsoid x^2/rs^2 + y^2/rs^2 + z^2/rl^2 <= 1 below z_b."""
+    return np.pi * rs**2 * (z_b - z_b**3 / (3.0 * rl**2) + 2.0 * rl / 3.0)
+
+
+def lv_volumes(g):
+    """Unloaded cavity and wall volume of an lv_ellipsoid geometry dict."""
+    V0 = ellipsoid_volume(g["rs_i"], g["rl_i"], g["z_b"])
+    return V0, ellipsoid_volume(g["rs_o"], g["rl_o"], g["z_b"]) - V0

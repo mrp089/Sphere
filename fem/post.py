@@ -57,20 +57,25 @@ def read_face_conn(case_dir, face_path):
     return gid[conn.reshape(-1, n)]
 
 
-def cavity_volumes(case_dir, endo_path, factor=1.0):
-    """Cavity volume of every result step (x factor for symmetry sectors)."""
+def cavity_volumes(case_dir, endo_path, factor=1.0, origin=(0.0, 0.0, 0.0)):
+    """Cavity volume of every result step (x factor for symmetry sectors).
+
+    The flux integral runs over the endocardium only: the faces that close
+    the cavity must contain the origin (symmetry planes through it, or a base
+    plane that stays planar and contains it), where x.n = 0."""
     tri = read_face_conn(case_dir, endo_path)
+    origin = np.asarray(origin, float)
     vols = []
     for f in result_files(case_dir):
         d = read_vtu_arrays(f, ("Displacement",))
-        x = d["points"] + d["Displacement"]
+        x = d["points"] + d["Displacement"] - origin
         if tri.shape[1] == 6:
             v = surface_flux_volume(x, tri)
         else:
             a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
             v = np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0
         vols.append(abs(v) * factor)
-    X0 = read_vtu_arrays(result_files(case_dir)[0], ())["points"]
+    X0 = read_vtu_arrays(result_files(case_dir)[0], ())["points"] - origin
     if tri.shape[1] == 6:
         v0 = abs(surface_flux_volume(X0, tri)) * factor
     else:
