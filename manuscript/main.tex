@@ -1,0 +1,100 @@
+% Manuscript for the International Journal for Numerical Methods in Biomedical
+% Engineering (IJNMBE). Draft in the standard article class; for submission,
+% switch to Wiley's NJD v5 class (WileyNJDv5.cls, from Wiley Author Services):
+% the sections use only standard LaTeX and natbib.
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,tabularx,array,multirow}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage[capitalize,noabbrev]{cleveref}
+\usepackage{microtype}
+\usepackage{setspace}
+\onehalfspacing
+
+% numbers produced by the analysis (results/ -> plots/make_figures.py)
+\IfFileExists{numbers.tex}{\input{numbers.tex}}{}
+
+\newcommand{\dd}{\mathrm{d}}
+\newcommand{\e}{\mathrm{e}}
+\newcommand{\Vw}{V_w}
+\newcommand{\T}{\mathsf{T}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\kPa}{\,\mathrm{kPa}}
+\newcommand{\mmHg}{\,\mathrm{mmHg}}
+
+\title{How accurate are reduced-order models of passive cardiac chambers?\\
+A benchmark against three-dimensional finite element models and experiments}
+
+\author{Martin R. Pfaller\thanks{Yale University, New Haven, CT, USA.
+\todo{department, co-authors, ORCID, funding}}}
+
+\date{Draft, \today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Reduced-order models of the cardiac chambers relate cavity pressure to cavity
+volume through a handful of geometric and material parameters. They drive
+closed-loop circulation models, digital twins and parameter estimation, yet how
+closely they reproduce a three-dimensional (3D) ventricle has rarely been
+measured. We compare seven of them on passive mechanics: the exponential
+end-diastolic pressure--volume relation as a phenomenological baseline, the
+thin-walled sphere of Caruel et al., the one-fiber model of Arts et al. that
+underlies CircAdapt, the exact thick-walled sphere, a thin-walled and the
+thick-walled cylinder of Genet et al., and the three-wall TriSeg model for
+biventricular interaction. All mechanistic models are written as kinematic
+restrictions of the same variational principle and share one constitutive law,
+so their differences are purely kinematic and geometric; all are implemented in
+the open-source svZeroDSolver. We test them in four tiers: verification against
+3D finite elements of their own idealized geometries, a family of idealized
+left ventricles with known ground truth, \todo{n} patient-specific ventricles,
+and experiments with known geometry, including 3D-printed phantoms of known
+stiffness. For each tier we measure the error of forward predictions with the
+true parameters and of inverse problems solved with Bayesian sequential Monte
+Carlo, which gives posterior bias, coverage and model evidence.
+\todo{headline numbers}. From these results we derive quantitative rules for
+choosing a model, mapping a geometry to its parameters, and interpreting the
+parameters it returns.
+\end{abstract}
+
+\noindent\textbf{Keywords:} reduced-order model; cardiac mechanics; lumped
+parameter model; passive myocardium; Bayesian inference; verification and
+validation
+
+\input{sections/introduction}
+\input{sections/review}
+\input{sections/methods}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/recommendations}
+\input{sections/conclusions}
+
+\section*{Data and code availability}
+The reduced-order models are blocks of svZeroDSolver
+(\url{https://github.com/SimVascular/svZeroDSolver}) \cite{menon25}. The
+scripts that generate the 3D models, run all numerical experiments and produce
+every figure from the raw simulation data are in
+\url{https://github.com/mrp089/Sphere} \todo{final repository name and
+Zenodo DOI of code and raw data}.
+
+\section*{Acknowledgments}
+\todo{funding, computing resources: Yale Center for Research Computing
+(Bouchet).}
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\appendix
+\input{sections/appendix_models}
+
+\end{document}

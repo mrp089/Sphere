@@ -1,0 +1,70 @@
+\section{Introduction}
+\label{sec:intro}
+
+A model of a cardiac chamber has to say how the pressure in its cavity depends
+on its volume. Three-dimensional (3D) finite element models answer this from
+the anatomy, the fiber architecture and a constitutive law of the myocardium,
+at a cost of minutes to hours per heartbeat. Reduced-order models answer it
+with an algebraic or low-dimensional relation between pressure and volume and
+run in microseconds to milliseconds. This speed is why they are everywhere a
+chamber is needed without its spatial detail: in closed-loop models of the
+circulation and of mechanical circulatory support, in boundary conditions of
+3D blood flow and wall mechanics models, in models of growth and remodeling
+that span months, and in parameter estimation, where a forward model is
+evaluated thousands to millions of times
+\cite{suga74,arts05,lumens09,caruel13,augustin21,vanosta21,colebank22}.
+
+The reduced-order models of the chambers form a hierarchy. At its simplest
+end, the time-varying elastance \cite{suga74} and the exponential
+end-diastolic pressure--volume relation (EDPVR) \cite{klotz06} describe a
+measured curve without any geometry. Mechanistic models derive the curve from
+an idealized geometry and the mechanics of its wall: a thin-walled sphere
+obeying Laplace's law \cite{yin81,caruel13}, the one-fiber model of Arts et
+al., which relates the fiber stress to the cavity pressure through the ratio
+of cavity to wall volume \cite{arts91}, thick-walled spheres and cylinders
+\cite{guccione91,genet23}, and the three-wall TriSeg model, which couples the
+left and right ventricles through the septum \cite{lumens09}. The mechanistic
+models differ in three ways: the shape they assume, how they treat the
+thickness of the wall, and how many kinematic degrees of freedom they keep.
+They also differ in how they represent the material, by a one-dimensional
+fiber stress--stretch law or by a 3D strain energy evaluated under the reduced
+kinematics.
+
+Each of these choices costs accuracy, and the costs are largely unknown. The
+literature quantifies the error of Laplace-type formulas for the wall stress
+\cite{yin81,regen90,zhang11,gsell18}, the relation between fiber stress and
+cavity pressure of the one-fiber model \cite{arts91}, and the sensitivity of
+the spherical EDPVR to its parameters \cite{chapelle23}. It does not tell a
+modeler how far the pressure--volume relation of a reduced-order model is from
+that of the 3D ventricle it stands for, how much of a stiffness inferred with
+it reflects the tissue rather than the model, or which model to choose for a
+given question. Comparisons between 3D and reduced models of the heart have
+mostly run the other way, using reduced models or statistical emulators as
+fast surrogates of a 3D model
+\cite{regazzoni21,regazzoni22,jung22,karabelas22}. For the vasculature, by
+contrast, the errors of 0D and 1D models against 3D simulations have been
+measured systematically over large sets of patient-specific models
+\cite{pfaller22}.
+
+This paper provides such a benchmark for passive chamber mechanics. Passive
+mechanics comes first because it is the part of a chamber model that
+everything else builds on: it fixes the diastolic filling, the preload of the
+contraction and the stiffness that inverse problems most often target, and it
+can be compared with 3D models and experiments without the additional
+uncertainty of an active stress model. A second paper will add contraction.
+Our contributions are:
+\begin{itemize}
+\item a unified formulation of the mechanistic models as kinematic
+restrictions of one variational principle for an incompressible wall, which
+makes their assumptions explicit and lets them share one constitutive law
+(\cref{sec:review});
+\item open-source implementations of all compared models in svZeroDSolver
+\cite{menon25}, verified against closed-form solutions and against 3D finite
+element solutions of their own idealized geometries (\cref{sec:methods});
+\item a benchmark in four tiers, from idealized geometries with known ground
+truth to patient-specific ventricles and experiments with known geometry and,
+for 3D-printed phantoms, known stiffness \cite{kolawole23}, covering forward
+predictions and Bayesian inverse problems (\cref{sec:results});
+\item quantitative rules for choosing a model, mapping a geometry to its
+parameters and interpreting the inferred parameters (\cref{sec:recommendations}).
+\end{itemize}

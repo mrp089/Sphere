@@ -1,0 +1,44 @@
+\section{Results}
+\label{sec:results}
+
+\todo{All numbers and figures of this section are produced by
+\texttt{plots/make\_figures.py} from \texttt{results/}; the text below lists
+the planned content of each subsection.}
+
+\subsection{Tier 1: verification}
+\label{sec:tier1}
+
+\todo{Figure: pressure--volume curves of the 3D spherical shells and closed
+tubes against the thick sphere and thick cylinder, with the relative volume
+error against mesh size (second-order convergence expected). Wall volume of the
+3D models over the inflation (incompressibility check). Land et al.\ problem 2:
+apex position against the published consensus.}
+
+\subsection{Tier 2: idealized left ventricles}
+\label{sec:tier2}
+
+\todo{Forward: EDPVR of every reduced model with the true parameters against
+the 3D ground truth; error in $V_{30}$ as a function of wall ratio,
+sphericity, base height and wall law. Inverse: posterior bias and coverage of
+$a$ and $b$, posterior predictive error, log evidence per model. Geometry
+mapping by volumes against mapping by measured radius and thickness.}
+
+\subsection{Tier 3: patient-specific ventricles}
+\label{sec:tier3}
+
+\todo{The same metrics on the patient cohort; whether the error maps of tier
+2, indexed by the geometric descriptors of each patient, predict the errors
+in the patients. TriSeg against biventricular 3D inflation with independent
+left and right ventricular pressures.}
+
+\subsection{Tier 4: experiments}
+\label{sec:tier4}
+
+\todo{Phantoms: recovered stiffness relative to the tensile value for every
+model, with posteriors. Published curves: fits, evidence, and prediction tests
+(fit to part of a curve, predict the rest).}
+
+\subsection{Cost}
+
+\todo{Wall time per pressure--volume curve of each reduced model and of the 3D
+models; number of model evaluations per posterior.}

@@ -1,0 +1,211 @@
+\section{Methods}
+\label{sec:methods}
+
+\subsection{Constitutive laws}
+\label{sec:materials}
+
+All models, reduced and 3D, use the Holzapfel--Ogden law in the form of
+svMultiPhysics \cite{holzapfel09,dave26},
+\begin{equation}
+  W = \frac{a}{2b}\,\e^{b(\bar I_1 - 3)}
+  + \sum_{i = f,s}\frac{a_{4i}}{2b_{4i}}\,\chi_i
+    \left(\e^{b_{4i}(\bar I_{4i} - 1)^2} - 1\right)
+  + \frac{a_{fs}}{2b_{fs}}\left(\e^{b_{fs}\bar I_8^2} - 1\right),
+  \qquad \chi_i = \frac{1}{1 + \e^{-k(\bar I_{4i} - 1)}},
+  \label{eq:ho}
+\end{equation}
+with the isochoric invariants $\bar I_1$, $\bar I_{4f}$, $\bar I_{4s}$ and
+$\bar I_8$ of the fiber direction $\bm f$ and the sheet direction $\bm s$, and
+the smoothed switch $\chi_i$ that turns the fiber and sheet terms off in
+compression for large $k$. We use two walls. Wall A is isotropic,
+$W = \tfrac{a}{2b}[\e^{b(\bar I_1 - 3)} - 1]$, the wall of the published
+comparisons of the four basic models \cite{caruel13,genet23} and the one for
+which all spherical models are exact representations of their geometry. Wall
+B adds the fiber term, $a_{4f}, b_{4f} > 0$, with the helix angle of the
+fibers varying linearly from $+60^\circ$ at the endocardium to $-60^\circ$ at
+the epicardium \todo{final parameter values, k, sheet term}. In the reduced
+models, $W$ is evaluated under their kinematics, with the sheet direction
+along the wall normal; the 3D models use the same law with rule-based fibers.
+The Land et al.\ benchmark \cite{land15} uses its own transversely isotropic
+law \cite{guccione95} and serves only to verify the 3D solver
+(\cref{sec:tier1}).
+
+\subsection{Reduced-order models}
+\label{sec:roms}
+
+All reduced-order models are blocks of svZeroDSolver \cite{menon25}
+(\cref{tab:models}). \texttt{ChamberSphere} \cite{caruel13} and
+\texttt{ChamberCylinder} \cite{genet23} share their wall materials and active
+stress laws; we added the law of \cref{eq:ho} to this shared material, and
+the blocks \texttt{ChamberSphereThick} (the thick-walled sphere, integrated
+through the wall by composite Gauss quadrature), \texttt{ChamberSphereOneFiber}
+(the one-point rule of \cref{eq:onefiber}), \texttt{ChamberCylinderThin}
+(\cref{eq:thincyl}, with the energy averaged over the helix angle) and
+\todo{TriSeg}. Every block carries the inertia and viscosity of its wall and an
+active stress, which are switched off here, and has an exact tangent for
+Newton's method. The phenomenological EDPVR, \cref{eq:edpvr}, is the passive
+part of \texttt{ChamberElastanceInductorExponential}.
+
+A pressure--volume curve of a block is computed by quasi-static inflation: a
+constant inflow fills the chamber, whose outlet is closed, while the wall has
+no inertia, viscosity or active stress. The wall equation is then algebraic,
+and with the L-stable variant of the generalized-$\alpha$ integrator
+($\rho_\infty = 0$) it holds exactly at the end of every step, so every step
+gives one point of the static curve. We verified each block against closed
+forms of its static equilibrium derived independently along the energy route
+of \cref{eq:reduced}, differentiating the strain energy numerically rather
+than evaluating the stress tensor of the block: the thin sphere against
+\cref{eq:thinsphere}, the thick sphere against \cref{eq:thicksphere}, the
+one-fiber model against \cref{eq:onefiber} and the thin cylinder against both
+balances of \cref{eq:thincyl}, each for a neo-Hookean, an isotropic
+exponential and an anisotropic Holzapfel--Ogden wall with the switch active.
+All agree to a relative error below $10^{-6}$; the thick cylinder converges to
+the closed form of the isotropic tube at second order in the number of
+elements through the wall \todo{numbers from the verification run}.
+\todo{cost per pressure--volume curve of each block}.
+
+\subsection{Geometry of the reduced models}
+\label{sec:mapping}
+
+A reduced model sees a ventricle through a few geometric parameters, and how
+these are measured matters as much as the model. We take the geometry of the
+spherical models and of the cylinders from two volumes of the unloaded
+ventricle: the cavity volume $V_0$, enclosed by the endocardium and a flat cap
+at the base, and the wall volume $\Vw$ of the myocardium, with the septum
+assigned to the left ventricle. The thick sphere uses
+$R_i = (3V_0/4\pi)^{1/3}$ and $R_e = (3(V_0 + \Vw)/4\pi)^{1/3}$, the thick
+cylinder $R_e/R_i = (1 + \Vw/V_0)^{1/2}$, and the thin models put a membrane at
+the cavity radius with the thickness of the thick model of the same shape,
+$t_0 = R_e - R_i$. Mapped this way, the volumes of the reduced model and of the
+ventricle agree in the unloaded state, but a radius and a thickness measured
+on a non-spherical chamber do not carry over: a sphere and a spheroid with
+the same thickness-to-radius ratio have different volume ratios. For TriSeg,
+the wall volumes and reference midwall areas of the three walls are measured
+on the segmented biventricular mesh \todo{procedure}. For the exponential EDPVR
+only $V_0$ is geometric. We compare this volume-based mapping with mappings
+by measured radius and thickness in \cref{sec:tier2}.
+
+\subsection{Three-dimensional finite element models}
+\label{sec:fem}
+
+The 3D models are solved with svMultiPhysics \cite{zhu22,dave26} in its
+unified continuum formulation for solids, a mixed velocity--pressure
+formulation stabilized by the variational multiscale method \cite{liu18}, with
+linear tetrahedral elements. We enforce exact incompressibility, matching the
+reduced models, by omitting the volumetric penalty, which leaves the
+divergence-free constraint of the velocity. \todo{Base boundary conditions:
+the base plane is fixed in the long-axis direction and free to slide in its
+plane, with one point fixed against rigid motion; alternatives.} The cavity
+pressure is applied as a follower load on the endocardium and raised
+quasi-statically from 0 to 30\,mmHg in \todo{n} steps. The cavity volume is
+computed from the deformed endocardium closed by its base contour, by the
+divergence theorem. Meshes of idealized geometries are generated with
+\todo{gmsh / structured meshing} at \todo{three} resolutions to measure
+discretization errors; rule-based fibers follow \cite{bayer12} in the
+patient-specific ventricles and an analytical helix in the idealized ones.
+
+\subsection{Numerical experiments}
+\label{sec:experiments}
+
+The numerical experiments form four tiers of increasing realism and
+decreasing control (\cref{tab:tiers}).
+
+\paragraph{Tier 1: verification.} Each 3D model of an idealized geometry of
+a reduced model must reproduce that model where its assumptions hold: the
+thick sphere for a spherical shell with wall A, and the thick cylinder for a
+long closed tube with walls A and B, at wall ratios $\Vw/V_0$ from
+\todo{0.5 to 4}. These runs also verify the incompressibility of the 3D
+solver, and the Land et al.\ problem 2 \cite{land15} verifies the solver
+against the published consensus solution.
+
+\paragraph{Tier 2: idealized left ventricles.} A family of truncated prolate
+spheroids \todo{n} spans the wall ratio $\Vw/V_0$, the sphericity (ratio of
+short to long semi-axis), the height of the base plane and the transmural
+thickness profile, for walls A and B. The 3D solutions give the ground truth:
+the EDPVR, the wall strains, the long-axis lengthening and, for wall B, the
+twist.
+
+\paragraph{Tier 3: patient-specific ventricles.} The ventricles of
+\todo{n} four-chamber meshes of patients with heart failure \cite{strocchi20}
+and healthy subjects \cite{rodero21a}, truncated at the base, are inflated as
+left ventricles and, for TriSeg, as biventricular models with independent
+pressures in both cavities. The imaged geometry is taken as the unloaded
+reference of both the 3D and the reduced models, which keeps the comparison
+consistent without an inverse unloading step \cite{marx22}.
+
+\paragraph{Tier 4: experiments.} The 3D-printed silicone ventricles of
+Kolawole et al.\ \cite{kolawole23} have a known geometry and a stiffness known
+from tensile tests. Passive pressure--volume curves of dog and human
+ventricles with known unloaded volume and wall mass
+\cite{glantz75,klotz06,nikolic88,spotnitz66,mcculloch89,maynewman94} and
+\todo{further digitized data sets \cite{omens93,wang09,sack18}} test the models
+on real hearts, without an independent stiffness.
+
+\begin{table}[tb]
+\centering
+\caption{Tiers of numerical experiments.}
+\label{tab:tiers}
+\small
+\begin{tabularx}{\textwidth}{@{}l X X X@{}}
+\toprule
+Tier & Geometry & Ground truth & Question \\
+\midrule
+1 Verification & sphere, closed cylinder & 3D finite elements & does each model reproduce its own geometry? \\
+2 Idealized LV & truncated prolate spheroids & 3D finite elements & how large are the errors, and which geometric features cause them? \\
+3 Patient-specific & CT-based ventricles & 3D finite elements & do the errors of tier 2 carry over to real anatomy? \\
+4 Experiments & phantoms, ex vivo hearts & measured pressure and volume & do the models describe and predict real data? \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Forward comparisons}
+
+In forward comparisons, each reduced model receives the material parameters
+of the 3D model and its geometry by the mapping of \cref{sec:mapping}, and
+predicts the EDPVR without any fitting. We report the volume error at given
+pressures, in particular the volume at 30\,mmHg, $V_{30}$, and the pressure
+error at given volumes, both relative to the 3D solution. Where a model has
+the corresponding kinematic quantity, we also compare the wall thickening, the
+mean fiber stretch, the axial strain and the twist with their 3D
+counterparts averaged over the wall.
+
+\subsection{Inverse problems and Bayesian inference}
+\label{sec:inverse}
+
+In inverse problems, each model is calibrated to pressure--volume data of a
+3D model (tiers 2 and 3) or an experiment (tier 4), and we ask how far the
+calibrated parameters are from the true ones, how well the calibrated model
+predicts outside the calibration data, and how confident it is. The data are
+pairs $(V_k, P_k)$, $k = 1,\dots,n$, with pressure noise of standard deviation
+$\sigma_P$ and volume noise $\sigma_V$. With the model pressure $P_m(V;\bm\theta)$
+the likelihood is Gaussian in the effective variance
+$\sigma_k^2 = \sigma_P^2 + (\partial P_m/\partial V)^2\sigma_V^2$, evaluated at the
+prior mean so that the weights do not depend on $\bm\theta$. The parameters
+$\bm\theta$ are the stiffness $a$ and exponent $b$ of the wall (and $a_{4f}$,
+$b_{4f}$ for wall B), the unloaded volume $V_0$ where it is not measured,
+and the noise scale; the wall volume is always taken from the geometry, as
+the pressure--volume curve does not determine it \cite{chapelle23}. Priors are
+log-uniform over \todo{ranges}.
+
+Posteriors are sampled with waste-free sequential Monte Carlo with adaptive
+tempering \cite{delmoral06,dau22}, as implemented in the Python package
+\texttt{particles} \cite{chopin20}, with \todo{N} particles and random-walk
+Metropolis moves adapted to the particle covariance. Besides posterior
+samples, the sampler estimates the marginal likelihood, which compares the
+models by their Bayes factors \cite{zhou16}. For each inverse problem we
+report the posterior median and 95\,\% credible interval of each parameter,
+its bias relative to the truth, the coverage of the truth by the credible
+interval over the cases of a tier, the log evidence, and the error of the
+posterior predictive EDPVR on data held out from the calibration (higher
+pressures, or another geometry with the same material). Three data scenarios
+are compared: pressure--volume data only; pressure--volume data with the
+unloaded volume known; and pressure--volume data with wall strains, for the
+models that predict them.
+
+\subsection{Computations}
+
+All 3D simulations and inverse problems ran on the Bouchet cluster of the Yale
+Center for Research Computing \todo{node type, cores, wall times}. Every
+figure of this paper is produced by one plotting script from the raw
+simulation data, which are published with the code (Data and code
+availability).

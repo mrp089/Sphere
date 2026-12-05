@@ -23,3 +23,9 @@ roadmap/roadmap.pdf
 
 # macOS
 .DS_Store
+
+# 3D result fields and run folders (kept on Bouchet / Zenodo)
+runs/
+*.vtu
+!fem/**/*.vtu
+manuscript/*.pdf

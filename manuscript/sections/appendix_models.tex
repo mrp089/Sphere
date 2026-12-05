@@ -1,0 +1,86 @@
+\section{Derivation of the reduced-order models}
+\label{app:models}
+
+This appendix derives the static pressure--volume relations of the
+mechanistic models from \cref{eq:reduced}. The wall is incompressible with
+strain energy $W(\bm C)$; $E = \tfrac12(\bm C - \bm I)$; stresses are second
+Piola--Kirchhoff unless stated otherwise.
+
+\subsection{Spheres}
+\label{app:spheres}
+
+\paragraph{Kinematics.} The exact incompressible spherically symmetric motion
+is $r^3 = R^3 + r_i^3 - R_i^3$ (\cref{eq:spherekin}). In the orthonormal basis
+$(\bm e_R, \bm e_\Theta, \bm e_\Phi)$, $\bm C = \mathrm{diag}(\lambda^{-4},
+\lambda^2, \lambda^2)$ with $\lambda = r/R$. For any fiber direction $\bm f$ in
+the wall plane $\bar I_4 = \lambda^2$, and with the sheet direction along
+$\bm e_R$, $\bar I_{4s} = \lambda^{-4}$ and $\bar I_8 = 0$. The energy per unit
+reference volume is $\hat W(\lambda)$, and its derivative
+$\hat W'(\lambda) = \bm\Sigma : \partial E/\partial\lambda$ with
+$\partial E/\partial\lambda = \mathrm{diag}(-2\lambda^{-5}, \lambda, \lambda)$.
+
+\paragraph{Thick sphere.} With $V = \tfrac43\pi r_i^3$ and
+$\partial r/\partial r_i = r_i^2/r^2$,
+\begin{equation}
+  P\,4\pi r_i^2 = \int_{R_i}^{R_e}\hat W'(\lambda)\,
+  \frac{\partial\lambda}{\partial r_i}\,4\pi R^2\,\dd R
+  = 4\pi r_i^2\int_{R_i}^{R_e}\frac{\hat W'(\lambda)}{R\,r^2}\,R^2\,\dd R .
+\end{equation}
+Substituting $\dd r/r = -\dd\lambda/[\lambda(\lambda^3 - 1)]$, which follows
+from differentiating $\lambda^3 = r^3/(r^3 - r_i^3 + R_i^3)$, gives
+\cref{eq:thicksphere}. Equivalently, the radial equilibrium of the Cauchy
+stress, $P = \int_{r_i}^{r_e} 2(\sigma_{\theta\theta} - \sigma_{rr})\,\dd r/r$
+with $\sigma_{\theta\theta} - \sigma_{rr} = \tfrac12\lambda\hat W'(\lambda)$,
+gives the same integral.
+
+\paragraph{One-point rules.} Replacing the integral over the wall by one
+point at reference radius $R_q$ with weight $w_q$,
+\begin{equation}
+  P = \frac{w_q}{4\pi r_i^2}\,\hat W'(\lambda_q)\,
+  \frac{\partial\lambda_q}{\partial r_i}
+  = \frac{w_q}{4\pi}\,\frac{\hat W'(\lambda_q)}{R_q\,r_q^2},
+  \qquad \lambda_q = \frac{r_q}{R_q}.
+\end{equation}
+At the cavity radius, $R_q = R_i$, with the membrane volume
+$w_q = 4\pi R_i^2 t_0$, this is the thin sphere, \cref{eq:thinsphere}. At the
+shell enclosing a third of the wall, $\tfrac43\pi R_q^3 = V_0 + \Vw/3$, with
+the whole wall volume $w_q = \Vw$, the identity
+$\tfrac43\pi r_q^3 = V + \Vw/3$ turns it into
+$P = \lambda_q\hat W'(\lambda_q)/(1 + 3V/\Vw)$, the one-fiber model,
+\cref{eq:onefiber}, with the fiber stress $\sigma_f = \lambda\hat W'(\lambda)$,
+the conjugate of $\ln\lambda$.
+
+\subsection{Cylinders}
+\label{app:cylinders}
+
+\paragraph{Thin cylinder.} With hoop stretch $\lambda_\theta$, axial stretch
+$\lambda_z$ and radial stretch $(\lambda_\theta\lambda_z)^{-1}$, the membrane
+energy is $\Vw\hat W(\lambda_\theta, \lambda_z)$ and the volume
+$V = V_0\lambda_\theta^2\lambda_z$. \Cref{eq:reduced} for the two coordinates
+gives $\Vw\,\partial\hat W/\partial\lambda_\theta = 2PV/\lambda_\theta$ and
+$\Vw\,\partial\hat W/\partial\lambda_z = PV/\lambda_z$, which are
+\cref{eq:thincyl}. For a fiber helix symmetric about the circumferential
+direction, the shear couplings of the layers cancel, and the membrane does not
+twist.
+
+\paragraph{Thick cylinder with an isotropic wall.} For $W(\bar I_1)$, the
+reflections $\Theta \to -\Theta$ and $Z \to -Z$ leave the problem of
+\cref{eq:genetkin} unchanged, so $\beta$, $\varphi$ and $\eta$ vanish.
+Incompressibility fixes the radial field, $r^2 = r_i^2 + (R^2 - R_i^2)/\lambda_z$,
+and with $I_1 = r^2/R^2 + \lambda_z^2 + R^2/(\lambda_z^2 r^2)$ the energy
+$U(V, \lambda_z) = 2\pi L\int_{R_i}^{R_e} W(I_1)\,R\,\dd R$ is minimized over
+$\lambda_z$ at each volume. In units of $R_i$ the problem depends only on
+$R_e/R_i = (1 + \Vw/V_0)^{1/2}$ and the material, so the length does not enter
+the pressure--volume relation.
+
+\subsection{Small-strain stiffness}
+\label{app:smallstrain}
+
+For a neo-Hookean wall, $W = \tfrac{\mu}{2}(I_1 - 3)$, the relations above
+linearized at $V_0$ give the chamber stiffnesses of \cref{tab:smallstrain}.
+For the one-fiber model, $\lambda\hat W'(\lambda) \approx 12\mu(\lambda - 1)$
+and $\lambda - 1 \approx (V - V_0)/(3V_0 + \Vw)$, so
+$\dd P/\dd V = 12\mu\,\Vw/(3V_0 + \Vw)^2 = 12x/(3 + x)^2\,\mu/V_0$. The thick
+sphere gives $\tfrac43\,x/(1 + x)\,\mu/V_0$, and their ratio
+$9(1 + x)/(3 + x)^2$ equals one at $x \to 0$ and at $x = 3$ and reaches its
+maximum $1.125$ at $x = 1$.

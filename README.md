@@ -5,6 +5,23 @@ thick-walled sphere, a thin-walled closed cylinder and the thick-walled closed c
 are used in their plain form, with the geometry taken from the unloaded cavity volume V0 and the wall volume Vw and
 nothing fitted to correct it, and compared on literature data.
 
+## Paper: benchmark of reduced-order chamber models (branch `paper`)
+
+The IJNMBE paper that compares the reduced-order chamber models with 3D finite
+elements and experiments lives on this branch, next to the roadmap:
+
+- `manuscript/` - the paper (LaTeX, `main.tex`; `refs.bib` built from DOIs with
+  `openalex_bib.py`).
+- `rom/` - the reduced-order models: svZeroDSolver blocks (branch
+  `claude/chamber-rom-blocks` of github.com/mrp089/svZeroDSolver), their
+  geometry from the volumes V0 and Vw, static pressure-volume curves.
+- `fem/` - 3D models: gmsh meshes of the idealized chambers, svMultiPhysics
+  input files (unified continuum `ustruct`, exactly incompressible), cavity
+  volume by the divergence theorem.
+- `hpc/` - how the runs on Bouchet are set up.
+- `results/` - raw simulation data per tier, from which
+- `plots/make_figures.py` makes every figure of the paper.
+
 ## Contents
 
 - `roadmap/roadmap.tex` – status and roadmap (v16, 19 Nov 2026): the four models with an isotropic wall W(I1), their

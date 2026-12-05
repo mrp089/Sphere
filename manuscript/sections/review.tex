@@ -1,0 +1,359 @@
+\section{Reduced-order models of the cardiac chambers}
+\label{sec:review}
+
+This section reviews the reduced-order models of passive chamber mechanics,
+groups them, and states their assumptions and the quantities they can predict.
+It first introduces a variational principle that all mechanistic models obey,
+then goes through the model families, and closes with their use in the
+literature.
+
+\subsection{A common variational principle}
+\label{sec:principle}
+
+Consider a chamber whose wall occupies the reference domain $\Omega_0$ and
+encloses the cavity volume $V$. The wall is hyperelastic with the strain
+energy $W(\bm C)$ per unit reference volume, where $\bm C = \bm F^\T\bm F$ is
+the right Cauchy--Green tensor, and incompressible, $J = \det\bm F = 1$. When
+the chamber fills slowly enough for inertia and viscosity to be negligible,
+the cavity pressure $P$ and the deformation $\bm\varphi$ make the potential
+\begin{equation}
+  \Pi[\bm\varphi] = \int_{\Omega_0} W(\bm C)\,\dd V_0 - P\,V[\bm\varphi]
+  \label{eq:potential}
+\end{equation}
+stationary among incompressible deformations that satisfy the kinematic
+boundary conditions. A 3D finite element model searches the full space of
+such deformations. A reduced-order model restricts them to a family
+$\bm\varphi(\bm q)$ parametrized by a few generalized coordinates $\bm q$.
+With the stored energy $U(\bm q) = \int_{\Omega_0} W(\bm C(\bm q))\,\dd V_0$
+and the volume $V(\bm q)$, stationarity gives
+\begin{equation}
+  \frac{\partial U}{\partial\bm q} = P\,\frac{\partial V}{\partial\bm q},
+  \label{eq:reduced}
+\end{equation}
+so that for one coordinate $P = \dd U/\dd V$, and for several coordinates the
+pressure is the Lagrange multiplier of the volume constraint: the coordinates
+minimize $U$ at fixed $V$, and $P$ is the derivative of the minimized energy.
+The mechanistic models below differ only in the family $\bm\varphi(\bm q)$,
+which fixes the idealized shape and the deformations allowed, and in how the
+integral over the wall is evaluated. Two properties follow at once. First, a
+model whose family contains the exact solution of its idealized geometry is
+exact for that geometry; the thick-walled sphere is an example. Second, for
+the same geometry, restricting the family can only raise the minimized energy
+at a given volume. Within one shape, a model with fewer degrees of freedom is
+therefore stiffer than one with more, and the 3D model is the most compliant.
+Between shapes no such ordering exists, and this is why the question of which
+model best represents a real ventricle has to be answered numerically.
+
+\Cref{eq:reduced} holds whatever the strain energy. We use this to give every
+model the same constitutive law, so that the comparisons in
+\cref{sec:results} isolate kinematic and geometric errors from constitutive
+ones. Models that were published with a one-dimensional fiber law, such as
+the one-fiber model and TriSeg, then use the conjugate of the fiber strain
+derived from $W$ under their kinematics; this changes their material, not
+their kinematics.
+
+\subsection{Phenomenological models}
+
+The time-varying elastance model of Suga and Sagawa writes the pressure as an
+elastance times the volume above a dead volume, $P(t) = E(t)[V - V_d]$
+\cite{suga74}. Its passive part, the EDPVR, is most often exponential,
+\begin{equation}
+  P = A\left[\e^{\beta(V - V_0)} - 1\right],
+  \label{eq:edpvr}
+\end{equation}
+with the unloaded volume $V_0$ and two parameters $A$ and $\beta$. Klotz et
+al.\ found that EDPVRs of ex vivo human hearts collapse onto one power law,
+$P = A_n V_n^{B_n}$ with $V_n = (V - V_0)/(V_{30} - V_0)$, $A_n = 27.8\mmHg$
+and $B_n = 2.76$, and gave a single-beat estimate of the whole curve from one
+end-diastolic point, $V_0 = V_m(0.6 - 0.006\,P_m)$ \cite{klotz06,klotz07}.
+These relations describe a measured curve well but contain no geometry, wall
+stress or strain. They cannot predict how a curve changes with the wall
+thickness, the size of the cavity or the material.
+
+\subsection{Spherical models}
+\label{sec:spheres}
+
+A sphere of reference cavity radius $R_i$ and outer radius $R_e$, inflated
+symmetrically, stretches its wall equally in all tangential directions. With
+incompressibility, the material shell at reference radius $R$ moves to
+\begin{equation}
+  r(R) = \left(R^3 + r_i^3 - R_i^3\right)^{1/3},\qquad
+  \lambda(R) = \frac{r}{R},
+  \label{eq:spherekin}
+\end{equation}
+with the tangential stretch $\lambda$ and the radial stretch $\lambda^{-2}$.
+The deformation is determined by the single coordinate $r_i$, or the cavity
+volume $V = \tfrac43\pi r_i^3$. Because the tangential stretch is equibiaxial,
+the fiber stretch is $\lambda$ for any fiber direction in the wall plane, and
+the energy per unit volume is a function of $\lambda$ alone,
+$\hat W(\lambda) = W(\mathrm{diag}(\lambda^{-4}, \lambda^2, \lambda^2))$.
+Spherical models are therefore insensitive to the fiber orientation, and
+Caruel et al.\ made this explicit by distributing the fibers isotropically
+in the wall plane \cite{caruel13}. The three spherical models below differ
+only in how they evaluate the energy of the wall.
+
+\paragraph{Thick-walled sphere.} Evaluating $U$ exactly over the wall,
+\cref{eq:reduced} becomes the classical integral of radial equilibrium,
+\begin{equation}
+  P = \int_{\lambda_e}^{\lambda_i}\frac{\hat W'(\lambda)}{\lambda^3 - 1}\,\dd\lambda,
+  \qquad \lambda_i^3 = \frac{V}{V_0},\quad
+  \lambda_e^3 = 1 + \frac{V - V_0}{V_0 + \Vw},
+  \label{eq:thicksphere}
+\end{equation}
+with the unloaded cavity volume $V_0$ and the wall volume $\Vw$. The model is
+the exact solution of an incompressible spherical shell with an in-plane
+isotropic wall and is the reference for the other two.
+
+\paragraph{Thin-walled sphere.} Laplace's law takes the wall as a membrane at
+the cavity radius whose stress does not vary through the thickness. With the
+reference thickness $t_0$, the membrane energy $4\pi R_i^2 t_0\,\hat W(\lambda)$
+at the cavity stretch $\lambda = (V/V_0)^{1/3}$ gives
+\begin{equation}
+  P = \frac{t_0}{R_i}\,\frac{\hat W'(\lambda)}{\lambda^2}.
+  \label{eq:thinsphere}
+\end{equation}
+This is the passive, quasi-static limit of the reduced model of Caruel et
+al., derived from their 3D model of the ventricle with an active stress, a
+viscous term and the inertia of the wall \cite{caruel13}. It is the most used
+mechanistic chamber model in simulation and estimation work of the Inria
+group \cite{caruel13,legall20,gusseva21,chapelle23} and the \texttt{ChamberSphere}
+block of svZeroDSolver. Thickness and stiffness enter \cref{eq:thinsphere}
+only as a product, so a pressure--volume curve determines their product, not
+each factor; Chapelle and Le Gall found the EDPVR of the model to be nearly
+linear in the thickness ratio for this reason \cite{chapelle23}.
+
+\paragraph{One-fiber model.} Arts et al.\ assumed a homogeneous fiber stress
+and strain in a rotationally symmetric wall and showed, for a wide range of
+thick-walled geometries, that the ratio of fiber stress to cavity pressure
+depends almost only on the ratio of cavity to wall volume,
+$\sigma_f/P \approx 1 + 3V/\Vw$ within about 10\,\% \cite{arts91}. Conservation
+of energy, $P\,\dd V = \Vw\,\sigma_f\,\dd\ln\lambda_f$, then fixes the fiber
+stretch,
+\begin{equation}
+  \lambda_f^3 = \frac{V + \Vw/3}{V_0 + \Vw/3},\qquad
+  P = \frac{\sigma_f(\lambda_f)}{1 + 3V/\Vw}.
+  \label{eq:onefiber}
+\end{equation}
+In terms of \cref{eq:spherekin}, $\lambda_f$ is the stretch of the material
+shell that encloses the cavity and one third of the wall, and with
+$\sigma_f = \lambda\hat W'(\lambda)$ the model is the thick-walled sphere with
+the wall integral replaced by one point at that shell carrying the whole wall
+volume. The thin-walled sphere is the same one-point rule at the cavity radius
+with the membrane volume $4\pi R_i^2 t_0$. The one-fiber model is the core of
+CircAdapt \cite{arts05} and of TriSeg \cite{lumens09}, and has been used for
+intramyocardial pressure, coronary flow and mechanical support
+\cite{bovendeerd06}.
+
+\subsection{Cylindrical models}
+\label{sec:cylinders}
+
+A cylinder separates the circumferential from the longitudinal direction,
+which a sphere cannot. Guccione et al.\ modeled the equatorial region of the
+canine left ventricle as a thick-walled incompressible cylinder that can
+inflate, extend and twist, with a fiber angle that varies through the wall
+and residual stress through an opening angle, and fitted the passive
+properties of arrested hearts to epicardial strains \cite{guccione91}; the
+transversely isotropic exponential law fitted in that work became one of the
+most used laws for passive myocardium \cite{guccione95}. Genet et al.\ built a
+reduced model of the whole left ventricle on the same cylinder
+\cite{genet23}. A material point at $(R,\Theta,Z)$ moves to
+\begin{equation}
+  r = R + \rho(R),\qquad \theta = \Theta + \beta Z + \varphi(R),\qquad
+  z = (1+\varepsilon)Z + \eta(R),
+  \label{eq:genetkin}
+\end{equation}
+with radial fields $\rho$, $\varphi$ and $\eta$ resolved through the wall, a
+global twist per unit length $\beta$ and an axial strain $\varepsilon$. The
+fibers follow a helix whose angle varies linearly through the wall, the base
+and apex are represented by lids loaded by the cavity pressure, so the length
+is free, and the cavity volume is $V = \pi r_i^2(1+\varepsilon)L$. The model
+reproduces ventricular twist and the transmural variation of fiber strain,
+which no spherical model can \cite{genet23}. In svZeroDSolver it is the
+\texttt{ChamberCylinder} block, with linear finite elements through the wall.
+For an in-plane isotropic wall, the twist and the transmural shear vanish and
+incompressibility fixes the radial field, $r^2 = r_i^2 + (R^2 - R_i^2)/\lambda_z$
+with the axial stretch $\lambda_z = 1 + \varepsilon$, which minimizes the
+energy at each volume (\cref{app:cylinders}).
+
+The thin-walled cylinder takes the wall as a membrane at the cavity radius
+with thickness $t_0$, hoop stretch $\lambda_\theta$ and axial stretch
+$\lambda_z$. Its two equilibrium conditions are the radial and the axial
+balance of the closed tube,
+\begin{equation}
+  P = \frac{\Vw\,\lambda_\theta}{2V}\frac{\partial\hat W}{\partial\lambda_\theta},
+  \qquad
+  \lambda_\theta\frac{\partial\hat W}{\partial\lambda_\theta}
+  = 2\lambda_z\frac{\partial\hat W}{\partial\lambda_z},
+  \label{eq:thincyl}
+\end{equation}
+with $\Vw = 2\pi R_i t_0 L$, $V = \pi R_i^2\lambda_\theta^2\lambda_z L$ and the
+membrane energy $\hat W(\lambda_\theta,\lambda_z)$ averaged over the fiber
+angles of the wall. As for the sphere, the length drops out of the
+pressure--volume relation when the wall volume is given.
+
+\subsection{Multi-wall models}
+
+TriSeg represents the two ventricles by three walls, the left and right free
+walls and the septum, each a spherical cap \cite{lumens09}. The caps meet at a
+common junction circle of radius $y_m$; cap $i$ has the bulge height
+$x_{m,i}$, the midwall area $A_{m,i} = \pi(x_{m,i}^2 + y_m^2)$ and the
+curvature $C_{m,i} = 2x_{m,i}/(x_{m,i}^2 + y_m^2)$. The cavity volumes follow
+from the volumes of the caps and half of the wall volumes of the walls that
+enclose each cavity. Each wall carries a tension $T_i$ from the one-fiber
+relation, the transmural pressure across it is $2T_iC_{m,i}$, and the axial
+and radial balance of the three tensions at the junction close the system for
+the four geometric unknowns. The axial balance makes the three transmural
+pressures consistent, and the radial balance fixes the position of the
+septum, so TriSeg predicts how the filling of one ventricle shifts the septum
+and changes the pressure--volume relation of the other. MultiPatch divides the
+walls into patches to represent regional heterogeneity
+\cite{walmsley15}. Elastance-based alternatives couple the ventricles through
+a septal elastance and a pericardium \cite{smith04}.
+
+\subsection{Other reduced models}
+
+Analytical thick-walled ellipsoids and prolate spheroids extend the spherical
+analysis to realistic aspect ratios for the wall stress
+\cite{mirsky69,yin81,regen90}, but are rarely used as pressure--volume models.
+Low-order weak forms of the 3D problem keep a few global modes of an
+axisymmetric ventricle \cite{moulton17,moulton23}, and projection-based or
+data-driven reduced models are trained on 3D simulations
+\cite{diachille20,regazzoni22}. Multiscale models couple a spherical or
+TriSeg ventricle to models of the sarcomere \cite{campbell20,kosta21}; for
+passive mechanics they inherit the kinematics of the models above.
+
+\subsection{Properties and grouping}
+
+\Cref{tab:models} groups the models by their physical basis, shape, treatment
+of the wall thickness, constitutive representation and degrees of freedom.
+Two parameters fix the geometry of all spherical models and of the cylinders
+with an in-plane isotropic wall: the unloaded cavity volume $V_0$ and the wall
+volume $\Vw$. At small strain, each model has a chamber stiffness
+$\dd P/\dd V$ at $V_0$ that is the shear modulus of the wall times a function
+of $x = \Vw/V_0$ (\cref{tab:smallstrain}, \cref{app:smallstrain}). The thin
+models stiffen without bound as the wall thickens, while the thick models
+saturate, because the outer layers of a thick wall stretch less and less. The
+small-strain stiffness of the one-fiber model is $9(1+x)/(3+x)^2$ times that of
+the thick sphere, at most 12.5\,\% higher (at $x = 1$) and within 12.5\,\% for
+all $x \le 4.6$, which covers the ventricles; this is the analytical
+counterpart of the 10\,\% accuracy reported by Arts et al.\ \cite{arts91}. A
+left ventricle has $x \approx 2$, where the thin sphere is twice as stiff as
+the thick sphere.
+
+\begin{table}[tb]
+\centering
+\caption{The compared reduced-order models of passive chamber mechanics.
+P: phenomenological, M: mechanistic. Wall: T0 membrane, T1 one-point rule
+over a thick wall, T2 integrated thick wall. Material: 3D strain energy $W$
+evaluated under the reduced kinematics (the published one-fiber and TriSeg
+models use a one-dimensional fiber law, \cref{sec:principle}).}
+\label{tab:models}
+\small
+\begin{tabularx}{\textwidth}{@{}l c l c l X l@{}}
+\toprule
+Model & Basis & Shape & Wall & DOFs & Predicts beyond the EDPVR & svZeroDSolver block \\
+\midrule
+Exponential EDPVR \cite{klotz06} & P & -- & -- & $V$ & none & \texttt{ChamberElastanceInductorExponential} \\
+Thin sphere \cite{caruel13} & M & sphere & T0 & $r_i$ & wall thinning, mean stress & \texttt{ChamberSphere} \\
+One-fiber \cite{arts91} & M & sphere & T1 & $r_i$ & mean fiber stress and stretch & \texttt{ChamberSphereOneFiber} \\
+Thick sphere & M & sphere & T2 & $r_i$ & transmural stress and stretch & \texttt{ChamberSphereThick} \\
+Thin cylinder & M & closed cylinder & T0 & $r_i$, $\varepsilon$ & axial strain & \texttt{ChamberCylinderThin} \\
+Thick cylinder \cite{guccione91,genet23} & M & closed cylinder & T2 & $\rho(R)$, $\varphi(R)$, $\eta(R)$, $\beta$, $\varepsilon$ & axial strain, twist, transmural fiber strain & \texttt{ChamberCylinder} \\
+TriSeg \cite{lumens09} & M & three caps & T1 & $x_{m,i}$, $y_m$ & septal position, ventricular interaction & \todo{block} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[tb]
+\centering
+\caption{Small-strain chamber stiffness $\dd P/\dd V$ at $V_0$ for a
+neo-Hookean wall with shear modulus $\mu$, in units of $\mu/V_0$; $x = \Vw/V_0$,
+$\gamma = (1+x)^{1/3} - 1$ and $\gamma_c = (1+x)^{1/2} - 1$ are the thickness
+ratios of a sphere and a cylinder with these volumes, used as $t_0/R_i$ of
+the thin models. The last column is the value at $x = 2$.}
+\label{tab:smallstrain}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+Model & $\dd P/\dd V$ [$\mu/V_0$] & $x = 2$ \\
+\midrule
+Thin sphere & $4\gamma$ & 1.77 \\
+One-fiber & $12x/(3+x)^2$ & 0.96 \\
+Thick sphere & $\tfrac43\,x/(1+x)$ & 0.89 \\
+Thin cylinder & $2\gamma_c$ & 1.46 \\
+Thick cylinder & $x/(1+x)$ & 0.67 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Use in the literature}
+\label{sec:usage}
+
+\Cref{tab:usage} lists the key method papers of each family with their
+citation counts and main uses. The time-varying elastance remains the default
+chamber model of closed-loop circulation models and device studies. Among the
+mechanistic models, the one-fiber model and its descendants in CircAdapt and
+TriSeg have the largest user base, with applications to cardiac
+resynchronization, arrhythmogenic cardiomyopathy and pulmonary hypertension,
+and as the circulation of 3D electromechanical models
+\cite{arts05,lumens09,walmsley15,augustin21}. The thin sphere of Caruel et al.\
+is used for calibration and data assimilation in anesthesia and congenital
+heart disease \cite{legall20,gusseva21,chapelle23}. The thick-walled cylinder
+of Guccione et al.\ was built to identify passive properties \cite{guccione91};
+its descendant by Genet et al.\ is recent \cite{genet23}.
+
+Inverse problems with these models have grown from least-squares fits to
+Bayesian inference. Van Osta et al.\ reduced the more than 100 parameters of
+CircAdapt to an identifiable subset \cite{vanosta20} and estimated posterior
+distributions of regional tissue properties with adaptive multiple importance
+sampling \cite{vanosta21}; Koopsen et al.\ extended the subset reduction to
+dyssynchronous ventricles \cite{koopsen24}. Colebank and Chesler studied with
+TriSeg and Markov chain Monte Carlo which experimental designs identify which
+parameters, and found that the wall volumes and reference areas were
+identifiable in some designs but not in others \cite{colebank22}. For 3D
+models, the identifiability of passive constitutive parameters from
+pressure--volume data and strains has been studied extensively: with
+volumetric data alone, essentially one stiffness scale and one exponent are
+identifiable, and strains are needed to separate the anisotropic terms
+\cite{xi13,hadjicharalambous15,gao15,asner16,palit18}. Reduced-order models are
+fast enough for samplers that need $10^5$ to $10^6$ model evaluations, such
+as tempered sequential Monte Carlo \cite{delmoral06,chopin20,dau22}, which also
+estimates the model evidence \cite{zhou16} and with it a Bayesian comparison
+of the chamber models. When the model is wrong, however, a posterior can be
+confidently biased \cite{kennedy01,brynjarsdottir14}, and quantifying this
+bias for the chamber models is one of the aims of this paper.
+
+\begin{table}[tb]
+\centering
+\caption{Key method papers of the model families, their citation counts
+(OpenAlex, December 2026) and main applications. Counts measure the
+visibility of a paper, not of its model alone: the count of Guccione et al.\
+\cite{guccione91} includes uses of its constitutive law.}
+\label{tab:usage}
+\small
+\begin{tabularx}{\textwidth}{@{}l r X@{}}
+\toprule
+Paper & Citations & Main applications \\
+\midrule
+Time-varying elastance, Suga \& Sagawa 1974 \cite{suga74} & 1426 & closed-loop circulation, devices, 3D boundary conditions \\
+Normalized EDPVR, Klotz et al.\ 2006 \cite{klotz06} & 330 & clinical EDPVR, calibration of 3D and 0D passive parameters \\
+Thick cylinder, Guccione et al.\ 1991 \cite{guccione91} & 707 & passive properties from strains; constitutive law \\
+CircAdapt, Arts et al.\ 2005 \cite{arts05} & 302 & adaptation, digital twins, 3D--0D coupling \\
+One-fiber model, Arts et al.\ 1991 \cite{arts91} & 251 & fiber stress and strain from pressure and volume \\
+TriSeg, Lumens et al.\ 2009 \cite{lumens09} & 248 & ventricular interaction, pulmonary hypertension, inference \\
+Ventricular interaction, Smith et al.\ 2004 \cite{smith04} & 167 & minimal models for intensive care \\
+MultiPatch, Walmsley et al.\ 2015 \cite{walmsley15} & 134 & regional heterogeneity, dyssynchrony \\
+Thin sphere, Caruel et al.\ 2014 \cite{caruel13} & 85 & calibration, data assimilation, anesthesia \\
+Thick cylinder, Genet et al.\ 2023 \cite{genet23} & 3 & reduced left ventricle with twist \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The literature thus offers a hierarchy of models, a broad base of
+applications and an established methodology for inference, but few
+measurements of how the models compare with a 3D ventricle. Laplace-type
+estimates approximate the global mean wall stress roughly and the local stress
+poorly \cite{zhang11,gsell18}, and the kinematic boundary conditions of a 3D
+model change its global function markedly \cite{peirlinck19}, which a reduced
+model cannot represent at all. No study has measured the error of the
+pressure--volume relation of the chamber models against 3D models across
+geometries, nor the bias of the material parameters inferred with them.
