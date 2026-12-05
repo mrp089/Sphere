@@ -1,0 +1,82 @@
+"""Specifications of the 3D runs of tiers 1 and 2 (one JSON file per case).
+
+    python hpc/make_specs.py <out_dir>
+
+Tier 1: thick-walled sphere octants with the isotropic wall (exact solution
+known) for mesh and time-step convergence and three wall thicknesses, and
+the passive inflation benchmark of Land et al. (2015, problem 2).
+Tier 2: truncated ellipsoidal left ventricles with V0 = 50 mL, three aspect
+ratios, three wall-to-cavity volume ratios, walls A and B, fixed and sliding
+base.
+"""
+import json
+import os
+import sys
+
+import numpy as np
+from scipy.optimize import brentq
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "fem"))
+from meshes import ellipsoid_volume  # noqa: E402
+
+MMHG = 133.322387415
+# Holzapfel-Ogden walls [Pa]: A isotropic, B with fibers (helix +60/-60 deg)
+WALLS = {"A": {"a": 1000.0, "b": 4.0},
+         "B": {"a": 500.0, "b": 4.0, "a4f": 1000.0, "b4f": 4.0}}
+P_MAX = 30.0 * MMHG
+
+
+def sphere(name, x, h, n_steps=80, Ri=0.025, wall="A"):
+    return dict(name=name, tier=1, kind="sphere_octant", Ri=Ri, Re=Ri * (1.0 + x) ** (1.0 / 3.0),
+                h=h, material=WALLS[wall], wall=wall, x=x, P_max=P_MAX, n_steps=n_steps, T=20.0)
+
+
+def lv_geometry(V0, x, aspect, zeta):
+    """Endocardial semi-axes from V0, aspect = rl/rs and the base height
+    zeta = z_b/rl_i; uniform wall thickness t from Vw = x V0."""
+    f = zeta - zeta**3 / 3.0 + 2.0 / 3.0
+    rs = (V0 / (np.pi * aspect * f)) ** (1.0 / 3.0)
+    rl, z_b = aspect * rs, zeta * aspect * rs
+    t = brentq(lambda t: ellipsoid_volume(rs + t, rl + t, z_b) - (1.0 + x) * V0, 1e-5, 2.0 * rl)
+    return dict(rs_i=rs, rl_i=rl, rs_o=rs + t, rl_o=rl + t, z_b=z_b, t=t)
+
+
+def lv(name, V0, x, aspect, wall, base, zeta=0.3, h=None, n_steps=80):
+    g = lv_geometry(V0, x, aspect, zeta)
+    h = h or float(np.clip(g["t"] / 3.5, 1.5e-3, 3e-3))
+    return dict(name=name, tier=2, kind="lv_ellipsoid", **{k: g[k] for k in ("rs_i", "rl_i", "rs_o", "rl_o", "z_b")},
+                t_wall=g["t"], h=h, material=WALLS[wall], wall=wall, base=base, alpha=[60.0, -60.0],
+                x=x, aspect=aspect, zeta=zeta, V0_target=V0, P_max=P_MAX, n_steps=n_steps, T=20.0)
+
+
+def specs():
+    out = []
+    # tier 1: mesh and time-step convergence at x = 2, and three thicknesses
+    for h in (4e-3, 2.8e-3, 2e-3, 1.4e-3):
+        out.append(sphere(f"t1_sphere_x2_h{h*1e3:.1f}", 2.0, h))
+    out.append(sphere("t1_sphere_x2_h2.0_n160", 2.0, 2e-3, n_steps=160))
+    for x in (1.0, 4.0):
+        out.append(sphere(f"t1_sphere_x{x:g}_h2.0", x, 2e-3))
+    # Land et al. (2015) problem 2: isotropic Guccione wall, base fixed, 10 kPa
+    land = dict(tier=1, kind="lv_ellipsoid", rs_i=7e-3, rl_i=17e-3, rs_o=10e-3, rl_o=20e-3, z_b=5e-3,
+                material={"type": "Guccione", "c": 10e3, "bf": 1.0, "bt": 1.0, "bfs": 1.0},
+                base="fixed", P_max=10e3, n_steps=80, T=20.0)
+    for h in (2e-3, 1.4e-3, 1e-3):
+        out.append(dict(name=f"t1_land_p2_h{h*1e3:.1f}", h=h, **land))
+    # tier 2: idealized left ventricles
+    for aspect in (1.5, 2.0, 2.5):
+        for x in (1.0, 2.0, 3.0):
+            for wall in ("A", "B"):
+                for base in ("fixed", "sliding"):
+                    out.append(lv(f"t2_lv_a{aspect:g}_x{x:g}_{wall}_{base}", 50e-6, x, aspect, wall, base))
+    return out
+
+
+if __name__ == "__main__":
+    d = sys.argv[1] if len(sys.argv) > 1 else "specs"
+    os.makedirs(d, exist_ok=True)
+    for s in specs():
+        with open(os.path.join(d, s["name"] + ".json"), "w") as f:
+            json.dump(s, f, indent=1)
+    print(len(specs()), "specs in", d)
