@@ -129,19 +129,20 @@ def chamber(model, V0, Vw, material, alpha=(60.0, -60.0), n_elem=None, name="lv"
             "active_stress": copy.deepcopy(_ACTIVE)}
 
 
-def static_circuit(ch, dV, n=61, T=1.0):
+def static_circuit(ch, dV, n=61, T=1.0, strict=False):
     """Quasi-static inflation by a constant inflow dV/T, outlet closed.
 
     The valves are nearly plain resistors (R_reverse ~ R_forward) so that the
-    closed outlet leaves no node pressure undetermined."""
+    closed outlet leaves no node pressure undetermined. strict: an unconverged
+    Newton iteration raises instead of warning."""
     valve = {"R_forward": 1.0, "R_reverse": 1.001}
     name = ch["name"]
     return {
         "simulation_parameters": {
             "number_of_cardiac_cycles": 1, "number_of_time_pts_per_cardiac_cycle": n,
             "cardiac_period": T, "output_variable_based": True, "output_all_cycles": True,
-            "steady_initial": False, "absolute_tolerance": 1e-10,
-            "max_iter_error_to_warning": True, "maximum_nonlinear_iterations": 50,
+            "steady_initial": False, "absolute_tolerance": 1e-8,
+            "max_iter_error_to_warning": not strict, "maximum_nonlinear_iterations": 50,
             "rho_infty": 0.0},
         "boundary_conditions": [
             {"bc_name": "IN", "bc_type": "FLOW", "bc_values": {"Q": [dV / T, dV / T], "t": [0.0, T]}},
@@ -187,12 +188,12 @@ def _volume(model, ch, out, V0):
 
 
 def pv_curve(model, V0, Vw, material, V_max, n=61, alpha=(60.0, -60.0), edpvr=None,
-             n_elem=None):
+             n_elem=None, strict=False):
     """Static P-V curve from V0 to V_max: arrays (V [m^3], P [Pa]).
 
     For V_max < V0 the chamber is deflated (suction branch)."""
     ch = chamber(model, V0, Vw, material, alpha=alpha, n_elem=n_elem, edpvr=edpvr)
-    cfg = static_circuit(ch, V_max - V0, n=n)
+    cfg = static_circuit(ch, V_max - V0, n=n, strict=strict)
     if model == "edpvr":
         # the elastance chamber starts from zero volume: give it V0
         cfg["initial_condition"] = {"Vc:" + ch["name"]: float(V0)}
