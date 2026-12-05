@@ -17,13 +17,14 @@ import numpy as np
 MMHG = 133.322387415  # Pa
 ML = 1e-6             # m^3
 
-MODELS = ("edpvr", "thin_sphere", "one_fiber", "thick_sphere", "thin_cylinder",
-          "thick_cylinder")
+MODELS = ("edpvr", "thin_sphere", "one_fiber", "circadapt", "thick_sphere",
+          "thin_cylinder", "thick_cylinder")
 
 LABELS = {
     "edpvr": "exponential EDPVR",
     "thin_sphere": "thin sphere",
     "one_fiber": "one-fiber",
+    "circadapt": "CircAdapt sphere",
     "thick_sphere": "thick sphere",
     "thin_cylinder": "thin cylinder",
     "thick_cylinder": "thick cylinder",
@@ -33,6 +34,7 @@ BLOCKS = {
     "edpvr": "ChamberElastanceInductorExponential",
     "thin_sphere": "ChamberSphere",
     "one_fiber": "ChamberSphereOneFiber",
+    "circadapt": "ChamberSphereCircAdapt",
     "thick_sphere": "ChamberSphereThick",
     "thin_cylinder": "ChamberCylinderThin",
     "thick_cylinder": "ChamberCylinder",
@@ -58,6 +60,16 @@ def cylinder_radii(V0, Vw, aspect=1.0):
     L = 2.0 * aspect * Ri
     Re = Ri * np.sqrt(1.0 + Vw / V0)
     return Ri, Re, L
+
+
+def circadapt_am_ref(V0, Vw):
+    """Reference midwall area A_m,ref of the CircAdapt wall that makes a
+    closed sphere stress free at cavity volume V0 (Lumens et al. 2009,
+    Eq. 15 with zero myofiber strain)."""
+    Vm = V0 + 0.5 * Vw
+    r = (3.0 * Vm / (4.0 * np.pi)) ** (1.0 / 3.0)
+    z = Vw / (2.0 * Vm)
+    return 4.0 * np.pi * r * r * np.exp(-2.0 * (z**2 / 12.0 + 0.019 * z**4))
 
 
 def material_block(material):
@@ -90,6 +102,10 @@ def chamber(model, V0, Vw, material, alpha=(60.0, -60.0), n_elem=None, name="lv"
                            "Vaso": float(V0)},
                 "activation_function": {"type": "wrapping_cosine", "Tsa": 1e-9, "tpwave": 1e9}}
     mat = material_block(material)
+    if model == "circadapt":
+        # passive wall law: material only
+        return {"type": BLOCKS[model], "name": name, "material": mat,
+                "values": {"Vw": float(Vw), "Am_ref": float(circadapt_am_ref(V0, Vw))}}
     if model in ("thin_sphere", "one_fiber", "thick_sphere"):
         Ri, Re = sphere_radii(V0, Vw)
         if model == "thin_sphere":
@@ -165,7 +181,7 @@ def _volume(model, ch, out, V0):
         return 4.0 / 3.0 * np.pi * (v["Ri"] + out["radius:" + n]) ** 3
     if model == "thin_cylinder":
         return np.pi * (v["Ri"] + out["radius:" + n]) ** 2 * v["length"] * (1.0 + out["eps:" + n])
-    if model == "thick_cylinder":
+    if model in ("thick_cylinder", "circadapt"):
         return out["volume:" + n]
     raise ValueError(model)
 
@@ -180,6 +196,8 @@ def pv_curve(model, V0, Vw, material, V_max, n=61, alpha=(60.0, -60.0), edpvr=No
     if model == "edpvr":
         # the elastance chamber starts from zero volume: give it V0
         cfg["initial_condition"] = {"Vc:" + ch["name"]: float(V0)}
+    if model == "circadapt":
+        cfg["initial_condition"] = {"volume:" + ch["name"]: float(V0)}
     out = _run(cfg)
     P = out["pressure:vin:" + ch["name"]]
     V = _volume(model, ch, out, V0)

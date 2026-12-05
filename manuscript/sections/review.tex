@@ -139,10 +139,33 @@ shell that encloses the cavity and one third of the wall, and with
 $\sigma_f = \lambda\hat W'(\lambda)$ the model is the thick-walled sphere with
 the wall integral replaced by one point at that shell carrying the whole wall
 volume. The thin-walled sphere is the same one-point rule at the cavity radius
-with the membrane volume $4\pi R_i^2 t_0$. The one-fiber model is the core of
-CircAdapt \cite{arts05} and of TriSeg \cite{lumens09}, and has been used for
-intramyocardial pressure, coronary flow and mechanical support
+with the membrane volume $4\pi R_i^2 t_0$. The one-fiber model has been used
+for intramyocardial pressure, coronary flow and mechanical support
 \cite{bovendeerd06}.
+
+\paragraph{CircAdapt wall.} CircAdapt \cite{arts05} and TriSeg
+\cite{lumens09} keep the homogeneous fiber stress of the one-fiber model but
+use the exact pressure of a thick sphere with uniform fiber stress,
+$P = \tfrac13\sigma_f\ln(1 + \Vw/V)$ \cite{arts91}, and describe the wall by
+its midwall surface, which divides the wall volume in halves. With the midwall
+volume $V_m = V + \Vw/2$, area $A_m$ and curvature $C_m$ and the dimensionless
+thickness $z = 3C_m\Vw/(2A_m)$ ($z = \Vw/(2V_m)$ for a sphere), energy
+conservation, $\Vw\sigma_f\,\dd\varepsilon_f = T_m\,\dd A_m$, and fourth-order
+polynomial approximations give the natural fiber strain and the midwall
+tension \cite{lumens09}
+\begin{equation}
+  \varepsilon_f = \tfrac12\ln\frac{A_m}{A_{m,\mathrm{ref}}} - \frac{z^2}{12}
+    - 0.019\,z^4,\qquad
+  T_m = \frac{\Vw\,\sigma_f}{2A_m}\Bigl(1 + \frac{z^2}{3} + \frac{z^4}{5}\Bigr),
+  \qquad P = 2T_mC_m .
+  \label{eq:circadapt}
+\end{equation}
+For a closed sphere, $A_m = 4\pi r_m^2$ and $C_m = 1/r_m$; we call this model
+the CircAdapt sphere (CircAdapt uses it for the atria) and choose
+$A_{m,\mathrm{ref}}$ so that $\varepsilon_f = 0$ at $V_0$. With
+$\sigma_f = \lambda_f\hat W'(\lambda_f)$, $\lambda_f = e^{\varepsilon_f}$, it is a
+one-point rule at the midwall with curvature corrections; its thin-wall limit
+is the thin sphere at the midwall.
 
 \subsection{Cylindrical models}
 \label{sec:cylinders}
@@ -193,19 +216,27 @@ pressure--volume relation when the wall volume is given.
 
 \subsection{Multi-wall models}
 
-TriSeg represents the two ventricles by three walls, the left and right free
-walls and the septum, each a spherical cap \cite{lumens09}. The caps meet at a
+TriSeg represents the two ventricles by three walls, the left free wall (LW),
+the septum (SW) and the right free wall (RW), each a spherical cap with the
+CircAdapt wall of \cref{eq:circadapt} \cite{lumens09}. The caps meet at a
 common junction circle of radius $y_m$; cap $i$ has the bulge height
-$x_{m,i}$, the midwall area $A_{m,i} = \pi(x_{m,i}^2 + y_m^2)$ and the
-curvature $C_{m,i} = 2x_{m,i}/(x_{m,i}^2 + y_m^2)$. The cavity volumes follow
-from the volumes of the caps and half of the wall volumes of the walls that
-enclose each cavity. Each wall carries a tension $T_i$ from the one-fiber
-relation, the transmural pressure across it is $2T_iC_{m,i}$, and the axial
-and radial balance of the three tensions at the junction close the system for
-the four geometric unknowns. The axial balance makes the three transmural
-pressures consistent, and the radial balance fixes the position of the
-septum, so TriSeg predicts how the filling of one ventricle shifts the septum
-and changes the pressure--volume relation of the other. MultiPatch divides the
+$x_{m,i}$, the midwall volume $V_{m,i} = \tfrac{\pi}{6}x_{m,i}(x_{m,i}^2 +
+3y_m^2)$, area $A_{m,i} = \pi(x_{m,i}^2 + y_m^2)$ and curvature
+$C_{m,i} = 2x_{m,i}/(x_{m,i}^2 + y_m^2)$. The cavity volumes and half of the
+wall volumes of the enclosing walls fix the free-wall caps,
+$V_{m,LW} = V_{m,SW} - V_{LV} - \tfrac12(V_{w,LW} + V_{w,SW})$ and
+$V_{m,RW} = V_{m,SW} + V_{RV} + \tfrac12(V_{w,RW} + V_{w,SW})$, so that
+$V_{m,SW}$ and $y_m$ remain. The axial and radial balance of the three
+tensions at the junction,
+\begin{equation}
+  \sum_i T_{m,i}\,\frac{2x_{m,i}y_m}{x_{m,i}^2 + y_m^2} = 0,\qquad
+  \sum_i T_{m,i}\,\frac{y_m^2 - x_{m,i}^2}{x_{m,i}^2 + y_m^2} = 0,
+  \label{eq:triseg}
+\end{equation}
+determine them, and the cavity pressures are $P_{LV} = -2T_{m,LW}C_{m,LW}$ and
+$P_{RV} = 2T_{m,RW}C_{m,RW}$, so that the septum carries
+$P_{LV} - P_{RV}$. TriSeg thus predicts how the filling of one ventricle
+shifts the septum and changes the pressure--volume relation of the other. MultiPatch divides the
 walls into patches to represent regional heterogeneity
 \cite{walmsley15}. Elastance-based alternatives couple the ventricles through
 a septal elastance and a pericardium \cite{smith04}.
@@ -236,9 +267,11 @@ saturate, because the outer layers of a thick wall stretch less and less. The
 small-strain stiffness of the one-fiber model is $9(1+x)/(3+x)^2$ times that of
 the thick sphere, at most 12.5\,\% higher (at $x = 1$) and within 12.5\,\% for
 all $x \le 4.6$, which covers the ventricles; this is the analytical
-counterpart of the 10\,\% accuracy reported by Arts et al.\ \cite{arts91}. A
-left ventricle has $x \approx 2$, where the thin sphere is twice as stiff as
-the thick sphere.
+counterpart of the 10\,\% accuracy reported by Arts et al.\ \cite{arts91}.
+The CircAdapt sphere errs to the soft side: at $x = 2$ it is 6\,\% softer than
+the thick sphere, because the uniform fiber stress makes it 9.5\,\% softer and
+the polynomial strain approximation 3.4\,\% stiffer. A left ventricle has
+$x \approx 2$, where the thin sphere is twice as stiff as the thick sphere.
 
 \begin{table}[tb]
 \centering
@@ -256,10 +289,11 @@ Model & Basis & Shape & Wall & DOFs & Predicts beyond the EDPVR & svZeroDSolver 
 Exponential EDPVR \cite{klotz06} & P & -- & -- & $V$ & none & \texttt{ChamberElastanceInductorExponential} \\
 Thin sphere \cite{caruel13} & M & sphere & T0 & $r_i$ & wall thinning, mean stress & \texttt{ChamberSphere} \\
 One-fiber \cite{arts91} & M & sphere & T1 & $r_i$ & mean fiber stress and stretch & \texttt{ChamberSphereOneFiber} \\
+CircAdapt sphere \cite{arts05} & M & sphere & T1 & $V$ & mean fiber stress and stretch & \texttt{ChamberSphereCircAdapt} \\
 Thick sphere & M & sphere & T2 & $r_i$ & transmural stress and stretch & \texttt{ChamberSphereThick} \\
 Thin cylinder & M & closed cylinder & T0 & $r_i$, $\varepsilon$ & axial strain & \texttt{ChamberCylinderThin} \\
 Thick cylinder \cite{guccione91,genet23} & M & closed cylinder & T2 & $\rho(R)$, $\varphi(R)$, $\eta(R)$, $\beta$, $\varepsilon$ & axial strain, twist, transmural fiber strain & \texttt{ChamberCylinder} \\
-TriSeg \cite{lumens09} & M & three caps & T1 & $x_{m,i}$, $y_m$ & septal position, ventricular interaction & \todo{block} \\
+TriSeg \cite{lumens09} & M & three caps & T1 & $V_{LV}$, $V_{RV}$, $V_{m,SW}$, $y_m$ & septal position, ventricular interaction & \texttt{ChamberTriSeg} \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -270,7 +304,8 @@ TriSeg \cite{lumens09} & M & three caps & T1 & $x_{m,i}$, $y_m$ & septal positio
 neo-Hookean wall with shear modulus $\mu$, in units of $\mu/V_0$; $x = \Vw/V_0$,
 $\gamma = (1+x)^{1/3} - 1$ and $\gamma_c = (1+x)^{1/2} - 1$ are the thickness
 ratios of a sphere and a cylinder with these volumes, used as $t_0/R_i$ of
-the thin models. The last column is the value at $x = 2$.}
+the thin models, and $z = x/(2 + x)$ is the CircAdapt thickness parameter at
+$V_0$. The last column is the value at $x = 2$.}
 \label{tab:smallstrain}
 \begin{tabular}{@{}l c c@{}}
 \toprule
@@ -278,6 +313,7 @@ Model & $\dd P/\dd V$ [$\mu/V_0$] & $x = 2$ \\
 \midrule
 Thin sphere & $4\gamma$ & 1.77 \\
 One-fiber & $12x/(3+x)^2$ & 0.96 \\
+CircAdapt sphere & $8z(1-z)\bigl(1 + \frac{z^2}{3} + \frac{z^4}{5}\bigr)\bigl(\frac13 + \frac{z^2}{6} + 0.076z^4\bigr)$ & 0.83 \\
 Thick sphere & $\tfrac43\,x/(1+x)$ & 0.89 \\
 Thin cylinder & $2\gamma_c$ & 1.46 \\
 Thick cylinder & $x/(1+x)$ & 0.67 \\
