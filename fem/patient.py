@@ -15,6 +15,7 @@ import os
 import sys
 
 import numpy as np
+import scipy.spatial  # noqa: F401  before gmsh: a gmsh wheel loads an older libstdc++ than scipy needs
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from meshes import boundary_faces  # noqa: E402
