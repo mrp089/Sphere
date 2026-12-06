@@ -159,9 +159,9 @@ consistent without an inverse unloading step \cite{marx22}.
 Kolawole et al.\ \cite{kolawole23} have a known geometry and a stiffness known
 from tensile tests. Passive pressure--volume curves of dog and human
 ventricles with known unloaded volume and wall mass
-\cite{glantz75,klotz06,nikolic88,spotnitz66,mcculloch89,maynewman94} and
-\todo{further digitized data sets \cite{omens93,wang09,sack18}} test the models
-on real hearts, without an independent stiffness.
+\cite{glantz75,klotz06,nikolic88,spotnitz66,mcculloch89,maynewman94}, 70
+curves in all, test the models on real hearts, without an independent
+stiffness.
 
 \begin{table}[tb]
 \centering
@@ -215,6 +215,20 @@ $\ln k \sim N(0, 0.5^2)$. Synthetic data are the 3D volumes at 5, 10, \dots,
 30\,mmHg (full design) or at 5, 10 and 15\,mmHg (low design, typical of a
 clinical end-diastolic measurement), with $\sigma_P = 0.5$\,mmHg and
 $\sigma_V = 1$\,mL, in three noise realizations.
+
+In tier 4, the data are the measured points of each curve on its filling
+branch ($P \ge 0$, $V \ge V_0$), with the uncertainty of their extraction
+from the published figures, and for the phantoms $\sigma_P = 0.5$\,mmHg and
+$\sigma_V = 0.2$\,mL. The silicone of the phantoms is neo-Hookean,
+$W = C_1(I_1 - 3)$, which is wall A in the limit $b \to 0$ with $a = 2C_1$,
+so that the tensile $C_1$ is the truth for $c$; $V_0$ is the cavity volume of
+the left ventricle without its ports and $\Vw$ the volume of its wall
+including the septum. The published hearts have no independent stiffness. We
+give them wall A with $a = 1$\,kPa and $b = 5$, scaled by $c$ and $k$ with
+wider priors, $\ln c \sim N(0, 1.5^2)$ and $\ln k \sim N(0, 0.75^2)$. Each
+curve is calibrated on all its points and, where this leaves out points, on
+the points up to 10\,mmHg, and each calibration predicts the volume at the
+highest measured pressure.
 
 Posteriors are sampled with waste-free sequential Monte Carlo with adaptive
 tempering \cite{delmoral06,dau22}, as implemented in the Python package

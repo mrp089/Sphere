@@ -296,11 +296,326 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=20.0):
     return fig, save(fig, "lv_forward")
 
 
+T2_NUM = ("aspect", "x", "rep", "q025", "median", "q975", "logZ", "n_evals", "n_steps", "seconds",
+          "V30_3D_mL", "V30_pred_q025_mL", "V30_pred_median_mL", "V30_pred_q975_mL", "pred_fail")
+
+
+def read_tier2_inference():
+    path = os.path.join(RESULTS, "tier2", "inference.csv")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in T2_NUM:
+            r[k] = float(r[k]) if r.get(k) not in (None, "", "nan") else np.nan
+    return rows
+
+
+def fig_lv_inference():
+    """Tier 2, calibration to synthetic 3D data. a, calibrated stiffness
+    factor c (posterior median; truth 1) from the full (open) and low
+    (filled) designs, with the coverage of the truth by the 95 % interval;
+    b, error of the posterior predictive volume at 30 mmHg from the low
+    design, with its coverage; c, log evidence of the one-parameter fits
+    below the best model of each ventricle and noise realization."""
+    rows = read_tier2_inference()
+    if not rows:
+        return None
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True)
+    ypos = model_rows(a, T4_MODELS)
+    rng = np.random.default_rng(2)
+    # a: c from the one-parameter fits
+    for m in ROM_ORDER:
+        col = MODEL_STYLE[m]["color"]
+        for design, dy, filled in (("full", 0.2, False), ("low", -0.2, True)):
+            sel = [r for r in rows if r["model"] == m and r["pset"] == "c" and r["design"] == design
+                   and r["param"] == "c"]
+            strip(a, ypos[m] + dy, [r["median"] for r in sel], col, filled, rng, half=0.12)
+        sel = [r for r in rows if r["model"] == m and r["pset"] == "c" and r["design"] == "full"
+               and r["param"] == "c"]
+        if sel:
+            n_in = sum(1 for r in sel if str(r["covers"]) == "True")
+            count_column(a, ypos[m], f"{n_in}/{len(sel)}", col, "covered" if m == ROM_ORDER[0] else None,
+                         max(ypos.values()))
+    a.axvline(1.0, color="black", lw=0.8)
+    a.set_xscale("log")
+    from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
+    a.xaxis.set_major_locator(FixedLocator([0.25, 0.5, 1.0, 2.0, 4.0]))
+    a.xaxis.set_minor_locator(NullLocator())
+    a.xaxis.set_major_formatter(ScalarFormatter())
+    a.set_xlabel("calibrated stiffness factor $c$")
+    a.set_title("Calibrated stiffness", pad=12)
+    a.plot([], [], "o", ms=2.6, mec="0.3", mfc="white", label="data 5 to 30 mmHg")
+    a.plot([], [], "o", ms=2.6, color="0.3", label="data 5 to 15 mmHg")
+    panel_letter(a, "a", dx=-0.62)
+    # b: extrapolated V30 from the low design
+    for m in T4_MODELS:
+        col = MODEL_STYLE[m]["color"]
+        ps = "ab" if m == "edpvr" else "c"
+        sel = {}
+        for r in rows:
+            if r["model"] == m and r["pset"] == ps and r["design"] == "low":
+                sel.setdefault((r["case"], r["rep"]), r)
+        sel = list(sel.values())
+        err = [100 * (r["V30_pred_median_mL"] / r["V30_3D_mL"] - 1.0) for r in sel]
+        strip(b, ypos[m], err, col, True, rng)
+        inside = [r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"] for r in sel]
+        if inside:
+            count_column(b, ypos[m], f"{sum(inside)}/{len(inside)}", col,
+                         "covered" if m == T4_MODELS[0] else None, max(ypos.values()))
+    b.axvline(0.0, color="black", lw=0.8)
+    b.set_xlabel("error of predicted $V_{30}$ (%)")
+    b.set_title("$V_{30}$ from data to 15 mmHg", pad=12)
+    panel_letter(b, "b", dx=-0.08)
+    # c: evidence of the one-parameter fits (EDPVR: two parameters)
+    full = {}
+    for r in rows:
+        if r["design"] == "full" and r["pset"] in ("c", "ab"):
+            full.setdefault((r["case"], r["rep"], r["model"]), r)
+    best = {}
+    for (case, rep, m), r in full.items():
+        best[(case, rep)] = max(best.get((case, rep), -np.inf), r["logZ"])
+    for m in T4_MODELS:
+        col = MODEL_STYLE[m]["color"]
+        d = [best[(k[0], k[1])] - r["logZ"] for k, r in full.items() if k[2] == m]
+        strip(c, ypos[m], d, col, True, rng)
+        n_best = sum(1 for k, r in full.items() if k[2] == m and r["logZ"] == best[(k[0], k[1])])
+        count_column(c, ypos[m], f"{n_best}", col, "best" if m == T4_MODELS[0] else None,
+                     max(ypos.values()))
+    c.set_xscale("symlog", linthresh=1.0)
+    c.set_xlim(left=0.0)
+    c.set_xlabel("ln evidence below the best model")
+    c.set_title("Model evidence", pad=12)
+    panel_letter(c, "c", dx=-0.08)
+    handles, labels = a.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=2, bbox_to_anchor=(0.3, 0.0))
+    fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=3.0)
+    return fig, save(fig, "lv_inference")
+
+
+# --- tier 4 -----------------------------------------------------------------
+
+T4_NUM = ("n_points", "q025", "median", "q975", "logZ", "rmse_mmHg", "rmse_all_mmHg", "n_steps",
+          "n_evals", "seconds", "P_top_mmHg", "V_top_mL", "V_top_pred_q025_mL",
+          "V_top_pred_median_mL", "V_top_pred_q975_mL", "pred_fail")
+T4_MODELS = ["edpvr"] + ROM_ORDER
+
+
+def read_tier4():
+    path = os.path.join(RESULTS, "tier4", "inference.csv")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in T4_NUM:
+            r[k] = float(r[k]) if r.get(k) not in (None, "", "nan") else np.nan
+    return rows
+
+
+def tier4_curves():
+    """The calibration data of tier 4 (data/), as analysis/inference_tier4.py
+    reads them."""
+    import sys
+    sys.path.insert(0, ROOT)
+    from analysis import inference_tier4 as T
+    return {c["name"]: c for c in T.curves()}
+
+
+def model_rows(ax, models, label_models=True):
+    """Model names as row labels from top to bottom; returns the row positions."""
+    y = np.arange(len(models))[::-1].astype(float)
+    ax.set_yticks(y)
+    ax.set_yticklabels([MODEL_STYLE[m]["label"] if m in MODEL_STYLE else m for m in models]
+                       if label_models else [])
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_ylim(y.min() - 0.6, y.max() + 0.6)
+    return dict(zip(models, y))
+
+
+def fig_phantoms(example="kolawole23/Mg1,s1"):
+    """Tier 4, silicone phantoms with a known stiffness. a, measured LV
+    pressure-volume points of one phantom and the reduced models with the
+    tensile C1 (no fitting); b, calibrated stiffness factor c (posterior
+    median and 95 % credible interval) of every model and phantom, and the
+    inverse finite element C1 of Kolawole et al. relative to the tensile C1."""
+    rows = read_tier4()
+    if not rows:
+        return None
+    import sys
+    sys.path.insert(0, ROOT)
+    from rom import models as M
+    cvs = tier4_curves()
+    phantoms = sorted(n for n, c in cvs.items() if c["group"] == "phantom")
+    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL - 0.35, 3.0), gridspec_kw=dict(width_ratios=[1.1, 1]))
+    cv = cvs[example]
+    V0, Vtop = cv["V0"], cv["V"].max()
+    for m in ROM_ORDER:
+        V, P = M.pv_curve(m, V0, cv["Vw"], cv["material"], V0 + 1.8 * (Vtop - V0), n=91)
+        keep = P <= 1.08 * cv["P"].max()
+        st = MODEL_STYLE[m]
+        a.plot(1e6 * (V[keep] - V0), P[keep] / MMHG, color=st["color"], ls=st["ls"], lw=st["lw"],
+               label=st["label"])
+    a.errorbar(np.r_[0.0, 1e6 * (cv["V"] - V0)], np.r_[0.0, cv["P"] / MMHG],
+               xerr=np.r_[0.0, 1e6 * cv["sV"]], yerr=np.r_[0.0, cv["sP"] / MMHG], fmt="o", ms=3.5,
+               color="black", mfc="black", lw=0.8, capsize=0, label="measured", zorder=5)
+    a.set_xlabel("LV volume change (mL)")
+    a.set_ylabel("LV pressure (mmHg)")
+    a.set_title(f"Phantom {example.split('/')[1]}, tensile $C_1$, no fitting")
+    a.margins(x=0.03, y=0.04)
+    a.legend(loc="lower right", fontsize=7, handlelength=2.4)
+    panel_letter(a, "a", dx=-0.13)
+    # b: calibrated c relative to the tensile C1
+    models = ["3D"] + ROM_ORDER
+    ypos = model_rows(b, models)
+    b.set_yticklabels(["3D (inverse FE)"] + [MODEL_STYLE[m]["label"] for m in ROM_ORDER])
+    marks = dict(zip(phantoms, ["o", "s", "D", "^"]))
+    offs = dict(zip(phantoms, np.linspace(-0.27, 0.27, len(phantoms))))
+    geo = {}
+    with open(os.path.join(ROOT, "data", "kolawole23", "geometry.csv")) as f:
+        for g in csv.DictReader(f):
+            geo["kolawole23/" + g["phantom"]] = g
+    for ph in phantoms:
+        c1_tensile = cvs[ph]["material"]["a"] / 2.0e3
+        b.plot(float(geo[ph]["C1_invFE_kPa"]) / c1_tensile, ypos["3D"] + offs[ph], marks[ph], ms=3.5,
+               color="black", mfc="white", mew=0.9)
+    for m in ROM_ORDER:
+        for ph in phantoms:
+            r = [x for x in rows if x["curve"] == ph and x["model"] == m and x["pset"] == "c"
+                 and x["design"] == "full" and x["param"] == "c"]
+            if not r:
+                continue
+            r = r[0]
+            yy = ypos[m] + offs[ph]
+            b.plot([r["q025"], r["q975"]], [yy, yy], color=MODEL_STYLE[m]["color"], lw=1.2)
+            b.plot(r["median"], yy, marks[ph], ms=3.5, color=MODEL_STYLE[m]["color"], mfc="white", mew=0.9)
+    b.axvline(1.0, color="black", lw=0.8)
+    b.set_xscale("log")
+    from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
+    b.xaxis.set_major_locator(FixedLocator([0.25, 0.5, 1.0, 2.0, 4.0]))
+    b.xaxis.set_minor_locator(NullLocator())
+    b.xaxis.set_major_formatter(ScalarFormatter())
+    b.set_xlabel("stiffness / tensile $C_1$")
+    b.set_title("Calibrated stiffness")
+    hs = [b.plot([], [], marks[ph], ms=3.5, color="0.3", mfc="white", mew=0.9, label="phantom " + ph.split("/")[1])[0]
+          for ph in phantoms]
+    fig.legend(hs, [h.get_label() for h in hs], loc="lower center", ncol=len(hs), bbox_to_anchor=(0.72, 0.0),
+               handletextpad=0.2, columnspacing=1.0)
+    panel_letter(b, "b", dx=-0.42)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    return fig, save(fig, "phantoms")
+
+
+def best_fit_rows(rows, design="full"):
+    """One row per (curve, model, pset) of the published curves (the first
+    parameter's row carries the task's columns)."""
+    out = {}
+    for r in rows:
+        if r["group"] != "published" or r["design"] != design:
+            continue
+        out.setdefault((r["curve"], r["model"], r["pset"]), r)
+    return out
+
+
+def count_column(ax, y, text, color, header=None, top=None):
+    """A column of counts right of the axes, with an optional header above
+    the top row."""
+    tr = ax.get_yaxis_transform()
+    ax.text(1.03, y, text, transform=tr, fontsize=7, va="center", ha="left", color=color, clip_on=False)
+    if header is not None:
+        ax.text(1.03, top + 0.75, header, transform=tr, fontsize=7, va="bottom", ha="left", color="0.3",
+                clip_on=False)
+
+
+def strip(ax, y, values, color, filled=True, rng=None, ms=2.6, half=0.16):
+    rng = rng or np.random.default_rng(0)
+    v = np.asarray([x for x in values if np.isfinite(x)])
+    if not v.size:
+        return
+    ax.plot(v, y + rng.uniform(-half, half, v.size), "o", ms=ms, mec=color, mew=0.6,
+            mfc=color if filled else "white", alpha=0.75, zorder=2)
+    med = np.median(v)
+    ax.plot([med, med], [y - half - 0.08, y + half + 0.08], color="black", lw=1.6, zorder=3)
+
+
+def fig_published():
+    """Tier 4, published passive curves of whole ventricles. a, fit error of
+    the posterior median for one stiffness factor (open) and stiffness and
+    exponent factors (filled); b, log evidence relative to the best model of
+    each curve; c, error of the volume at the highest measured pressure
+    predicted from the points up to 10 mmHg, relative to the filling volume."""
+    rows = read_tier4()
+    if not rows:
+        return None
+    full, low = best_fit_rows(rows, "full"), best_fit_rows(rows, "low")
+    curves = sorted({k[0] for k in full})
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True)
+    ypos = model_rows(a, T4_MODELS)
+    rng = np.random.default_rng(1)
+    # a: RMSE
+    for m in T4_MODELS:
+        col = MODEL_STYLE[m]["color"]
+        if m == "edpvr":
+            strip(a, ypos[m], [full[k]["rmse_mmHg"] for k in full if k[1] == m], col, True, rng)
+            continue
+        strip(a, ypos[m] + 0.2, [full[k]["rmse_mmHg"] for k in full if k[1] == m and k[2] == "c"],
+              col, False, rng, half=0.12)
+        strip(a, ypos[m] - 0.2, [full[k]["rmse_mmHg"] for k in full if k[1] == m and k[2] == "ck"],
+              col, True, rng, half=0.12)
+    a.set_xscale("log")
+    from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
+    a.xaxis.set_major_locator(FixedLocator([0.1, 0.3, 1.0, 3.0, 10.0]))
+    a.xaxis.set_minor_locator(NullLocator())
+    a.xaxis.set_major_formatter(ScalarFormatter())
+    a.set_xlabel("RMSE of the fit (mmHg)")
+    a.set_title(f"Fit error, {len(curves)} curves", pad=12)
+    a.plot([], [], "o", ms=2.6, mec="0.3", mfc="white", label="stiffness factor $c$ calibrated")
+    a.plot([], [], "o", ms=2.6, color="0.3", label="$c$ and exponent factor $k$ calibrated")
+    panel_letter(a, "a", dx=-0.62)
+    # b: log evidence relative to the best fit of each curve
+    best = {cu: max(full[k]["logZ"] for k in full if k[0] == cu) for cu in curves}
+    for m in T4_MODELS:
+        col = MODEL_STYLE[m]["color"]
+        ps = "ab" if m == "edpvr" else "ck"
+        d = [full[k]["logZ"] - best[k[0]] for k in full if k[1] == m and k[2] == ps]
+        strip(b, ypos[m], [-x for x in d], col, True, rng)
+        n_best = sum(1 for k in full if k[1] == m and k[2] == ps and full[k]["logZ"] == best[k[0]])
+        count_column(b, ypos[m], f"{n_best}", col, "best" if m == T4_MODELS[0] else None,
+                     max(ypos.values()))
+    b.set_xscale("symlog", linthresh=1.0)
+    b.set_xlim(left=0.0)
+    b.set_xlabel("ln evidence below the best model")
+    b.set_title("Model evidence", pad=12)
+    panel_letter(b, "b", dx=-0.08)
+    # c: extrapolation from the low design
+    V0 = {cu: v["V0"] * 1e6 for cu, v in tier4_curves().items()}
+    for m in T4_MODELS:
+        col = MODEL_STYLE[m]["color"]
+        ps = "ab" if m == "edpvr" else "ck"
+        sel = [low[k] for k in low if k[1] == m and k[2] == ps]
+        err = [100 * (r["V_top_pred_median_mL"] - r["V_top_mL"]) / (r["V_top_mL"] - V0[r["curve"]]) for r in sel]
+        strip(c, ypos[m], err, col, True, rng)
+        inside = [r["V_top_pred_q025_mL"] <= r["V_top_mL"] <= r["V_top_pred_q975_mL"] for r in sel]
+        if inside:
+            count_column(c, ypos[m], f"{sum(inside)}/{len(inside)}", col,
+                         "covered" if m == T4_MODELS[0] else None, max(ypos.values()))
+    c.axvline(0.0, color="black", lw=0.8)
+    c.set_xlabel("volume error / filling volume (%)")
+    c.set_title("$V(P_{max})$ from data to 10 mmHg", pad=12)
+    panel_letter(c, "c", dx=-0.08)
+    handles, labels = a.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=2, bbox_to_anchor=(0.35, 0.0))
+    fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=3.0)
+    return fig, save(fig, "published")
+
+
 FIGURES_BY_GROUP = {
     "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
-    "tier2": [fig_lv_forward],  # idealized left ventricles
+    "tier2": [fig_lv_forward, fig_lv_inference],  # idealized left ventricles
     "tier3": [],              # patient-specific ventricles
-    "tier4": [],              # experiments
+    "tier4": [fig_phantoms, fig_published],  # experiments
 }
 
 
