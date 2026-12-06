@@ -14,9 +14,12 @@ For every 3D run results/3d/t3_*/ and results/3d/t2_biv_*/:
   pressures; as in CircAdapt, whose free walls carry the valve orifices as
   non-contractile area (AmDead; Arts et al. 2012), each free-wall cap also
   spans the part of the base that closes its cavity's midwall surface
-  (model triseg; fem.meshes.base_dead_areas, from meta.json or
-  results/tier3/base_areas.json), and model triseg_nodead closes the caps
-  with the myocardium alone;
+  (model triseg; fem.meshes.base_dead_areas); model triseg_nodead closes
+  the caps with the myocardium alone and model triseg_open with the cavity
+  openings alone (sensitivity);
+- the geometry of each heart comes from results/tier3/geometry.json
+  (analysis/biv_geometry.py: one septum definition for the idealized and the
+  patient hearts), the cavity volumes from the 3D mesh of the run;
 - the single-beat EDPVR of Klotz et al. (2006) gets the 3D LV volume at
   20 mmHg.
 All models use the wall law of the 3D case without calibration. Writes
@@ -89,21 +92,19 @@ def lv_rows(base, s, V0, Vw, P3, V3, levels):
     return rows
 
 
-BASE_AREAS = os.path.join(OUT, "base_areas.json")
+GEOMETRY = os.path.join(OUT, "geometry.json")
 
 
-def dead_areas(name, b):
-    """Dead areas (LV free wall, RV free wall) of a case: from its measures,
-    else from results/tier3/base_areas.json (analysis/base_areas.py), else
-    None."""
-    if "A_dead_lv" in b:
-        return b["A_dead_lv"], b["A_dead_rv"]
-    if os.path.exists(BASE_AREAS):
-        with open(BASE_AREAS) as f:
-            ba = json.load(f)
-        if name in ba:
-            return ba[name]["A_dead_lv"], ba[name]["A_dead_rv"]
-    return None
+def heart_geometry(heart, b):
+    """Measures of a heart from results/tier3/geometry.json, else the
+    measures stored with the run (without dead areas)."""
+    if os.path.exists(GEOMETRY):
+        with open(GEOMETRY) as f:
+            geo = json.load(f)
+        if heart in geo:
+            return geo[heart]
+    print(f"{heart}: not in {GEOMETRY}, measures of the run")
+    return b
 
 
 def triseg_reference(b, dead=(0.0, 0.0)):
@@ -114,7 +115,8 @@ def triseg_reference(b, dead=(0.0, 0.0)):
 
 def case_rows(d):
     meta, c = read_case(d)
-    s, b = meta["spec"], meta["biv"]
+    s = meta["spec"]
+    b = heart_geometry(s.get("heart", "idealized"), meta["biv"])
     ratio = s["P_rv_max"] / s["P_lv_max"]
     V0, V0r = meta["V0_mesh"], meta["V0_rv_mesh"]
     # monotone in the LV pressure (both pressures grow together)
@@ -131,9 +133,10 @@ def case_rows(d):
     V3_lv = PchipInterpolator(P3, V3)(Pl)
     V3_rv = PchipInterpolator(P3, V3r)(Pl)
     variants = [("triseg_nodead", (0.0, 0.0))]
-    D = dead_areas(s["name"], b)
-    if D is not None:
-        variants.append(("triseg", D))
+    if "A_dead_lv" in b:
+        # sensitivity: the cavity openings alone, without the inner half of the cut wall
+        variants += [("triseg", (b["A_dead_lv"], b["A_dead_rv"])),
+                     ("triseg_open", (b["A_open_lv"], b["A_open_rv"]))]
     else:
         print(f"{s['name']}: no dead areas, TriSeg without them only")
     refs = []
