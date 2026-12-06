@@ -322,7 +322,8 @@ def fig_lv_inference():
     rows = read_tier2_inference()
     if not rows:
         return None
-    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True)
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True,
+                                  gridspec_kw=dict(width_ratios=[1.0, 1.0, 1.1]))
     ypos = model_rows(a, T4_MODELS)
     rng = np.random.default_rng(2)
     # a: c from the one-parameter fits
@@ -449,7 +450,7 @@ def fig_phantoms(example="kolawole23/Mg1,s1"):
     from rom import models as M
     cvs = tier4_curves()
     phantoms = sorted(n for n, c in cvs.items() if c["group"] == "phantom")
-    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL - 0.35, 3.0), gridspec_kw=dict(width_ratios=[1.1, 1]))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL, 3.4), gridspec_kw=dict(width_ratios=[1.1, 1]))
     cv = cvs[example]
     V0, Vtop = cv["V0"], cv["V"].max()
     for m in ROM_ORDER:
@@ -465,7 +466,6 @@ def fig_phantoms(example="kolawole23/Mg1,s1"):
     a.set_ylabel("LV pressure (mmHg)")
     a.set_title(f"Phantom {example.split('/')[1]}, tensile $C_1$, no fitting")
     a.margins(x=0.03, y=0.04)
-    a.legend(loc="lower right", fontsize=7, handlelength=2.4)
     panel_letter(a, "a", dx=-0.13)
     # b: calibrated c relative to the tensile C1
     models = ["3D"] + ROM_ORDER
@@ -494,17 +494,20 @@ def fig_phantoms(example="kolawole23/Mg1,s1"):
     b.axvline(1.0, color="black", lw=0.8)
     b.set_xscale("log")
     from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
-    b.xaxis.set_major_locator(FixedLocator([0.25, 0.5, 1.0, 2.0, 4.0]))
+    b.xaxis.set_major_locator(FixedLocator([0.3, 0.5, 0.7, 1.0, 1.5]))
     b.xaxis.set_minor_locator(NullLocator())
     b.xaxis.set_major_formatter(ScalarFormatter())
     b.set_xlabel("stiffness / tensile $C_1$")
     b.set_title("Calibrated stiffness")
     hs = [b.plot([], [], marks[ph], ms=3.5, color="0.3", mfc="white", mew=0.9, label="phantom " + ph.split("/")[1])[0]
           for ph in phantoms]
-    fig.legend(hs, [h.get_label() for h in hs], loc="lower center", ncol=len(hs), bbox_to_anchor=(0.72, 0.0),
-               handletextpad=0.2, columnspacing=1.0)
+    hm, lm = a.get_legend_handles_labels()
+    fig.legend(hm, lm, loc="lower center", ncol=len(hm), bbox_to_anchor=(0.5, 0.075), handlelength=2.2,
+               handletextpad=0.4, columnspacing=1.1)
+    fig.legend(hs, [h.get_label() for h in hs], loc="lower center", ncol=len(hs), bbox_to_anchor=(0.5, 0.0),
+               handletextpad=0.2, columnspacing=1.4)
     panel_letter(b, "b", dx=-0.42)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.tight_layout(rect=(0, 0.16, 1, 1))
     return fig, save(fig, "phantoms")
 
 
@@ -551,7 +554,8 @@ def fig_published():
         return None
     full, low = best_fit_rows(rows, "full"), best_fit_rows(rows, "low")
     curves = sorted({k[0] for k in full})
-    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True)
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True,
+                                  gridspec_kw=dict(width_ratios=[1.0, 1.0, 1.1]))
     ypos = model_rows(a, T4_MODELS)
     rng = np.random.default_rng(1)
     # a: RMSE
@@ -566,9 +570,10 @@ def fig_published():
               col, True, rng, half=0.12)
     a.set_xscale("log")
     from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
-    a.xaxis.set_major_locator(FixedLocator([0.1, 0.3, 1.0, 3.0, 10.0]))
+    from matplotlib.ticker import FuncFormatter
+    a.xaxis.set_major_locator(FixedLocator([0.1, 1.0, 10.0]))
     a.xaxis.set_minor_locator(NullLocator())
-    a.xaxis.set_major_formatter(ScalarFormatter())
+    a.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
     a.set_xlabel("RMSE of the fit (mmHg)")
     a.set_title(f"Fit error, {len(curves)} curves", pad=12)
     a.plot([], [], "o", ms=2.6, mec="0.3", mfc="white", label="stiffness factor $c$ calibrated")
@@ -586,7 +591,7 @@ def fig_published():
                      max(ypos.values()))
     b.set_xscale("symlog", linthresh=1.0)
     b.set_xlim(left=0.0)
-    b.set_xlabel("ln evidence below the best model")
+    b.set_xlabel("ln $Z$ below the best model")
     b.set_title("Model evidence", pad=12)
     panel_letter(b, "b", dx=-0.08)
     # c: extrapolation from the low design
@@ -602,12 +607,12 @@ def fig_published():
             count_column(c, ypos[m], f"{sum(inside)}/{len(inside)}", col,
                          "covered" if m == T4_MODELS[0] else None, max(ypos.values()))
     c.axvline(0.0, color="black", lw=0.8)
-    c.set_xlabel("volume error / filling volume (%)")
+    c.set_xlabel("error (% of filling volume)")
     c.set_title("$V(P_{max})$ from data to 10 mmHg", pad=12)
     panel_letter(c, "c", dx=-0.08)
     handles, labels = a.get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=2, bbox_to_anchor=(0.35, 0.0))
-    fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=3.0)
+    fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=4.5)
     return fig, save(fig, "published")
 
 

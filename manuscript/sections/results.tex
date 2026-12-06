@@ -34,9 +34,91 @@ left and right ventricular pressures.}
 \subsection{Tier 4: experiments}
 \label{sec:tier4}
 
-\todo{Phantoms: recovered stiffness relative to the tensile value for every
-model, with posteriors. Published curves: fits, evidence, and prediction tests
-(fit to part of a curve, predict the rest).}
+\paragraph{Silicone phantoms.} With the stiffness of the tensile tests and
+nothing calibrated, every reduced model predicts a stiffer ventricle than the
+phantoms show (\cref{fig:phantoms}a). At the highest measured pressure, 24 to
+79\,mmHg, the models reach 32--35\,\% of the measured filling volume (thin
+sphere), 38--43\,\% (thin cylinder), 55--60\,\% (one-fiber), 61--66\,\% (thick
+sphere), 64--70\,\% (CircAdapt sphere) and 82--89\,\% (thick cylinder), each
+range over the four phantoms. Calibrated to the measured points, the
+stiffness factor keeps this order (\cref{fig:phantoms}b). Its posterior
+median relative to the tensile value is 0.34--0.38 for the thin sphere,
+0.41--0.45 for the thin cylinder, 0.57--0.61 for the one-fiber model,
+0.63--0.67 for the thick sphere, 0.66--0.70 for the CircAdapt sphere and
+0.82--0.87 for the thick cylinder. The 95\,\% credible intervals reach 3 to
+6\,\% to either side of the median, and none of the 24 contains the tensile
+value. The inverse
+finite element analysis of Kolawole et al.\ \cite{kolawole23} recovers the
+tensile $C_1$ of the same phantoms to within 6\,\% (ratios 0.99--1.06). The
+error of the reduced models is therefore systematic: a calibrated reduced
+model returns an apparent stiffness that belongs to the model, and the thin
+sphere puts it at about a third of the material's.
+
+\paragraph{Published curves.} With the exponent of the wall law fixed and
+only the stiffness factor calibrated, the median fit error over the 70
+curves is 1.2 to 1.9\,mmHg, depending on the model (\cref{fig:published}a).
+Calibrating the exponent factor as well brings it to 0.24--0.27\,mmHg, close
+to the 0.21\,mmHg of the exponential EDPVR, which also has two parameters.
+The evidence does not favour one model (\cref{fig:published}b). On 39 of the
+70 curves a one-parameter fit has the highest evidence, though by a median of
+only 0.5 in $\ln Z$ over the best two-parameter fit. Of the other 31, the
+thin sphere has the highest evidence on 10, the CircAdapt sphere on 8, and
+the one-fiber model and the EDPVR on 6 each, with ties counted for every model
+involved. Most of the digitized curves are short (median five points, range
+4--66) and carry the uncertainty of the extraction, which leaves little
+information for a second parameter.
+
+Calibrated on the points up to 10\,mmHg, nine curves leave enough points to
+test a prediction of the volume at the highest measured pressure
+(\cref{fig:published}c). The exponential EDPVR overestimates it by a median
+of 18\,\% of the filling volume, and its 95\,\% predictive interval contains
+the measurement on 5 of the 9 curves. The mechanistic models with two
+parameters have median errors of 0.6 to 4.7\,\% and contain the measurement
+on 7 of 9. Their median absolute errors separate the thick models (thick
+cylinder 4.9\,\%, thick sphere 6.7\,\%, one-fiber 6.9\,\%) from the thin ones
+(thin cylinder 12\,\%, thin sphere 14\,\%), with the CircAdapt sphere in
+between (9.8\,\%).
+
+\paragraph{Stiffness from different models.} Each model maps a curve to its
+own stiffness, so we compare the factors calibrated on the same curve. With
+both factors calibrated, the stiffness factor relative to the thick sphere's
+is 0.47 for the thin sphere (10--90\,\% range over the curves 0.41--0.52),
+0.56 for the thin cylinder (0.48--0.60), 0.85 for the one-fiber model
+(0.80--1.01), 0.99 for the CircAdapt sphere (0.92--1.14) and 1.29 for the
+thick cylinder (1.24--1.34), and the exponent factor is 0.74, 0.81, 1.33,
+1.48 and 1.12 times the thick sphere's. These ratios change little from curve
+to curve and agree with the phantoms, where the same ratios of the calibrated
+stiffness are 0.55, 0.66, 0.91, 1.05 and 1.31. With the stiffness factor
+alone they scatter widely, from 0.08 to 0.36 for the thin sphere.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{phantoms}
+\caption{Silicone phantoms of Kolawole et al.\ \cite{kolawole23}.
+(a)~Measured pressure and volume change of the left ventricle of phantom
+Mg1,s1 (mean and standard deviation of the repeated loadings) and the reduced
+models with the stiffness of the tensile tests, without calibration.
+(b)~Stiffness factor calibrated to each phantom (posterior median and 95\,\%
+credible interval), relative to the tensile $C_1$, and the $C_1$ of the
+inverse finite element analysis of Kolawole et al.}
+\label{fig:phantoms}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{published}
+\caption{Published passive pressure--volume curves of whole ventricles (70
+curves from dogs and humans). (a)~Root-mean-square pressure error of the fit
+at the posterior medians, with the stiffness factor $c$ alone (open) and
+with $c$ and the exponent factor $k$ (filled); bars mark the medians.
+(b)~Log evidence below the best fit of the same curve for the two-parameter
+fits; the column gives the number of curves on which each model has the
+highest evidence of all fits. (c)~Error of the predicted volume at the
+highest measured pressure, calibrated on the points up to 10\,mmHg, relative
+to the measured filling volume; the column gives the number of curves on
+which the 95\,\% predictive interval contains the measurement.}
+\label{fig:published}
+\end{figure}
 
 \subsection{Cost}
 

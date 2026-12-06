@@ -134,6 +134,55 @@ def tier4(rows):
     return out
 
 
+def tier4_ratios(rows):
+    """Stiffness calibrated with each model relative to the thick sphere's on
+    the same curve (full design): median and 10-90 % range over curves, for
+    the published curves with c alone and with c and k (both ratios), and for
+    the phantoms."""
+    med = {}
+    for r in rows:
+        if r["design"] == "full" and r["logZ"] > -1e11:
+            med[(r["curve"], r["model"], r["pset"], r["param"])] = r["median"]
+    group = {r["curve"]: r["group"] for r in rows}
+    out = []
+    for m in MODELS[1:]:
+        for g, ps, params in (("published", "c", ("c",)), ("published", "ck", ("c", "k")), ("phantom", "c", ("c",))):
+            curves = sorted({k[0] for k in med if group[k[0]] == g})
+            for par in params:
+                v = [med[(cu, m, ps, par)] / med[(cu, "thick_sphere", ps, par)] for cu in curves
+                     if (cu, m, ps, par) in med and (cu, "thick_sphere", ps, par) in med]
+                out.append(dict(group=g, model=m, pset=ps, param=par, n=len(v), ratio_median=q(v, 0.5),
+                                ratio_q10=q(v, 0.1), ratio_q90=q(v, 0.9)))
+    return out
+
+
+def tier4_phantoms():
+    """Phantoms: filling volume at the highest measured pressure predicted by
+    each model with the tensile C1 (c = 1), relative to the measured one, and
+    the inverse finite element C1 of Kolawole et al. relative to the tensile
+    C1."""
+    from analysis import inference_tier4 as T
+    geo = {}
+    with open(os.path.join(ROOT, "data", "kolawole23", "geometry.csv")) as f:
+        for g in csv.DictReader(f):
+            geo["kolawole23/" + g["phantom"]] = g
+    out = []
+    for cv in T.curves():
+        if cv["group"] != "phantom":
+            continue
+        i = int(np.argmax(cv["P"]))
+        V_top, P_top = cv["V"][i], cv["P"][i]
+        o = {"phantom": cv["name"], "P_top_mmHg": P_top / 133.322387415, "dV_measured_mL": 1e6 * (V_top - cv["V0"]),
+             "C1_tensile_kPa": cv["material"]["a"] / 2e3,
+             "invFE_over_tensile": float(geo[cv["name"]]["C1_invFE_kPa"]) / (cv["material"]["a"] / 2e3)}
+        for m in MODELS[1:]:
+            V = T.predict_volume((m, cv["V0"], cv["Vw"], cv["material"], ("c",), 61), {"c": 0.0},
+                                 cv["V0"], V_top, P_top)
+            o[f"{m}_filling_ratio"] = (V - cv["V0"]) / (V_top - cv["V0"])
+        out.append(o)
+    return out
+
+
 def write(name, rows):
     os.makedirs(os.path.join(ROOT, "results", "summary"), exist_ok=True)
     keys = list(dict.fromkeys(k for r in rows for k in r))
@@ -177,6 +226,8 @@ def main():
     r4 = read(os.path.join(ROOT, "results", "tier4", "inference.csv"))
     if r4:
         write("tier4_inference", tier4(r4))
+        write("tier4_stiffness_ratios", tier4_ratios(r4))
+        write("tier4_phantoms", tier4_phantoms())
 
 
 if __name__ == "__main__":
