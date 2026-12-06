@@ -1,0 +1,145 @@
+"""Tier 3, and the idealized biventricular hearts of tier 2: forward
+predictions of the reduced models for biventricular hearts against the 3D
+ground truth.
+
+    python analysis/tier3.py
+
+For every 3D run results/3d/t3_*/ and results/3d/t2_biv_*/:
+- the left-ventricular models get the unloaded LV cavity volume and the LV
+  wall volume (free wall and septum) and predict the LV volume at the LV
+  pressure; the RV pressure does not enter them;
+- TriSeg gets both unloaded cavity volumes and the wall volumes of the LV
+  free wall, the septum and the RV free wall, with the measured midwall areas
+  closing the reference (rom/triseg.py), and predicts both volumes at both
+  pressures;
+- the single-beat EDPVR of Klotz et al. (2006) gets the 3D LV volume at
+  20 mmHg.
+All models use the wall law of the 3D case without calibration. Writes
+results/tier3/forward.csv: one row per case, cavity, model and pressure
+level (LV pressure 5 to 30 mmHg, the RV pressure in the ratio of the case)
+with the volumes and the errors
+
+    err_V  = V_rom / V_3D - 1                (volume at equal pressures)
+    err_dV = (V_rom - V_3D) / (V_3D - V0)    (relative to the 3D filling)
+    dV_mL  = V_rom - V_3D                    (for the RV of LV-only loading,
+                                              whose filling is small)
+and results/tier3/triseg_reference.csv with the TriSeg reference composite
+of every heart (misfit of the measured midwall areas).
+"""
+import csv
+import glob
+import json
+import os
+import sys
+
+import numpy as np
+from scipy.interpolate import PchipInterpolator
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "analysis"))
+from rom import models as M  # noqa: E402
+from rom import triseg  # noqa: E402
+from tier2 import klotz_curve, monotone, LEVELS, MECHANISTIC  # noqa: E402
+
+RES3D = os.path.join(ROOT, "results", "3d")
+OUT = os.path.join(ROOT, "results", "tier3")
+
+
+def read_case(d):
+    with open(os.path.join(d, "meta.json")) as f:
+        meta = json.load(f)
+    with open(os.path.join(d, "pv.csv")) as f:
+        rows = list(csv.DictReader(f))
+    return meta, {k: np.array([float(r[k]) for r in rows]) for k in rows[0]}
+
+
+def lv_rows(base, s, V0, Vw, P3, V3, levels):
+    """LV models and the EDPVR at the LV pressure levels."""
+    v_of_p = PchipInterpolator(P3, V3)
+    V3_lv = v_of_p(levels * M.MMHG)
+    rows = []
+    for m in MECHANISTIC:
+        V_max = 1.15 * V3.max()
+        for _ in range(6):
+            Vr, Pr = monotone(*M.pv_curve(m, V0, Vw, s["material"], V_max, n=121,
+                                          alpha=tuple(s.get("alpha", (60.0, -60.0)))))
+            if Pr.max() >= levels.max() * M.MMHG:
+                break
+            V_max = V0 + 1.5 * (V_max - V0)
+        vr = np.interp(levels * M.MMHG, Pr, Vr, right=np.nan)
+        vr = np.where(np.isnan(vr), vr, PchipInterpolator(Pr, Vr)(np.minimum(levels * M.MMHG, Pr.max())))
+        for lv, v3, v in zip(levels, V3_lv, vr):
+            rows.append(dict(base, cavity="lv", model=m, P_mmHg=lv, V3D_mL=1e6 * v3, Vrom_mL=1e6 * v,
+                             err_V=v / v3 - 1.0, err_dV=(v - v3) / (v3 - V0), dV_mL=1e6 * (v - v3)))
+    if P3.max() >= 20.0 * M.MMHG * (1 - 1e-9):
+        V20 = 1e6 * float(v_of_p(20.0 * M.MMHG))
+        Vg = np.linspace(0.5 * V20, 1.6 * V20, 2001)
+        Pk = klotz_curve(None, V20, 20.0, Vg)
+        for lv, v3 in zip(levels, V3_lv):
+            v = 1e-6 * float(np.interp(lv, Pk, Vg))
+            rows.append(dict(base, cavity="lv", model="klotz", P_mmHg=lv, V3D_mL=1e6 * v3, Vrom_mL=1e6 * v,
+                             err_V=v / v3 - 1.0, err_dV=(v - v3) / (v3 - V0), dV_mL=1e6 * (v - v3)))
+    return rows
+
+
+def triseg_reference(b):
+    """TriSeg composite of the measured geometry (areas closure)."""
+    return triseg.reference(b["V_lv0"], b["V_rv0"], b["Vw_lw"], b["Vw_sw"], b["Vw_rw"],
+                            areas=(b["A_lw"], b["A_sw"], b["A_rw"]))
+
+
+def case_rows(d):
+    meta, c = read_case(d)
+    s, b = meta["spec"], meta["biv"]
+    ratio = s["P_rv_max"] / s["P_lv_max"]
+    V0, V0r = meta["V0_mesh"], meta["V0_rv_mesh"]
+    # monotone in the LV pressure (both pressures grow together)
+    keep = np.concatenate([[True], np.diff(c["P"]) > 0])
+    P3, V3, V3r = c["P"][keep], c["V"][keep], c["V_rv"][keep]
+    levels = LEVELS[LEVELS * M.MMHG <= P3.max() * (1 + 1e-9)]
+    base = dict(case=s["name"], heart=s.get("heart", "idealized"), wall=s.get("wall"), load=s.get("load"),
+                tier=s.get("tier"), V0_mL=1e6 * V0, V0_rv_mL=1e6 * V0r, Vw_lv_mL=1e6 * b["Vw_lv"],
+                Vw_rw_mL=1e6 * b["Vw_rw"])
+    rows = lv_rows(base, s, V0, b["Vw_lv"], P3, V3, levels)
+    # TriSeg: the measured cavity volumes of the 3D mesh, the wall volumes and areas of the measures
+    geo = dict(b, V_lv0=V0, V_rv0=V0r)
+    ref = triseg_reference(geo)
+    Pl, Pr = levels * M.MMHG, ratio * levels * M.MMHG
+    try:
+        V = triseg.volumes_at(ref, s["material"], Pl, Pr)
+    except RuntimeError as e:
+        print(f"{s['name']}: TriSeg failed ({e})")
+        V = np.full((len(levels), 2), np.nan)
+    V3_lv = PchipInterpolator(P3, V3)(Pl)
+    V3_rv = PchipInterpolator(P3, V3r)(Pl)
+    for k, lv in enumerate(levels):
+        for cav, v3, v, v0 in (("lv", V3_lv[k], V[k, 0], V0), ("rv", V3_rv[k], V[k, 1], V0r)):
+            rows.append(dict(base, cavity=cav, model="triseg", P_mmHg=lv, V3D_mL=1e6 * v3, Vrom_mL=1e6 * v,
+                             err_V=v / v3 - 1.0, err_dV=(v - v3) / (v3 - v0), dV_mL=1e6 * (v - v3)))
+    return rows, dict(case=s["name"], heart=base["heart"], **{f"misfit_{n}": ref["area_misfit"][i]
+                                                             for i, n in enumerate(("lw", "sw", "rw"))},
+                      **{f"h_{n}_mm": 1e3 * ref["h"][i] for i, n in enumerate(("lw", "sw", "rw"))})
+
+
+def main():
+    rows, refs = [], []
+    for d in sorted(glob.glob(os.path.join(RES3D, "t3_*")) + glob.glob(os.path.join(RES3D, "t2_biv_*"))):
+        if os.path.exists(os.path.join(d, "pv.csv")):
+            r, ref = case_rows(d)
+            rows += r
+            refs.append(ref)
+    if not rows:
+        print("no biventricular 3D results")
+        return
+    os.makedirs(OUT, exist_ok=True)
+    for name, data in (("forward.csv", rows), ("triseg_reference.csv", refs)):
+        with open(os.path.join(OUT, name), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(data[0]))
+            w.writeheader()
+            w.writerows(data)
+    print(len(rows), "rows,", len(refs), "cases")
+
+
+if __name__ == "__main__":
+    main()
