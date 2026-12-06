@@ -217,9 +217,88 @@ def fig_sphere_verification():
     return fig, save(fig, "sphere_verification")
 
 
+# --- tier 2 -----------------------------------------------------------------
+
+def read_forward():
+    path = os.path.join(RESULTS, "tier2", "forward.csv")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in ("aspect", "x", "P_mmHg", "V3D_mL", "Vrom_mL", "err_V", "err_dV", "err_P", "V0_mL"):
+            r[k] = float(r[k]) if r[k] not in ("", "nan") else np.nan
+    return rows
+
+
+def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=20.0):
+    """Tier 2, uncalibrated predictions. a, 3D and reduced-order P-V curves
+    of one ventricle; b, volume error at 20 mmHg of every model over all
+    ventricles (colour: wall ratio; filled: sliding base, open: fixed)."""
+    rows = read_forward()
+    if not rows:
+        return None
+    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL - 0.35, 3.0), gridspec_kw=dict(width_ratios=[1.2, 1]))
+    d = os.path.join(RESULTS, "3d", example)
+    if os.path.exists(os.path.join(d, "pv.csv")):
+        meta, c = read_pv(d)
+        V0 = meta["V0"]
+        import sys
+        sys.path.insert(0, ROOT)
+        from rom import models as M
+        s3 = meta["spec"]
+        for m in ROM_ORDER:
+            V, P = M.pv_curve(m, V0, meta["Vw"], s3["material"], 1.6 * c["V"].max(), n=121,
+                              alpha=tuple(s3.get("alpha", (60.0, -60.0))))
+            keep = P <= 31.0 * MMHG
+            st = MODEL_STYLE[m]
+            a.plot(V[keep] / V0, P[keep] / MMHG, color=st["color"], ls=st["ls"], lw=st["lw"], label=st["label"])
+        st = MODEL_STYLE["3D"]
+        a.plot(c["V"] / V0, c["P"] / MMHG, color=st["color"], lw=st["lw"], marker="o", ms=2.5,
+               markevery=4, label=st["label"], zorder=5)
+        a.set_title(f"Aspect {s3['aspect']:g}, $V_w/V_0 = {s3['x']:g}$, wall {s3['wall']}, {s3['base']} base")
+    a.set_xlabel("cavity volume / unloaded volume")
+    a.set_ylabel("cavity pressure (mmHg)")
+    a.margins(x=0.02, y=0.04)
+    panel_letter(a, "a", dx=-0.12)
+    # b: error at the level, all cases
+    models = ROM_ORDER + ["klotz"]
+    y = np.arange(len(models))[::-1]
+    xs = sorted({r["x"] for r in rows})
+    cols = dict(zip(xs, plt.cm.Greys(np.linspace(0.4, 0.9, len(xs)))))
+    rng = np.random.default_rng(0)
+    for yi, m in zip(y, models):
+        sel = [r for r in rows if r["model"] == m and r["P_mmHg"] == level and np.isfinite(r["err_V"])]
+        for r in sel:
+            jit = rng.uniform(-0.25, 0.25)
+            filled = r["base"] == "sliding"
+            b.plot(100 * r["err_V"], yi + jit, "o", ms=3.2, mec=cols[r["x"]], mew=0.8,
+                   mfc=cols[r["x"]] if filled else "white", zorder=2)
+        if sel:
+            med = np.median([100 * r["err_V"] for r in sel])
+            b.plot([med, med], [yi - 0.35, yi + 0.35], color=MODEL_STYLE[m]["color"], lw=2.2, zorder=3)
+    b.axvline(0.0, color="black", lw=0.8)
+    b.set_yticks(y)
+    b.set_yticklabels([MODEL_STYLE[m]["label"] for m in models])
+    b.tick_params(axis="y", length=0)
+    b.spines["left"].set_visible(False)
+    b.set_xlabel(f"volume error at {level:g} mmHg (%)")
+    b.set_title(f"All {len({r['case'] for r in rows})} ventricles")
+    for x in xs:
+        b.plot([], [], "o", ms=3.2, color=cols[x], label=f"$V_w/V_0 = {x:g}$")
+    b.plot([], [], "o", ms=3.2, mfc="white", mec="0.4", label="fixed base")
+    b.legend(loc="lower right", fontsize=7, handletextpad=0.2)
+    panel_letter(b, "b", dx=-0.45)
+    handles, labels = a.get_legend_handles_labels()
+    if handles:
+        fig.legend(handles, labels, loc="lower center", ncol=4, handlelength=2.4, bbox_to_anchor=(0.5, 0.0))
+    fig.tight_layout(rect=(0, 0.13, 1, 1))
+    return fig, save(fig, "lv_forward")
+
+
 FIGURES_BY_GROUP = {
     "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
-    "tier2": [],              # idealized left ventricles
+    "tier2": [fig_lv_forward],  # idealized left ventricles
     "tier3": [],              # patient-specific ventricles
     "tier4": [],              # experiments
 }
