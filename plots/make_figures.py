@@ -136,8 +136,89 @@ def fig_land_p2():
     return fig, save(fig, "land_p2")
 
 
+def fig_sphere_verification():
+    """Tier 1: 3D sphere octants against the exact thick sphere. a, P-V for
+    three wall ratios; b, pressure error along the inflation for four mesh
+    sizes and two step counts at Vw/V0 = 2; c, error at 30 mmHg against the
+    mesh size."""
+    path = os.path.join(RESULTS, "tier1", "sphere_errors.csv")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in ("x", "h_mm", "n_steps", "P_mmHg", "V_over_V0", "err_P", "wall_drift"):
+            r[k] = float(r[k])
+    import sys
+    sys.path.insert(0, ROOT)
+    from rom.exact import thick_sphere_pressure
+    fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL - 0.3, 2.5),
+                                  gridspec_kw=dict(width_ratios=[1.1, 1.1, 0.9]))
+    # a: P-V of the three wall ratios (3D at h = 2 mm, 80 steps; exact line)
+    greys = {1.0: "#9ecae1", 2.0: "#4292c6", 4.0: "#08306b"}
+    for x in sorted({r["x"] for r in rows}):
+        sel = [r for r in rows if r["x"] == x and r["h_mm"] == 2.0 and r["n_steps"] == 80]
+        if not sel:
+            continue
+        mat = {"a": float(sel[0]["a"]), "b": float(sel[0]["b"])}
+        v = np.linspace(1.0, max(r["V_over_V0"] for r in sel) * 1.01, 200)
+        pe = [thick_sphere_pressure(vi, 1.0, x, mat) / MMHG for vi in v]
+        a.plot(v, pe, color=greys.get(x, "0.4"), lw=1.2, zorder=1)
+        a.plot([r["V_over_V0"] for r in sel[1::4]], [r["P_mmHg"] for r in sel[1::4]], "o", ms=3,
+               mfc="white", mec=greys.get(x, "0.4"), mew=1.0, zorder=2)
+        a.text(v[-1] + 0.03, pe[-1], f"$V_w/V_0 = {x:g}$", va="center", fontsize=8,
+               color=greys.get(x, "0.4"))
+    a.plot([], [], "-", color="0.4", lw=1.2, label="exact thick sphere")
+    a.plot([], [], "o", ms=3, mfc="white", mec="0.4", label="3D finite elements")
+    a.legend(loc="upper left")
+    a.set_xlabel("cavity volume / unloaded volume")
+    a.set_ylabel("cavity pressure (mmHg)")
+    a.set_title("3D on the exact curves")
+    a.set_xlim(right=a.get_xlim()[1] + 0.5)
+    panel_letter(a, "a", dx=-0.22)
+    # b: error along the inflation at Vw/V0 = 2
+    hs = sorted({r["h_mm"] for r in rows if r["x"] == 2.0}, reverse=True)
+    blues = plt.cm.Blues(np.linspace(0.45, 0.95, len(hs)))
+    for h, col in zip(hs, blues):
+        for n, ls in ((80, "-"), (160, "--")):
+            sel = [r for r in rows if r["x"] == 2.0 and r["h_mm"] == h and r["n_steps"] == n]
+            if sel:
+                b.plot([r["P_mmHg"] for r in sel], [100 * r["err_P"] for r in sel], ls, color=col,
+                       lw=1.2, label=f"{h:g} mm" + ("" if n == 80 else ", 160 steps"))
+    b.axhline(0.0, color="black", lw=0.6)
+    b.set_xlabel("cavity pressure (mmHg)")
+    b.set_ylabel("pressure error (%)")
+    b.set_title("Error shrinks with the mesh")
+    b.legend(loc="lower left", ncol=1)
+    panel_letter(b, "b", dx=-0.25)
+    # c: convergence at the highest pressure
+    top = []
+    for h in hs:
+        sel = [r for r in rows if r["x"] == 2.0 and r["h_mm"] == h and r["n_steps"] == 80]
+        if sel:
+            top.append((h, abs(sel[-1]["err_P"])))
+    if top:
+        hh, ee = np.array(top).T
+        c.loglog(hh, 100 * ee, "o-", color="#08306b", ms=4, lw=1.2)
+        ref = 100 * ee[-1] * (hh / hh[-1]) ** 2
+        c.loglog(hh, ref, ":", color="0.5", lw=1.0)
+        c.text(hh[0], ref[0] * 1.1, "$h^2$", fontsize=8, color="0.4", ha="right", va="bottom")
+    from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
+    if top:
+        c.xaxis.set_major_locator(FixedLocator(hh))
+        c.xaxis.set_minor_locator(NullLocator())
+        c.xaxis.set_major_formatter(ScalarFormatter())
+        c.yaxis.set_major_formatter(ScalarFormatter())
+    c.set_xlabel("mesh size (mm)")
+    c.set_ylabel("|error| at 30 mmHg (%)")
+    c.set_title("Convergence at 30 mmHg")
+    panel_letter(c, "c", dx=-0.3)
+    fig.tight_layout()
+    return fig, save(fig, "sphere_verification")
+
+
 FIGURES_BY_GROUP = {
-    "tier1": [fig_land_p2],   # verification against 3D finite elements
+    "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
     "tier2": [],              # idealized left ventricles
     "tier3": [],              # patient-specific ventricles
     "tier4": [],              # experiments

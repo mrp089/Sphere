@@ -54,7 +54,8 @@ def sphere_errors():
             P, V = c["P"][k], c["V"][k]
             P_ex = thick_sphere_pressure(V, V0, Vw, s["material"])
             V_ex = thick_sphere_volume(P, V0, Vw, s["material"])
-            rows.append(dict(case=s["name"], x=s.get("x", Vw / V0), h_mm=1e3 * s["h"],
+            rows.append(dict(case=s["name"], x=s.get("x", Vw / V0), a=s["material"]["a"],
+                             b=s["material"]["b"], h_mm=1e3 * s["h"],
                              n_steps=s["n_steps"], n_cells=meta["n_cells"], P_mmHg=P / M.MMHG,
                              V_over_V0=V / V0, err_P=(P - P_ex) / P_ex,
                              err_dV=(V - V_ex) / (V_ex - V0),

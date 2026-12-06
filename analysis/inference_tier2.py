@@ -62,7 +62,7 @@ def tasks(case_dirs, reps, models=MODELS):
     return out
 
 
-def run_task(t, N=1000, len_chain=10):
+def run_task(t, N=100, len_chain=10):
     from rom import inference as I
     meta, V3, P3 = read_case(t["case_dir"])
     s = meta["spec"]
@@ -121,7 +121,8 @@ def main():
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--pattern", default="t2_lv_*")
     ap.add_argument("--models", default=",".join(MODELS))
-    ap.add_argument("--N", type=int, default=1000)
+    # particles' waste-free SMC: N chains of length len_chain, N * len_chain particles
+    ap.add_argument("--N", type=int, default=100)
     ap.add_argument("--len-chain", type=int, default=10)
     ap.add_argument("--res3d", default=os.path.join(ROOT, "results", "3d"))
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "tier2"))

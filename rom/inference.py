@@ -109,9 +109,13 @@ def make_static_model(forward, prior, V, P, sigma_P, sigma_V, n_jobs=1):
     return Model(data=None, prior=prior)
 
 
-def run_smc(static_model, N=1000, len_chain=10, seed=0, verbose=False):
+def run_smc(static_model, N=100, len_chain=10, seed=0, verbose=False):
     """Waste-free SMC with adaptive tempering; returns (samples, weights,
-    log evidence, number of likelihood evaluations, tempering steps)."""
+    log evidence, number of likelihood evaluations, tempering steps).
+
+    N is the number of Markov chains that start from the resampled particles
+    at every step, each of length len_chain, so that the sampler carries
+    N * len_chain particles (particles' waste-free convention)."""
     import particles
     from particles import smc_samplers as ssp
 
