@@ -76,7 +76,10 @@ def material_block(material):
     """svZeroDSolver material object of a Holzapfel-Ogden wall.
 
     Exponents of terms that are off are set to 1 (they multiply a zero
-    stiffness), so that no 0/0 arises in any implementation."""
+    stiffness), so that no 0/0 arises in any implementation. A material with
+    type "Guccione" (keys c, bf, bt, bfs) gives the Guccione law."""
+    if material.get("type", "").lower() == "guccione":
+        return {"type": "guccione", **{k: float(material[k]) for k in ("c", "bf", "bt", "bfs")}}
     m = {"type": "holzapfel_ogden"}
     for k in ("a", "b", "a4f", "b4f", "a4s", "b4s", "afs", "bfs", "k"):
         m[k] = float(material.get(k, 0.0))
@@ -164,10 +167,25 @@ def static_circuit(ch, dV, n=61, T=1.0, strict=False):
     }
 
 
-def _run(config):
+def _run(config, names=None):
+    """Run svZeroDSolver; return {variable: array} for the given variable
+    names (all variables when None). Reading single variables avoids the
+    full CSV result, whose repeated parsing fragments the heap in long
+    sampling loops."""
     import svzerod
-    res = svzerod.simulate(config)
-    return {k: g["y"].to_numpy() for k, g in res.groupby("name")}
+    if names is None:
+        res = svzerod.simulate(config)
+        return {k: g["y"].to_numpy() for k, g in res.groupby("name")}
+    solver = svzerod.Solver(config)
+    solver.run()
+    return {n: np.array(solver.get_single_result(n)) for n in names}
+
+
+def _volume_names(model, ch):
+    n = ch["name"]
+    return {"edpvr": ["Vc:" + n], "thin_sphere": ["radius:" + n], "one_fiber": ["radius:" + n],
+            "thick_sphere": ["radius:" + n], "thin_cylinder": ["radius:" + n, "eps:" + n],
+            "thick_cylinder": ["volume:" + n], "circadapt": ["volume:" + n]}[model]
 
 
 def _volume(model, ch, out, V0):
@@ -199,7 +217,7 @@ def pv_curve(model, V0, Vw, material, V_max, n=61, alpha=(60.0, -60.0), edpvr=No
         cfg["initial_condition"] = {"Vc:" + ch["name"]: float(V0)}
     if model == "circadapt":
         cfg["initial_condition"] = {"volume:" + ch["name"]: float(V0)}
-    out = _run(cfg)
+    out = _run(cfg, ["pressure:vin:" + ch["name"]] + _volume_names(model, ch))
     P = out["pressure:vin:" + ch["name"]]
     V = _volume(model, ch, out, V0)
     if model == "thick_cylinder":
