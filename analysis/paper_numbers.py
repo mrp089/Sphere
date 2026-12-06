@@ -1,0 +1,487 @@
+"""Every number the manuscript quotes from the results, computed from
+results/ and written as LaTeX:
+
+    python analysis/paper_numbers.py [--check]
+
+writes manuscript/numbers.tex, which defines \\R{key} for each key below
+(the text uses \\R{t1.err.h4} and so on; an unknown key prints ??key in
+bold), and results/summary/numbers.csv with the unrounded values. Keys
+whose data are not there yet (runs still pending) are left out, so their
+\\R prints ??. --check lists the keys the manuscript uses that are not
+defined.
+"""
+import argparse
+import csv
+import glob
+import json
+import os
+import re
+import sys
+
+import numpy as np
+from decimal import ROUND_HALF_UP, Decimal
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+RES = os.path.join(ROOT, "results")
+MECH = ("thin_sphere", "thin_cylinder", "thick_sphere", "one_fiber", "thick_cylinder", "circadapt")
+
+VALUES = {}   # key -> (text, unrounded value)
+
+
+def put(key, value, text):
+    if re.search(r"[^A-Za-z0-9.\-]", key):
+        raise ValueError(key)
+    VALUES[key] = (text, value)
+
+
+def rnd(x, nd):
+    """x rounded half away from zero to nd decimals, as text."""
+    q = Decimal(1).scaleb(-nd)
+    return str(Decimal(repr(float(x))).quantize(q, rounding=ROUND_HALF_UP))
+
+
+def num(key, x, nd=1):
+    """Number with nd decimals (a negative one as a math minus)."""
+    s = rnd(x, nd)
+    put(key, x, r"\ensuremath{" + s + "}" if s.startswith("-") else s)
+
+
+def pct(key, x, nd=0, sign=False):
+    """Fraction x as a percentage; sign: always with + or a minus."""
+    v = 100.0 * x
+    s = rnd(v, nd)
+    if sign and not s.startswith("-") and float(s) != 0.0:
+        s = "+" + s
+    put(key, v, r"\ensuremath{" + s + "}" if s[0] in "+-" else s)
+
+
+WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def count(key, n):
+    """A count, spelled out below ten as in the text."""
+    n = int(round(n))
+    put(key, n, WORDS[n] if 0 <= n < 10 else f"{n}")
+
+
+def read_csv(path):
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k, v in r.items():
+            try:
+                r[k] = float(v)
+            except (TypeError, ValueError):
+                pass
+    return rows
+
+
+# --- tier 1 -------------------------------------------------------------------
+
+def tier1():
+    rows = read_csv(os.path.join(RES, "tier1", "sphere_errors.csv"))
+    by = {}
+    for r in rows:
+        by.setdefault(r["case"], []).append(r)
+    last = {c: v[-1] for c, v in by.items()}
+    for key, case in (("h4", "t1_sphere_x2_h4.0"), ("h28", "t1_sphere_x2_h2.8"), ("h2", "t1_sphere_x2_h2.0"),
+                      ("h14", "t1_sphere_x2_h1.4"), ("h2n160", "t1_sphere_x2_h2.0_n160")):
+        pct(f"t1.err.{key}", -last[case]["err_P"], 2)       # pressure too low by
+    pct("t1.errmax.h2", max(abs(r["err_P"]) for r in by["t1_sphere_x2_h2.0"]), 2)
+    pct("t1.errmax.x1", max(abs(r["err_P"]) for r in by["t1_sphere_x1_h2.0"]), 2)
+    d80 = max(abs(r["wall_drift"]) for r in by["t1_sphere_x2_h2.0"])
+    d160 = max(abs(r["wall_drift"]) for r in by["t1_sphere_x2_h2.0_n160"])
+    pct("t1.drift.n80", d80, 2)
+    pct("t1.drift.n160", d160, 2)
+    num("t1.drift.ratio", d80 / d160, 1)
+    V0 = 1e6 * json.load(open(os.path.join(RES, "3d", "t1_sphere_x2_h2.0", "meta.json")))["V0"]
+    v2, v4 = (last[c]["V_over_V0"] * V0 for c in ("t1_sphere_x2_h2.0", "t1_sphere_x4_h2.0"))
+    num("t1.V0", V0, 1)
+    num("t1.V30.x2", v2, 1)
+    num("t1.V30.x4", v4, 1)
+    pct("t1.fill.x2x4", 1.0 - (v4 - V0) / (v2 - V0), 1)
+    # Land et al. problem 2
+    land = read_csv(os.path.join(RES, "tier1", "land_p2.csv"))
+    d3 = {r["case"]: r for r in land if r["model"] == "3D"}
+    ref = d3["t1_land_p2_h1.0"]
+    num("t1.land.V10", ref["V_10kPa_mL"], 2)
+    pct("t1.land.h14", abs(d3["t1_land_p2_h1.4"]["V_10kPa_mL"] / ref["V_10kPa_mL"] - 1.0), 2)
+    num("t1.land.apexendo", ref["apex_endo_z_mm"], 2)
+    num("t1.land.apexepi", ref["apex_epi_z_mm"], 2)
+    for r in land:
+        if r["model"] in MECH:
+            pct(f"t1.land.err.{r['model'].replace('_', '')}", r["V_10kPa_mL"] / ref["V_10kPa_mL"] - 1.0, 0, True)
+    # the reduced models on the geometry they assume (sphere, closed cylinder), wall A at 30 mmHg
+    own = read_csv(os.path.join(RES, "tier1", "own_geometry.csv"))
+    if own:
+        for r in own:
+            if r["x"] in (1.0, 2.0, 3.0) and r["model"] in ("thin_sphere", "one_fiber", "circadapt", "thin_cylinder"):
+                pct(f"t1.own.{r['model'].replace('_', '')}.x{int(r['x'])}", r["err_dV"], 0, True)
+        pct("t1.own.thicksphere.maxabs", max(abs(r["err_dV"]) for r in own if r["model"] == "thick_sphere"), 3)
+
+
+# --- tier 2 -------------------------------------------------------------------
+
+def tier2_forward():
+    rows = read_csv(os.path.join(RES, "tier2", "forward.csv"))
+    for wall in ("A", "B"):
+        w = [r for r in rows if r["wall"] == wall]
+        cases = sorted({r["case"] for r in w})
+        complete = len(cases) == 18 and all(
+            any(r["case"] == c and r["model"] == "thin_sphere" and r["P_mmHg"] == 30.0 and np.isfinite(r["err_dV"])
+                for r in w) for c in cases)
+        count(f"t2.{wall}.ncases", len(cases))
+        if not complete:
+            print(f"tier 2 wall {wall}: {len(cases)} cases, not all at 30 mmHg; its numbers are left out")
+            continue
+        at = lambda m, base=None, P=30.0: [r for r in w if r["model"] == m and r["P_mmHg"] == P  # noqa: E731
+                                           and (base is None or r["base"] == base)]
+        for base in ("fixed", "sliding"):
+            for m in MECH:
+                pct(f"t2.{wall}.{base}.med.{m.replace('_', '')}", np.median([r["err_dV"] for r in at(m, base)]), 0, True)
+        mx = max(abs(r["err_dV"]) for m in MECH for r in at(m))
+        pct(f"t2.{wall}.maxabs", mx, 0)
+        # how much the thick models' errors change with the wall ratio (same aspect and base)
+        spread = 0.0
+        for m in ("thick_cylinder", "thick_sphere"):
+            for base in ("fixed", "sliding"):
+                for a in (1.5, 2.0, 2.5):
+                    v = [r["err_dV"] for r in at(m, base) if r["aspect"] == a]
+                    spread = max(spread, max(v) - min(v))
+        pct(f"t2.{wall}.thick.xspread", spread, 1)
+        for a in (1.5, 2.0, 2.5):
+            for m in ("thick_cylinder", "thick_sphere"):
+                pct(f"t2.{wall}.fixed.{m.replace('_', '')}.a{str(a).replace('.', '')}",
+                    np.median([r["err_dV"] for r in at(m, "fixed") if r["aspect"] == a]), 0, True)
+        for m in MECH:
+            v = [r["err_dV"] for r in at(m, "fixed")]
+            pct(f"t2.{wall}.fixed.min.{m.replace('_', '')}", min(v), 0, True)
+            pct(f"t2.{wall}.fixed.max.{m.replace('_', '')}", max(v), 0, True)
+        for P in (10.0, 30.0):
+            pct(f"t2.{wall}.klotz.max{int(P)}", max(abs(r["err_dV"]) for r in at("klotz", None, P)), 1)
+        pct(f"t2.{wall}.klotz.max1030",
+            max(abs(r["err_dV"]) for P in (10.0, 15.0, 20.0, 25.0, 30.0) for r in at("klotz", None, P)), 1)
+        # discussion: the best model's worst case, the spread of the medians, the shift by the base
+        worst = {m: max(abs(r["err_dV"]) for r in at(m)) for m in MECH}
+        pct(f"t2.{wall}.minmaxabs", min(worst.values()), 0)
+        if wall == "A":
+            assert min(worst, key=worst.get) == "thick_sphere"     # named in the discussion
+        for base in ("fixed", "sliding"):
+            meds = {m: np.median([r["err_dV"] for r in at(m, base)]) for m in MECH}
+            pct(f"t2.{wall}.{base}.med.lo", min(meds.values()), 0, True)
+            pct(f"t2.{wall}.{base}.med.hi", max(meds.values()), 0, True)
+            num(f"t2.{wall}.{base}.thickgap", 100.0 * (meds["thick_cylinder"] - meds["thick_sphere"]), 0)
+        shifts, lows = [], []
+        for m in MECH:
+            fx = {(r["aspect"], r["x"]): r["err_dV"] for r in at(m, "fixed")}
+            sl = {(r["aspect"], r["x"]): r["err_dV"] for r in at(m, "sliding")}
+            d = [fx[k] - sl[k] for k in fx]
+            shifts.append(np.median(d))
+            lows.append(min(d))
+        assert min(lows) > 0.0      # a sliding base lowers every model's error in every geometry
+        num(f"t2.{wall}.slide.lo", 100.0 * min(shifts), 0)
+        num(f"t2.{wall}.slide.hi", 100.0 * max(shifts), 0)
+        num(f"t2.{wall}.slide.min", 100.0 * min(lows), 0)
+        # the order of the models of one shape is that of their own geometry (tier 1) in every ventricle
+        cases = sorted({r["case"] for r in at("thin_sphere")})
+        e = {(r["case"], r["model"]): r["err_dV"] for r in w if r["P_mmHg"] == 30.0}
+        n_sph = sum(e[(c, "thin_sphere")] < e[(c, "thick_sphere")] < e[(c, "one_fiber")] < e[(c, "circadapt")]
+                    for c in cases)
+        n_cyl = sum(e[(c, "thin_cylinder")] < e[(c, "thick_cylinder")] for c in cases)
+        count(f"t2.{wall}.order.sphere", n_sph)
+        count(f"t2.{wall}.order.cylinder", n_cyl)
+        # signs: cases in which a model is too compliant
+        npos = {}
+        for m in MECH:
+            for base in ("fixed", "sliding"):
+                npos[(m, base)] = sum(r["err_dV"] > 0 for r in at(m, base))
+                count(f"t2.{wall}.{base}.npos.{m.replace('_', '')}", npos[(m, base)])
+        if wall == "A":
+            # the discussion says so in words
+            assert npos[("thick_sphere", "fixed")] == npos[("thick_cylinder", "fixed")] == 9
+            assert npos[("thick_sphere", "sliding")] == 0 and npos[("thick_cylinder", "sliding")] == 9
+            assert n_sph == n_cyl == len(cases)
+
+
+# --- tier 3: biventricular hearts ---------------------------------------------
+
+def tier3():
+    rows = read_csv(os.path.join(RES, "tier3", "forward.csv"))
+    refs = read_csv(os.path.join(RES, "tier3", "triseg_reference.csv"))
+    geo = json.load(open(os.path.join(RES, "tier3", "geometry.json")))
+    if not rows:
+        return
+    g = geo["idealized"]
+    num("t3.biv.dead.lv", 1e4 * g["A_dead_lv"], 1)
+    num("t3.biv.dead.rv", 1e4 * g["A_dead_rv"], 1)
+    num("t3.biv.open.lv", 1e4 * g["A_open_lv"], 1)
+    num("t3.biv.open.rv", 1e4 * g["A_open_rv"], 1)
+    for k in ("lw", "sw", "rw"):
+        num(f"t3.biv.A.{k}", 1e4 * g[f"A_{k}"], 1)
+        num(f"t3.biv.Vw.{k}", 1e6 * g[f"Vw_{k}"], 1)
+    spec = json.load(open(os.path.join(RES, "3d", "t2_biv_both_A", "meta.json")))["spec"]
+    num("t3.biv.hdesign.lv", 1e3 * (spec["rs_o"] - spec["rs_i"]), 1)
+    num("t3.biv.hdesign.rv", 1e3 * spec["t_rv"], 1)
+    r0 = {r["model"]: r for r in refs if r["case"] == "t2_biv_both_A"}
+    for model, tag in (("triseg", "dead"), ("triseg_nodead", "nodead"), ("triseg_open", "open")):
+        for k in ("lw", "sw", "rw"):
+            pct(f"t3.biv.misfit.{tag}.{k}", r0[model][f"misfit_{k}"], 1 if tag == "dead" else 0, True)
+            num(f"t3.biv.h.{tag}.{k}", r0[model][f"h_{k}_mm"], 1)
+    biv = [r for r in rows if r["heart"] == "idealized" and r["P_mmHg"] == 30.0]
+    sel = lambda model, cav, load: [r for r in biv if r["model"] == model and r["cavity"] == cav  # noqa: E731
+                                    and r["load"] == load]
+    for model, tag in (("triseg", "dead"), ("triseg_nodead", "nodead"), ("triseg_open", "open")):
+        lv = [r["err_dV"] for r in sel(model, "lv", "both") + sel(model, "lv", "lv")]
+        rv = [r["err_dV"] for r in sel(model, "rv", "both")]
+        shift = [1.0 + r["err_dV"] for r in sel(model, "rv", "lv")]   # RV volume change, TriSeg / 3D
+        pct(f"t3.biv.lv.{tag}.min", min(lv), 0 if tag != "dead" else 1, True)
+        pct(f"t3.biv.lv.{tag}.max", max(lv), 0 if tag != "dead" else 1, True)
+        pct(f"t3.biv.rv.{tag}.min", min(rv), 0, True)
+        pct(f"t3.biv.rv.{tag}.max", max(rv), 0, True)
+        num(f"t3.biv.shift.{tag}.min", min(shift), 1)
+        num(f"t3.biv.shift.{tag}.max", max(shift), 1)
+    for m in MECH:
+        v = [r["err_dV"] for r in biv if r["model"] == m and r["cavity"] == "lv"]
+        pct(f"t3.biv.lvmodel.{m.replace('_', '')}.min", min(v), 0, True)
+        pct(f"t3.biv.lvmodel.{m.replace('_', '')}.max", max(v), 0, True)
+    v = [r["err_dV"] for r in biv if r["model"] == "klotz" and r["cavity"] == "lv"]
+    pct("t3.biv.klotz.maxabs", max(abs(x) for x in v), 1)
+    # unsigned ranges for the text
+    mis = [abs(r0["triseg"][f"misfit_{k}"]) for k in ("lw", "sw", "rw")]
+    pct("t3.biv.misfit.dead.maxabs", max(mis), 1)
+    mis = [r0["triseg_nodead"][f"misfit_{k}"] for k in ("lw", "sw", "rw")]
+    assert min(mis) > 0.0
+    pct("t3.biv.misfit.nodead.lo", min(mis), 0)
+    pct("t3.biv.misfit.nodead.hi", max(mis), 0)
+    # 3D: the isolated tier-2 ventricle of the same shape (aspect 2, Vw/V0 = 2, fixed base) against the
+    # left cavity of the biventricular heart, loaded alone and with the right pressure
+    t2 = read_csv(os.path.join(RES, "tier2", "forward.csv"))
+    meta = {c: json.load(open(os.path.join(RES, "3d", c, "meta.json")))
+            for c in ("t2_biv_both_A", "t2_biv_both_B", "t2_biv_lv_A", "t2_biv_lv_B")}
+    v3 = {(r["load"], r["wall"], r["cavity"]): r["V3D_mL"] for r in biv if r["model"] == "triseg"}
+    rvwall, rvload, shift, d_iso, d_load, d_both = [], [], [], [], [], []
+    for wall in ("A", "B"):
+        iso = [r for r in t2 if r["aspect"] == 2.0 and r["x"] == 2.0 and r["base"] == "fixed" and r["wall"] == wall
+               and r["P_mmHg"] == 30.0]
+        dv_iso = iso[0]["V3D_mL"] - iso[0]["V0_mL"]
+        dv_lv = v3[("lv", wall, "lv")] - 1e6 * meta[f"t2_biv_lv_{wall}"]["V0_mesh"]
+        dv_both = v3[("both", wall, "lv")] - 1e6 * meta[f"t2_biv_both_{wall}"]["V0_mesh"]
+        rvwall.append(1.0 - dv_lv / dv_iso)
+        rvload.append(1.0 - dv_both / dv_lv)
+        shift.append(1e6 * meta[f"t2_biv_lv_{wall}"]["V0_rv_mesh"] - v3[("lv", wall, "rv")])
+        for m in MECH:
+            e_iso = [r["err_dV"] for r in iso if r["model"] == m][0]
+            e = {ld: [r["err_dV"] for r in biv if r["model"] == m and r["cavity"] == "lv" and r["load"] == ld
+                      and r["wall"] == wall][0] for ld in ("lv", "both")}
+            d_iso.append(abs(e["lv"] - e_iso))
+            d_load.append(abs(e["both"] - e["lv"]))
+            d_both.append(abs(e["both"] - e_iso))
+    assert min(rvwall) > 0.0 and min(rvload) > 0.0 and min(shift) > 0.0
+    pct("t3.biv.3d.rvwall.max", max(rvwall), 1)
+    pct("t3.biv.3d.rvload.min", min(rvload), 1)
+    pct("t3.biv.3d.rvload.max", max(rvload), 1)
+    num("t3.biv.3d.shift.min", min(shift), 1)
+    num("t3.biv.3d.shift.max", max(shift), 1)
+    num("t3.biv.lvmodel.diso", 100.0 * max(d_iso), 1)      # percentage points
+    num("t3.biv.lvmodel.dload", 100.0 * max(d_load), 1)
+    num("t3.biv.lvmodel.dboth", 100.0 * max(d_both), 1)
+    pats = sorted({r["heart"] for r in rows if r["heart"] != "idealized"})
+    count("t3.npatients.run", len(pats))
+    count("t3.npatients", len([k for k in geo if k != "idealized"]))
+    cells = [geo[k]["n_cells"] for k in geo if k != "idealized"]
+    put("t3.cells.min", min(cells), f"{round(min(cells), -3):,}".replace(",", "{,}"))
+    put("t3.cells.max", max(cells), f"{round(max(cells), -3):,}".replace(",", "{,}"))
+
+
+# --- meshes (methods) -----------------------------------------------------------
+
+def meshes():
+    hs, nc = [], []
+    for d in sorted(glob.glob(os.path.join(RES, "3d", "t2_lv_*"))):
+        p = os.path.join(d, "meta.json")
+        if os.path.exists(p):
+            m = json.load(open(p))
+            hs.append(m["spec"]["h"])
+            nc.append(m["n_cells"])
+    if hs:
+        num("t2.h.min", 1e3 * min(hs), 1)
+        num("t2.h.max", 1e3 * max(hs), 1)
+        put("t2.cells.min", min(nc), f"{round(min(nc), -3):,}".replace(",", "{,}"))
+        put("t2.cells.max", max(nc), f"{round(max(nc), -3):,}".replace(",", "{,}"))
+    st = read_csv(os.path.join(RES, "summary", "straight_sided.csv"))
+    if st:
+        loss = [-r["rel_diff"] for r in st]
+        assert min(loss) > 0.0
+        pct("lim.straight.min", min(loss), 2)
+        pct("lim.straight.max", max(loss), 2)
+        num("lim.straight.h", st[0]["h_mm"], 0)
+    p = os.path.join(RES, "3d", "t2_biv_both_A", "meta.json")
+    if os.path.exists(p):
+        m = json.load(open(p))
+        num("t2.biv.h", 1e3 * m["spec"]["h"], 1)
+        put("t2.biv.cells", m["n_cells"], f"{round(m['n_cells'], -3):,}".replace(",", "{,}"))
+        num("t2.biv.V0rv", 1e6 * m["V0_rv_mesh"], 0)
+        num("t2.biv.V0lv", 1e6 * m["V0_mesh"], 0)
+
+
+# --- tier 4: experiments ------------------------------------------------------
+
+def tier4():
+    ph = read_csv(os.path.join(RES, "summary", "tier4_phantoms.csv"))
+    inf = read_csv(os.path.join(RES, "summary", "tier4_inference.csv"))
+    rat = read_csv(os.path.join(RES, "summary", "tier4_stiffness_ratios.csv"))
+    rows = read_csv(os.path.join(RES, "tier4", "inference.csv"))
+    if not (ph and inf and rat and rows):
+        return
+    count("t4.ph.n", len(ph))
+    num("t4.ph.Ptop.min", min(r["P_top_mmHg"] for r in ph), 0)
+    num("t4.ph.Ptop.max", max(r["P_top_mmHg"] for r in ph), 0)
+    for m in MECH:
+        v = [r[f"{m}_filling_ratio"] for r in ph]
+        pct(f"t4.ph.fill.{m.replace('_', '')}.min", min(v), 0)
+        pct(f"t4.ph.fill.{m.replace('_', '')}.max", max(v), 0)
+    inv = [r["invFE_over_tensile"] for r in ph]
+    num("t4.ph.invfe.min", min(inv), 2)
+    num("t4.ph.invfe.max", max(inv), 2)
+    pct("t4.ph.invfe.dev", max(abs(x - 1.0) for x in inv), 0)
+    by = {r["model"]: r for r in inf}
+    for m in MECH:
+        num(f"t4.ph.c.{m.replace('_', '')}.min", by[m]["phantom_c_min"], 2)
+        num(f"t4.ph.c.{m.replace('_', '')}.max", by[m]["phantom_c_max"], 2)
+    count("t4.ph.ncovered", sum(by[m]["phantom_covered"] for m in MECH))
+    count("t4.ph.nfits", sum(by[m]["n_phantoms"] for m in MECH))
+    # half-widths of the 95 % credible intervals of c, relative to the median
+    hw = []
+    for r in rows:
+        if r["group"] == "phantom" and r["param"] == "c" and r["model"] in MECH and r["design"] == "full":
+            hw += [(r["q975"] - r["median"]) / r["median"], (r["median"] - r["q025"]) / r["median"]]
+    pct("t4.ph.ci.min", min(hw), 1)
+    pct("t4.ph.ci.max", max(hw), 1)
+    # published curves
+    count("t4.pub.n", by["all"]["n_curves"])
+    num("t4.pub.rmse.c.min", min(by[m]["rmse_c_median"] for m in MECH), 1)
+    num("t4.pub.rmse.c.max", max(by[m]["rmse_c_median"] for m in MECH), 1)
+    num("t4.pub.rmse.ck.min", min(by[m]["rmse_ck_median"] for m in MECH), 2)
+    num("t4.pub.rmse.ck.max", max(by[m]["rmse_ck_median"] for m in MECH), 2)
+    num("t4.pub.rmse.ab", by["edpvr"]["rmse_ab_median"], 2)
+    # evidence: one-parameter fits against two-parameter fits on each curve
+    tasks = {}
+    for r in rows:
+        if r["group"] == "published" and r["design"] == "full":
+            tasks[(r["curve"], r["model"], r["pset"])] = r
+    curves = sorted({k[0] for k in tasks})
+    one_best, gaps, best2 = 0, [], {}
+    for cu in curves:
+        z1 = max(r["logZ"] for k, r in tasks.items() if k[0] == cu and k[2] == "c")
+        two = {k[1]: r["logZ"] for k, r in tasks.items() if k[0] == cu and k[2] in ("ck", "ab")}
+        z2 = max(two.values())
+        if z1 > z2:
+            one_best += 1
+            gaps.append(z1 - z2)
+        else:
+            for m, z in two.items():
+                if z == z2:
+                    best2[m] = best2.get(m, 0) + 1
+    count("t4.pub.onebest", one_best)
+    count("t4.pub.twobest", len(curves) - one_best)
+    num("t4.pub.onebest.gap", np.median(gaps), 1)
+    for m in ("edpvr",) + MECH:
+        count(f"t4.pub.best.{m.replace('_', '')}", best2.get(m, 0))
+    npts = [r["n_points"] for k, r in tasks.items() if k[1] == "edpvr"]
+    count("t4.pub.npts.med", np.median(npts))
+    count("t4.pub.npts.min", min(npts))
+    count("t4.pub.npts.max", max(npts))
+    # prediction from the low design
+    count("t4.low.n", by["edpvr"]["n_low"])
+    pct("t4.low.edpvr.err", by["edpvr"]["low_err_median"] / 100.0, 0)
+    count("t4.low.edpvr.cov", round(by["edpvr"]["low_coverage"] * by["edpvr"]["n_low"]))
+    errs = [by[m]["low_err_median"] for m in MECH]
+    num("t4.low.mech.err.min", min(errs), 1)
+    num("t4.low.mech.err.max", max(errs), 1)
+    covs = {round(by[m]["low_coverage"] * by[m]["n_low"]) for m in MECH}
+    if len(covs) == 1:
+        count("t4.low.mech.cov", covs.pop())
+    for m in MECH:
+        v = by[m]["low_abs_err_median"]
+        num(f"t4.low.abs.{m.replace('_', '')}", v, 1 if v < 10 else 0)
+    # stiffness relative to the thick sphere's on the same curve
+    for r in rat:
+        m = r["model"].replace("_", "")
+        if r["group"] == "published" and r["pset"] == "ck":
+            for q in ("median", "q10", "q90"):
+                num(f"t4.ratio.{r['param']}.{m}.{q}", r[f"ratio_{q}"], 2)
+        elif r["group"] == "published" and r["pset"] == "c":
+            for q in ("q10", "q90"):
+                num(f"t4.ratio.conly.{m}.{q}", r[f"ratio_{q}"], 2)
+        elif r["group"] == "phantom":
+            num(f"t4.ratio.ph.{m}", r["ratio_median"], 2)
+    # discussion: all phantom calibrations; the variation of the ratios over the curves
+    pct("t4.ph.c.all.min", min(by[m]["phantom_c_min"] for m in MECH), 0)
+    pct("t4.ph.c.all.max", max(by[m]["phantom_c_max"] for m in MECH), 0)
+    pub = {(r["model"], r["param"], r["pset"]): r for r in rat if r["group"] == "published"}
+    ph = {r["model"]: r for r in rat if r["group"] == "phantom"}
+    others = [m for m in MECH if m != "thick_sphere"]
+    dev = max(max(abs(pub[(m, "c", "ck")]["ratio_q10"] / pub[(m, "c", "ck")]["ratio_median"] - 1.0),
+                  abs(pub[(m, "c", "ck")]["ratio_q90"] / pub[(m, "c", "ck")]["ratio_median"] - 1.0)) for m in others)
+    pct("t4.ratio.dev.max", dev, 1)
+    spread = [pub[(m, "c", "c")]["ratio_q90"] / pub[(m, "c", "c")]["ratio_q10"] for m in others]
+    num("t4.ratio.conly.spread.min", min(spread), 1)
+    num("t4.ratio.conly.spread.max", max(spread), 1)
+    inside = {m for m in others
+              if pub[(m, "c", "ck")]["ratio_q10"] <= ph[m]["ratio_median"] <= pub[(m, "c", "ck")]["ratio_q90"]}
+    above = {m for m in others if ph[m]["ratio_median"] > pub[(m, "c", "ck")]["ratio_q90"]}
+    # the text names the models: stop if the data say otherwise
+    assert inside == {"one_fiber", "circadapt", "thick_cylinder"} and above == {"thin_sphere", "thin_cylinder"}, \
+        (inside, above)
+    count("t4.ratio.ph.inside", len(inside))
+
+
+# --- output -------------------------------------------------------------------
+
+def write():
+    lines = ["% Written by analysis/paper_numbers.py from results/; do not edit.",
+             r"\makeatletter",
+             r"\providecommand{\R}[1]{\ifcsname R@#1\endcsname\csname R@#1\endcsname"
+             r"\else\textbf{??#1}\fi}"]
+    for k in sorted(VALUES):
+        lines.append(r"\expandafter\def\csname R@" + k + r"\endcsname{" + VALUES[k][0] + "}")
+    lines.append(r"\makeatother")
+    with open(os.path.join(ROOT, "manuscript", "numbers.tex"), "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.makedirs(os.path.join(RES, "summary"), exist_ok=True)
+    with open(os.path.join(RES, "summary", "numbers.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["key", "text", "value"])
+        for k in sorted(VALUES):
+            w.writerow([k, VALUES[k][0], VALUES[k][1]])
+    print(f"wrote manuscript/numbers.tex ({len(VALUES)} numbers)")
+
+
+def check():
+    used = set()
+    for p in glob.glob(os.path.join(ROOT, "manuscript", "**", "*.tex"), recursive=True):
+        used |= set(re.findall(r"\\R\{([^}]*)\}", open(p).read()))
+    missing = sorted(used - set(VALUES))
+    print(f"{len(used)} keys used, {len(missing)} undefined" + (": " + ", ".join(missing) if missing else ""))
+    return missing
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
+    a = ap.parse_args()
+    tier1()
+    tier2_forward()
+    meshes()
+    tier3()
+    tier4()
+    write()
+    if a.check:
+        check()
+
+
+if __name__ == "__main__":
+    main()

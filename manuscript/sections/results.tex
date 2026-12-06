@@ -1,42 +1,62 @@
 \section{Results}
 \label{sec:results}
 
-\todo{All numbers and figures of this section are produced by
-\texttt{plots/make\_figures.py} from \texttt{results/}; the text below lists
-the planned content of each subsection.}
+% Every number of this section is an \R macro of manuscript/numbers.tex, which
+% analysis/paper_numbers.py computes from results/; the figures come from
+% plots/make_figures.py.
 
 \subsection{Tier 1: verification}
 \label{sec:tier1}
 
 The 3D spherical shells reproduce the exact thick-walled sphere
 (\cref{fig:sphere}). At $\Vw/V_0 = 2$ the pressure at the final volume is
-3.75\,\% too low with 4\,mm elements, 0.87\,\% with 2.8\,mm, 0.42\,\% with
-2\,mm and 0.27\,\% with 1.4\,mm. Doubling the number of load steps at 2\,mm
-lowers the error from 0.42 to 0.26\,\%, so on the finer meshes the error of
-the time integration is comparable to that of the discretization in space.
-Over the whole inflation the error stays below 0.5\,\% at 2\,mm, and below
-1.2\,\% for the thinnest shell ($\Vw/V_0 = 1$). The wall volume, which the
-mixed formulation conserves only up to the time-integration error, changes
-by at most 0.05\,\% at $\Vw/V_0 = 2$ with 80 steps and by 0.01\,\% with 160,
-a reduction by a factor of four as expected for a second-order error.
+\R{t1.err.h4}\,\% too low with 4\,mm elements, \R{t1.err.h28}\,\% with 2.8\,mm,
+\R{t1.err.h2}\,\% with 2\,mm and \R{t1.err.h14}\,\% with 1.4\,mm. Doubling the
+number of load steps at 2\,mm lowers the error from \R{t1.err.h2} to
+\R{t1.err.h2n160}\,\%, so on the finer meshes the error of the time
+integration is comparable to that of the discretization in space. Over the
+whole inflation the error is at most \R{t1.errmax.h2}\,\% at 2\,mm, and at
+most \R{t1.errmax.x1}\,\% for the thinnest shell ($\Vw/V_0 = 1$). The wall
+volume, which the mixed formulation conserves only up to the time-integration
+error, changes by at most \R{t1.drift.n80}\,\% at $\Vw/V_0 = 2$ with 80 steps
+and by \R{t1.drift.n160}\,\% with 160, a reduction by a factor of
+\R{t1.drift.ratio}, close to the four of a second-order error.
 
 The three wall ratios give nearly the same pressure--volume curve: at
-30\,mmHg the cavity of the shell with $\Vw/V_0 = 4$ holds 156.3\,mL and that
-of the shell with $\Vw/V_0 = 2$ 157.8\,mL, from the same unloaded 65.4\,mL.
-With an exponential wall law, the outer layers of a thick wall are stretched
-little and carry little of the load, so doubling the wall volume from twice
-to four times the cavity volume reduces the filling by 1.6\,\%.
+30\,mmHg the cavity of the shell with $\Vw/V_0 = 4$ holds \R{t1.V30.x4}\,mL
+and that of the shell with $\Vw/V_0 = 2$ \R{t1.V30.x2}\,mL, from the same
+unloaded \R{t1.V0}\,mL. With an exponential wall law, the outer layers of a
+thick wall are stretched little and carry little of the load, so doubling the
+wall volume from twice to four times the cavity volume reduces the filling by
+\R{t1.fill.x2x4}\,\%.
+
+On the geometry they assume, the reduced models show the error of their
+representation of the wall alone. The thick sphere matches the exact
+solution within \R{t1.own.thicksphere.maxabs}\,\%. At $\Vw/V_0 = 1$, 2 and 3
+the error of the filling volume at 30\,mmHg is \R{t1.own.thinsphere.x1},
+\R{t1.own.thinsphere.x2} and \R{t1.own.thinsphere.x3}\,\% for the thin
+sphere, \R{t1.own.onefiber.x1}, \R{t1.own.onefiber.x2} and
+\R{t1.own.onefiber.x3}\,\% for the one-fiber model and
+\R{t1.own.circadapt.x1}, \R{t1.own.circadapt.x2} and
+\R{t1.own.circadapt.x3}\,\% for the CircAdapt sphere. On a closed cylinder
+the thin cylinder errs against the thick one by \R{t1.own.thincylinder.x1},
+\R{t1.own.thincylinder.x2} and \R{t1.own.thincylinder.x3}\,\%. The thin
+models are too stiff and the one-point models too compliant, more so the
+thicker the wall.
 
 In problem 2 of Land et al.\ \cite{land15}, the cavity volume at 10\,kPa
-converges to 10.75\,mL (1.4 and 1\,mm differ by 0.03\,\%), with the
-endocardial apex at $z = -26.65$\,mm and the epicardial apex at
-$z = -28.30$\,mm \todo{compare with Fig.~6 of Land et al.}. The reduced
-models, given the cavity and wall volumes of this ellipsoid and the same
-wall law, miss its volume at 10\,kPa by $-12$\,\% (thin sphere), $-11$\,\%
-(thin cylinder), $+17$\,\% (thick sphere), $+18$\,\% (one-fiber), $+21$\,\%
-(thick cylinder) and $+31$\,\% (CircAdapt sphere) (\cref{fig:landp2}). The
-thin models are too stiff and the thick models too compliant, a pattern that
-returns in tier 2.
+converges to \R{t1.land.V10}\,mL (1.4 and 1\,mm differ by
+\R{t1.land.h14}\,\%), with the endocardial apex at $z = \R{t1.land.apexendo}$\,mm
+and the epicardial apex at $z = \R{t1.land.apexepi}$\,mm \todo{compare with
+Fig.~6 of Land et al.}. The reduced models, given the cavity and wall volumes
+of this ellipsoid and the same wall law, miss its volume at 10\,kPa by
+\R{t1.land.err.thinsphere}\,\% (thin sphere), \R{t1.land.err.thincylinder}\,\%
+(thin cylinder), \R{t1.land.err.thicksphere}\,\% (thick sphere),
+\R{t1.land.err.onefiber}\,\% (one-fiber), \R{t1.land.err.thickcylinder}\,\%
+(thick cylinder) and \R{t1.land.err.circadapt}\,\% (CircAdapt sphere)
+(\cref{fig:landp2}). The
+thin models are too stiff and all others too compliant, a pattern that
+returns in tier 2 with a fixed base.
 
 \begin{figure}[tb]
 \centering
@@ -59,26 +79,76 @@ the ellipsoid. (b)~Error of the cavity volume at 10\,kPa.}
 \label{fig:landp2}
 \end{figure}
 
-\subsection{Tier 2: idealized left ventricles}
+\subsection{Tier 2: idealized ventricles}
 \label{sec:tier2}
 
 \paragraph{Predictions without calibration.} With the wall law of the 3D
 model and the geometry mapped by volumes, the reduced models miss the
-filling of the 18 ventricles with wall A by up to three quarters
-(\cref{fig:lvforward}). At 30\,mmHg the median error of the filling volume
-with a fixed base is $-25$\,\% for the thin sphere, $-15$\,\% for the thin
-cylinder, $+14$\,\% for the thick sphere, $+29$\,\% for the one-fiber model,
-$+32$\,\% for the thick cylinder and $+44$\,\% for the CircAdapt sphere. A
-sliding base makes the 3D ventricle more compliant and shifts every error
-down, to $-40$, $-32$, $-8$, $+4$, $+6$ and $+16$\,\%. The errors of the thick
-sphere and thick cylinder do not depend on the wall ratio and fall with
-elongation (thick cylinder with a fixed base: $+41$\,\% at aspect 1.5,
-$+31$\,\% at 2 and $+23$\,\% at 2.5). The errors of the thin models, the
-one-fiber model and the CircAdapt sphere grow with the wall ratio; that of
-the CircAdapt sphere with a fixed base goes from $+19$\,\% to $+75$\,\% over
-the nine geometries. The single-beat EDPVR, anchored at the 3D volume at
-20\,mmHg, predicts the filling volume at 30\,mmHg within 1.2\,\% and at
-10\,mmHg within 5.8\,\%. \todo{wall B: three cases still running.}
+filling of the \R{t2.A.ncases} ventricles with wall A by up to
+\R{t2.A.maxabs}\,\% (\cref{fig:lvforward}). At 30\,mmHg the median error of
+the filling volume with a fixed base is \R{t2.A.fixed.med.thinsphere}\,\% for
+the thin sphere, \R{t2.A.fixed.med.thincylinder}\,\% for the thin cylinder,
+\R{t2.A.fixed.med.thicksphere}\,\% for the thick sphere,
+\R{t2.A.fixed.med.onefiber}\,\% for the one-fiber model,
+\R{t2.A.fixed.med.thickcylinder}\,\% for the thick cylinder and
+\R{t2.A.fixed.med.circadapt}\,\% for the CircAdapt sphere. A sliding base makes
+the 3D ventricle more compliant and shifts every error down, to
+\R{t2.A.sliding.med.thinsphere}, \R{t2.A.sliding.med.thincylinder},
+\R{t2.A.sliding.med.thicksphere}, \R{t2.A.sliding.med.onefiber},
+\R{t2.A.sliding.med.thickcylinder} and \R{t2.A.sliding.med.circadapt}\,\%.
+The errors of the thick sphere and thick cylinder change by at most
+\R{t2.A.thick.xspread} percentage points with the wall ratio and fall with
+elongation (thick cylinder with a fixed base, median over the wall ratios:
+\R{t2.A.fixed.thickcylinder.a15}\,\% at aspect 1.5,
+\R{t2.A.fixed.thickcylinder.a20}\,\% at 2 and
+\R{t2.A.fixed.thickcylinder.a25}\,\% at 2.5). The errors of the thin models,
+the one-fiber model and the CircAdapt sphere grow with the wall ratio; that of
+the CircAdapt sphere with a fixed base goes from
+\R{t2.A.fixed.min.circadapt}\,\% to \R{t2.A.fixed.max.circadapt}\,\% over the
+nine geometries. The single-beat EDPVR, anchored at the 3D volume at
+20\,mmHg, predicts the filling volume at 30\,mmHg within
+\R{t2.A.klotz.max30}\,\% and at 10\,mmHg within \R{t2.A.klotz.max10}\,\%.
+\todo{wall B: three cases still running.}
+
+\paragraph{Biventricular heart.} In 3D the right ventricle changes the
+filling of the left one little. Loaded alone, the left cavity of the
+biventricular heart fills within \R{t3.biv.3d.rvwall.max}\,\% of the isolated
+ventricle of the same shape, and the right pressure, a third of the left,
+reduces its filling by \R{t3.biv.3d.rvload.min}--\R{t3.biv.3d.rvload.max}\,\%.
+The models of the left ventricle, which count the septum as left ventricular
+wall, therefore err within \R{t3.biv.lvmodel.diso} percentage points of their
+errors on the isolated ventricle when the left cavity is loaded alone, and
+the right pressure, which they do not see, moves their errors by up to
+\R{t3.biv.lvmodel.dload} points (\cref{fig:biv}c). TriSeg receives the
+measured wall volumes and midwall areas and, for the cut base, the
+non-contractile areas of CircAdapt, \R{t3.biv.dead.lv} and
+\R{t3.biv.dead.rv}\,cm$^2$ for the left and right free walls, of which the
+valve openings are \R{t3.biv.open.lv} and \R{t3.biv.open.rv}\,cm$^2$. Its
+reference state then matches the three measured midwall areas within
+\R{t3.biv.misfit.dead.maxabs}\,\% and has wall thicknesses of
+\R{t3.biv.h.dead.lw}, \R{t3.biv.h.dead.sw} and \R{t3.biv.h.dead.rw}\,mm
+(left free wall, septum, right free wall), against the
+\R{t3.biv.hdesign.lv} and \R{t3.biv.hdesign.rv}\,mm of the design. In the
+four cases its error of the left filling volume at 30\,mmHg is
+\R{t3.biv.lv.dead.min} to \R{t3.biv.lv.dead.max}\,\%, and that of the right
+filling, with both cavities loaded, \R{t3.biv.rv.dead.min} to
+\R{t3.biv.rv.dead.max}\,\% (\cref{fig:biv}a). The
+septum moves too little: with the right cavity unloaded, the 3D septum
+pushes \R{t3.biv.3d.shift.min}--\R{t3.biv.3d.shift.max}\,mL out of it at
+30\,mmHg, and TriSeg \R{t3.biv.shift.dead.min}--\R{t3.biv.shift.dead.max}
+times as much (\cref{fig:biv}b). The closure of the base decides these
+results. Without non-contractile area, the caps that close the cavities are
+\R{t3.biv.misfit.nodead.lo}--\R{t3.biv.misfit.nodead.hi}\,\% larger than the
+measured walls, their walls thinner (\R{t3.biv.h.nodead.lw}\,mm for the left
+free wall), and the error of the left filling becomes
+\R{t3.biv.lv.nodead.min} to \R{t3.biv.lv.nodead.max}\,\%, with
+\R{t3.biv.shift.nodead.min}--\R{t3.biv.shift.nodead.max} times the septal
+shift of the 3D model. With the valve openings alone as non-contractile area,
+the left filling errs by \R{t3.biv.lv.open.min} to \R{t3.biv.lv.open.max}\,\%
+and the septum moves \R{t3.biv.shift.open.min}--\R{t3.biv.shift.open.max}
+times as far as in 3D. None of the three closures gets both the filling and
+the septal shift right. The single-beat EDPVR, anchored at the 3D volume at
+20\,mmHg, predicts the left filling within \R{t3.biv.klotz.maxabs}\,\%.
 
 \begin{figure}[tb]
 \centering
@@ -91,6 +161,22 @@ fixed base above, sliding base below each row, shaded by wall ratio; bars
 mark the medians. The single-beat EDPVR is anchored at the 3D volume at
 20\,mmHg.}
 \label{fig:lvforward}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{biv}
+\caption{Tier 2, idealized biventricular heart, predictions without
+calibration. (a)~Left and right pressure--volume curves with both cavities
+loaded ($P_{RV} = P_{LV}/3$, wall A) from the 3D model and from TriSeg with
+three closures of the cut base: CircAdapt's non-contractile area (valve
+openings and the inner half of the cut wall), the valve openings alone, and
+no non-contractile area. (b)~Volume of the unloaded right cavity against the
+left pressure (wall A): the shift of the septum. (c)~Error of the left
+filling volume at 30\,mmHg in the four cases for TriSeg and the models of
+the left ventricle; filled markers both cavities loaded, open markers the
+left cavity alone.}
+\label{fig:biv}
 \end{figure}
 
 \subsection{Tier 3: patient-specific ventricles}
@@ -106,60 +192,93 @@ left and right ventricular pressures.}
 
 \paragraph{Silicone phantoms.} With the stiffness of the tensile tests and
 nothing calibrated, every reduced model predicts a stiffer ventricle than the
-phantoms show (\cref{fig:phantoms}a). At the highest measured pressure, 24 to
-79\,mmHg, the models reach 32--35\,\% of the measured filling volume (thin
-sphere), 38--43\,\% (thin cylinder), 55--60\,\% (one-fiber), 61--66\,\% (thick
-sphere), 64--70\,\% (CircAdapt sphere) and 82--89\,\% (thick cylinder), each
-range over the four phantoms. Calibrated to the measured points, the
-stiffness factor keeps this order (\cref{fig:phantoms}b). Its posterior
-median relative to the tensile value is 0.34--0.38 for the thin sphere,
-0.41--0.45 for the thin cylinder, 0.57--0.61 for the one-fiber model,
-0.63--0.67 for the thick sphere, 0.66--0.70 for the CircAdapt sphere and
-0.82--0.87 for the thick cylinder. The 95\,\% credible intervals reach 3 to
-6\,\% to either side of the median, and none of the 24 contains the tensile
-value. The inverse
-finite element analysis of Kolawole et al.\ \cite{kolawole23} recovers the
-tensile $C_1$ of the same phantoms to within 6\,\% (ratios 0.99--1.06). The
+phantoms show (\cref{fig:phantoms}a). At the highest measured pressure,
+\R{t4.ph.Ptop.min} to \R{t4.ph.Ptop.max}\,mmHg, the models reach
+\R{t4.ph.fill.thinsphere.min}--\R{t4.ph.fill.thinsphere.max}\,\% of the
+measured filling volume (thin sphere),
+\R{t4.ph.fill.thincylinder.min}--\R{t4.ph.fill.thincylinder.max}\,\% (thin
+cylinder), \R{t4.ph.fill.onefiber.min}--\R{t4.ph.fill.onefiber.max}\,\%
+(one-fiber), \R{t4.ph.fill.thicksphere.min}--\R{t4.ph.fill.thicksphere.max}\,\%
+(thick sphere), \R{t4.ph.fill.circadapt.min}--\R{t4.ph.fill.circadapt.max}\,\%
+(CircAdapt sphere) and
+\R{t4.ph.fill.thickcylinder.min}--\R{t4.ph.fill.thickcylinder.max}\,\% (thick
+cylinder), each range over the \R{t4.ph.n} phantoms. Calibrated to the
+measured points, the stiffness factor keeps this order
+(\cref{fig:phantoms}b). Its posterior median relative to the tensile value is
+\R{t4.ph.c.thinsphere.min}--\R{t4.ph.c.thinsphere.max} for the thin sphere,
+\R{t4.ph.c.thincylinder.min}--\R{t4.ph.c.thincylinder.max} for the thin
+cylinder, \R{t4.ph.c.onefiber.min}--\R{t4.ph.c.onefiber.max} for the
+one-fiber model, \R{t4.ph.c.thicksphere.min}--\R{t4.ph.c.thicksphere.max} for
+the thick sphere, \R{t4.ph.c.circadapt.min}--\R{t4.ph.c.circadapt.max} for the
+CircAdapt sphere and
+\R{t4.ph.c.thickcylinder.min}--\R{t4.ph.c.thickcylinder.max} for the thick
+cylinder. The 95\,\% credible intervals reach \R{t4.ph.ci.min} to
+\R{t4.ph.ci.max}\,\% to either side of the median, and none of the
+\R{t4.ph.nfits} contains the tensile value. The inverse finite element
+analysis of Kolawole et al.\ \cite{kolawole23} recovers the tensile $C_1$ of
+the same phantoms to within \R{t4.ph.invfe.dev}\,\% (ratios
+\R{t4.ph.invfe.min}--\R{t4.ph.invfe.max}). The
 error of the reduced models is therefore systematic: a calibrated reduced
 model returns an apparent stiffness that belongs to the model, and the thin
 sphere puts it at about a third of the material's.
 
 \paragraph{Published curves.} With the exponent of the wall law fixed and
-only the stiffness factor calibrated, the median fit error over the 70
-curves is 1.2 to 1.9\,mmHg, depending on the model (\cref{fig:published}a).
-Calibrating the exponent factor as well brings it to 0.24--0.27\,mmHg, close
-to the 0.21\,mmHg of the exponential EDPVR, which also has two parameters.
-The evidence does not favour one model (\cref{fig:published}b). On 39 of the
-70 curves a one-parameter fit has the highest evidence, though by a median of
-only 0.5 in $\ln Z$ over the best two-parameter fit. Of the other 31, the
-thin sphere has the highest evidence on 10, the CircAdapt sphere on 8, and
-the one-fiber model and the EDPVR on 6 each, with ties counted for every model
-involved. Most of the digitized curves are short (median five points, range
-4--66) and carry the uncertainty of the extraction, which leaves little
-information for a second parameter.
+only the stiffness factor calibrated, the median fit error over the
+\R{t4.pub.n} curves is \R{t4.pub.rmse.c.min} to \R{t4.pub.rmse.c.max}\,mmHg,
+depending on the model (\cref{fig:published}a). Calibrating the exponent
+factor as well brings it to \R{t4.pub.rmse.ck.min}--\R{t4.pub.rmse.ck.max}\,mmHg,
+close to the \R{t4.pub.rmse.ab}\,mmHg of the exponential EDPVR, which also has
+two parameters. The evidence does not favour one model
+(\cref{fig:published}b). On \R{t4.pub.onebest} of the \R{t4.pub.n} curves a
+one-parameter fit has the highest evidence, by a median of
+\R{t4.pub.onebest.gap} in $\ln Z$ over the best two-parameter fit. Of the
+other \R{t4.pub.twobest}, the thin sphere has the highest evidence on
+\R{t4.pub.best.thinsphere}, the CircAdapt sphere on \R{t4.pub.best.circadapt},
+the one-fiber model on \R{t4.pub.best.onefiber} and the EDPVR on
+\R{t4.pub.best.edpvr}, with ties counted for every model involved. Most of the
+digitized curves are short (median \R{t4.pub.npts.med} points, range
+\R{t4.pub.npts.min}--\R{t4.pub.npts.max}) and carry the uncertainty of the
+extraction, which leaves little information for a second parameter.
 
-Calibrated on the points up to 10\,mmHg, nine curves leave enough points to
-test a prediction of the volume at the highest measured pressure
+Calibrated on the points up to 10\,mmHg, \R{t4.low.n} curves leave enough
+points to test a prediction of the volume at the highest measured pressure
 (\cref{fig:published}c). The exponential EDPVR overestimates it by a median
-of 18\,\% of the filling volume, and its 95\,\% predictive interval contains
-the measurement on 5 of the 9 curves. The mechanistic models with two
-parameters have median errors of 0.6 to 4.7\,\% and contain the measurement
-on 7 of 9. Their median absolute errors separate the thick models (thick
-cylinder 4.9\,\%, thick sphere 6.7\,\%, one-fiber 6.9\,\%) from the thin ones
-(thin cylinder 12\,\%, thin sphere 14\,\%), with the CircAdapt sphere in
-between (9.8\,\%).
+of \R{t4.low.edpvr.err}\,\% of the filling volume, and its 95\,\% predictive
+interval contains the measurement on \R{t4.low.edpvr.cov} of the
+\R{t4.low.n} curves. The mechanistic models with two parameters have median
+errors of \R{t4.low.mech.err.min} to \R{t4.low.mech.err.max}\,\% and contain
+the measurement on \R{t4.low.mech.cov} of \R{t4.low.n}. Their median absolute
+errors separate the thick models and the one-fiber model (thick cylinder
+\R{t4.low.abs.thickcylinder}\,\%, thick sphere \R{t4.low.abs.thicksphere}\,\%,
+one-fiber \R{t4.low.abs.onefiber}\,\%) from the thin ones (thin cylinder
+\R{t4.low.abs.thincylinder}\,\%, thin sphere \R{t4.low.abs.thinsphere}\,\%),
+with the CircAdapt sphere in between (\R{t4.low.abs.circadapt}\,\%).
 
 \paragraph{Stiffness from different models.} Each model maps a curve to its
 own stiffness, so we compare the factors calibrated on the same curve. With
 both factors calibrated, the stiffness factor relative to the thick sphere's
-is 0.47 for the thin sphere (10--90\,\% range over the curves 0.41--0.52),
-0.56 for the thin cylinder (0.48--0.60), 0.85 for the one-fiber model
-(0.80--1.01), 0.99 for the CircAdapt sphere (0.92--1.14) and 1.29 for the
-thick cylinder (1.24--1.34), and the exponent factor is 0.74, 0.81, 1.33,
-1.48 and 1.12 times the thick sphere's. These ratios change little from curve
-to curve and agree with the phantoms, where the same ratios of the calibrated
-stiffness are 0.55, 0.66, 0.91, 1.05 and 1.31. With the stiffness factor
-alone they scatter widely, from 0.08 to 0.36 for the thin sphere.
+is \R{t4.ratio.c.thinsphere.median} for the thin sphere (10--90\,\% range over
+the curves \R{t4.ratio.c.thinsphere.q10}--\R{t4.ratio.c.thinsphere.q90}),
+\R{t4.ratio.c.thincylinder.median} for the thin cylinder
+(\R{t4.ratio.c.thincylinder.q10}--\R{t4.ratio.c.thincylinder.q90}),
+\R{t4.ratio.c.onefiber.median} for the one-fiber model
+(\R{t4.ratio.c.onefiber.q10}--\R{t4.ratio.c.onefiber.q90}),
+\R{t4.ratio.c.circadapt.median} for the CircAdapt sphere
+(\R{t4.ratio.c.circadapt.q10}--\R{t4.ratio.c.circadapt.q90}) and
+\R{t4.ratio.c.thickcylinder.median} for the thick cylinder
+(\R{t4.ratio.c.thickcylinder.q10}--\R{t4.ratio.c.thickcylinder.q90}), and the
+exponent factor is \R{t4.ratio.k.thinsphere.median},
+\R{t4.ratio.k.thincylinder.median}, \R{t4.ratio.k.onefiber.median},
+\R{t4.ratio.k.circadapt.median} and \R{t4.ratio.k.thickcylinder.median} times
+the thick sphere's. These ratios change little from curve to curve. On the
+phantoms the same ratios of the calibrated stiffness are
+\R{t4.ratio.ph.thinsphere}, \R{t4.ratio.ph.thincylinder},
+\R{t4.ratio.ph.onefiber}, \R{t4.ratio.ph.circadapt} and
+\R{t4.ratio.ph.thickcylinder}, within the 10--90\,\% ranges of the published
+curves for the one-fiber model, the CircAdapt sphere and the thick cylinder,
+and above them for the two thin models. With the stiffness factor alone they scatter
+widely, from \R{t4.ratio.conly.thinsphere.q10} to
+\R{t4.ratio.conly.thinsphere.q90} for the thin sphere.
 
 \begin{figure}[tb]
 \centering

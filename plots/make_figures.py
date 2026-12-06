@@ -41,7 +41,11 @@ MODEL_STYLE = {
     "thick_cylinder": dict(color="#0072B2", ls="-", lw=1.2, label="thick cylinder"),
     "klotz": dict(color="#999999", ls=":", lw=1.2, label="single-beat EDPVR"),
     "edpvr": dict(color="#999999", ls=":", lw=1.2, label="exponential EDPVR"),
+    "triseg": dict(color="#009E73", ls="-", lw=1.3, label="TriSeg"),
+    "triseg_open": dict(color="#009E73", ls=":", lw=1.2, label="TriSeg, openings only"),
+    "triseg_nodead": dict(color="#009E73", ls="--", lw=1.2, label="TriSeg, no dead area"),
 }
+TRISEG = ["triseg", "triseg_open", "triseg_nodead"]
 ROM_ORDER = ["thin_sphere", "one_fiber", "circadapt", "thick_sphere", "thin_cylinder",
              "thick_cylinder"]
 
@@ -621,9 +625,109 @@ def fig_published():
     return fig, save(fig, "published")
 
 
+def read_tier3():
+    out = {}
+    for name in ("forward", "triseg_curves"):
+        path = os.path.join(RESULTS, "tier3", name + ".csv")
+        if not os.path.exists(path):
+            return None
+        with open(path) as f:
+            rows = list(csv.DictReader(f))
+        for r in rows:
+            for k, v in r.items():
+                try:
+                    r[k] = float(v)
+                except (TypeError, ValueError):
+                    pass
+        out[name] = rows
+    return out
+
+
+def fig_biv(wall="A"):
+    """Idealized biventricular heart (tier 2). a, both cavities loaded
+    (P_RV = P_LV / 3): LV and RV pressure-volume curves of the 3D model and
+    of TriSeg with three closures of the cut base; b, LV loaded alone: the
+    RV volume pushed out by the septum against the LV pressure; c, error of
+    the LV filling volume at 30 mmHg of every model in the four cases (both
+    walls and loads)."""
+    t3 = read_tier3()
+    if not t3:
+        return None
+    cur = [r for r in t3["triseg_curves"] if r["heart"] == "idealized"]
+    fwd = [r for r in t3["forward"] if r["heart"] == "idealized"]
+    if not cur:
+        return None
+    fig = plt.figure(figsize=(FULL, 5.6))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1, 1.05], hspace=0.55, wspace=0.3)
+    a, b, c = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1]), fig.add_subplot(gs[1, :])
+
+    def triseg_curve(m, load):
+        return [r for r in cur if r["model"] == m and r["load"] == load and r["wall"] == wall]
+
+    # a: both loaded
+    meta, d = read_pv(os.path.join(RESULTS, "3d", f"t2_biv_both_{wall}"))
+    V0, V0r = 1e6 * meta["V0_mesh"], 1e6 * meta["V0_rv_mesh"]
+    a.plot(1e6 * d["V"], d["P"] / MMHG, color="black", lw=1.6, label="3D finite elements")
+    a.plot(1e6 * d["V_rv"], d["P_rv"] / MMHG, color="black", lw=1.6)
+    for m in TRISEG:
+        rr, st = triseg_curve(m, "both"), MODEL_STYLE[m]
+        a.plot([V0] + [r["V_lv_mL"] for r in rr], [0.0] + [r["P_lv_mmHg"] for r in rr], color=st["color"],
+               ls=st["ls"], lw=st["lw"], label=st["label"])
+        a.plot([V0r] + [r["V_rv_mL"] for r in rr], [0.0] + [r["P_rv_mmHg"] for r in rr], color=st["color"],
+               ls=st["ls"], lw=st["lw"])
+    a.text(1e6 * d["V"][-1], d["P"][-1] / MMHG, "LV  ", ha="right", va="top", fontsize=8)
+    a.text(1e6 * d["V_rv"][-1], d["P_rv"][-1] / MMHG, " RV", ha="left", va="center", fontsize=8)
+    a.set_xlabel("cavity volume (mL)")
+    a.set_ylabel("cavity pressure (mmHg)")
+    a.set_title(f"Both loaded ($P_{{RV}} = P_{{LV}}/3$), wall {wall}")
+    a.margins(x=0.03, y=0.03)
+    panel_letter(a, "a", dx=-0.16)
+    # b: LV loaded alone, RV volume against the LV pressure
+    meta, d = read_pv(os.path.join(RESULTS, "3d", f"t2_biv_lv_{wall}"))
+    V0r = 1e6 * meta["V0_rv_mesh"]
+    b.plot(1e6 * d["V_rv"], d["P"] / MMHG, color="black", lw=1.6)
+    for m in TRISEG:
+        rr, st = triseg_curve(m, "lv"), MODEL_STYLE[m]
+        b.plot([V0r] + [r["V_rv_mL"] for r in rr], [0.0] + [r["P_lv_mmHg"] for r in rr], color=st["color"],
+               ls=st["ls"], lw=st["lw"])
+    b.set_xlabel("RV volume (mL)")
+    b.set_ylabel("LV pressure (mmHg)")
+    b.set_title(f"LV loaded, RV at zero pressure, wall {wall}")
+    b.margins(x=0.03, y=0.03)
+    panel_letter(b, "b", dx=-0.16)
+    # c: LV filling error at 30 mmHg in the four cases
+    models = TRISEG + ROM_ORDER + ["klotz"]
+    y = np.arange(len(models))[::-1].astype(float)
+    marker = {("both", "A"): "o", ("lv", "A"): "s", ("both", "B"): "^", ("lv", "B"): "D"}
+    for yi, m in zip(y, models):
+        sel = [r for r in fwd if r["model"] == m and r["cavity"] == "lv" and r["P_mmHg"] == 30.0]
+        for r in sel:
+            k = list(marker).index((r["load"], r["wall"]))
+            col = MODEL_STYLE[m]["color"]
+            c.plot(100 * r["err_dV"], yi + 0.13 * (k - 1.5), marker[(r["load"], r["wall"])], ms=3.4, color=col,
+                   mfc="white" if r["load"] == "lv" else col, mew=0.9)
+    c.axvline(0.0, color="black", lw=0.8)
+    c.set_yticks(y)
+    c.set_yticklabels([MODEL_STYLE[m]["label"] for m in models])
+    c.tick_params(axis="y", length=0)
+    c.spines["left"].set_visible(False)
+    c.set_ylim(-0.6, len(models) - 0.4)
+    c.set_xlabel("error of the LV filling volume at 30 mmHg (%)")
+    c.set_title("All four cases (walls A and B, both loaded and LV loaded)")
+    panel_letter(c, "c", dx=-0.2)
+    handles, labels = a.get_legend_handles_labels()
+    hm = [c.plot([], [], marker[k], ms=3.4, color="0.3", mfc="white" if k[0] == "lv" else "0.3")[0]
+          for k in marker]
+    lm = [f"{'both' if k[0] == 'both' else 'LV'} loaded, wall {k[1]}" for k in marker]
+    fig.legend(handles + hm, labels + lm, loc="lower center", ncol=4, handlelength=2.2, columnspacing=1.2,
+               bbox_to_anchor=(0.5, 0.0))
+    fig.subplots_adjust(left=0.2, right=0.98, top=0.95, bottom=0.17)
+    return fig, save(fig, "biv")
+
+
 FIGURES_BY_GROUP = {
     "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
-    "tier2": [fig_lv_forward, fig_lv_inference],  # idealized left ventricles
+    "tier2": [fig_lv_forward, fig_lv_inference, fig_biv],  # idealized left ventricles and BiV heart
     "tier3": [],              # patient-specific ventricles
     "tier4": [fig_phantoms, fig_published],  # experiments
 }

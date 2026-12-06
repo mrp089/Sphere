@@ -31,9 +31,10 @@ with the volumes and the errors
     err_dV = (V_rom - V_3D) / (V_3D - V0)    (relative to the 3D filling)
     dV_mL  = V_rom - V_3D                    (for the RV of LV-only loading,
                                               whose filling is small)
-and results/tier3/triseg_reference.csv with the TriSeg reference composites
-of every heart (misfit of the measured midwall areas, wall thickness, dead
-areas).
+results/tier3/triseg_reference.csv with the TriSeg reference composites of
+every heart (misfit of the measured midwall areas, wall thickness, dead
+areas), and results/tier3/triseg_curves.csv with the TriSeg volumes at every
+1 mmHg of LV pressure (the RV pressure in the ratio of the case).
 """
 import csv
 import glob
@@ -140,13 +141,20 @@ def case_rows(d):
     else:
         print(f"{s['name']}: no dead areas, TriSeg without them only")
     refs = []
+    curves = []
+    fine = np.arange(1.0, P3.max() / M.MMHG * (1 + 1e-9) + 1e-9, 1.0)   # 1 mmHg steps, the levels among them
     for model, dead in variants:
         ref = triseg_reference(geo, dead)
         try:
-            V = triseg.volumes_at(ref, s["material"], Pl, Pr)
+            Vf = triseg.volumes_at(ref, s["material"], fine * M.MMHG, ratio * fine * M.MMHG)
         except RuntimeError as e:
             print(f"{s['name']}: {model} failed ({e})")
-            V = np.full((len(levels), 2), np.nan)
+            Vf = np.full((len(fine), 2), np.nan)
+        for p, v in zip(fine, Vf):
+            curves.append(dict(case=s["name"], heart=base["heart"], wall=base["wall"], load=base["load"],
+                               model=model, P_lv_mmHg=p, P_rv_mmHg=ratio * p, V_lv_mL=1e6 * v[0],
+                               V_rv_mL=1e6 * v[1]))
+        V = np.array([Vf[int(np.argmin(np.abs(fine - lv)))] for lv in levels])
         for k, lv in enumerate(levels):
             for cav, v3, v, v0 in (("lv", V3_lv[k], V[k, 0], V0), ("rv", V3_rv[k], V[k, 1], V0r)):
                 rows.append(dict(base, cavity=cav, model=model, P_mmHg=lv, V3D_mL=1e6 * v3,
@@ -156,21 +164,22 @@ def case_rows(d):
                          **{f"misfit_{n}": ref["area_misfit"][i] for i, n in enumerate(("lw", "sw", "rw"))},
                          **{f"h_{n}_mm": 1e3 * ref["h"][i] for i, n in enumerate(("lw", "sw", "rw"))},
                          A_dead_lw_cm2=1e4 * dead[0], A_dead_rw_cm2=1e4 * dead[1]))
-    return rows, refs
+    return rows, refs, curves
 
 
 def main():
-    rows, refs = [], []
+    rows, refs, curves = [], [], []
     for d in sorted(glob.glob(os.path.join(RES3D, "t3_*")) + glob.glob(os.path.join(RES3D, "t2_biv_*"))):
         if os.path.exists(os.path.join(d, "pv.csv")):
-            r, ref = case_rows(d)
+            r, ref, cu = case_rows(d)
             rows += r
             refs += ref
+            curves += cu
     if not rows:
         print("no biventricular 3D results")
         return
     os.makedirs(OUT, exist_ok=True)
-    for name, data in (("forward.csv", rows), ("triseg_reference.csv", refs)):
+    for name, data in (("forward.csv", rows), ("triseg_reference.csv", refs), ("triseg_curves.csv", curves)):
         with open(os.path.join(OUT, name), "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(data[0]))
             w.writeheader()

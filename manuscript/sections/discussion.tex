@@ -1,17 +1,149 @@
 \section{Discussion}
 \label{sec:discussion}
 
-\todo{Where the models succeed and where they fail, with the numbers of
-\cref{sec:results}: (i) what fixes the error of each model (wall thickness,
-shape, base, fibers); (ii) what an inferred stiffness means, and how much of it
-is geometry; (iii) identifiability of $a$, $b$ and $V_0$ from pressure--volume
-data alone; (iv) model evidence against forward accuracy; (v) the cost of each
-model in a closed-loop simulation and in an inverse problem.}
+\paragraph{What sets the error of a reduced model.} Given the wall law of the
+3D model and its cavity and wall volumes, no reduced model predicts the
+filling of all \R{t2.A.ncases} idealized ventricles with wall A within
+10\,\%; the thick sphere, the best by this measure, misses one by
+\R{t2.A.minmaxabs}\,\% (\cref{sec:tier2}). The median errors of the six
+models range from \R{t2.A.fixed.med.lo} to \R{t2.A.fixed.med.hi}\,\% with a
+fixed base and from \R{t2.A.sliding.med.lo} to \R{t2.A.sliding.med.hi}\,\%
+with a sliding one. The errors have two sources. The first is the
+representation of the wall, which each model shows on the geometry it
+assumes (\cref{sec:tier1}). With an exponential wall law the inner layers of
+a thick wall stretch most and carry most of the load, while the outer layers
+add little. The thin models, membranes that stretch the whole wall like the
+endocardium, are too stiff: on their own geometry at $\Vw/V_0 = 2$, their error of the
+filling volume is \R{t1.own.thinsphere.x2}\,\% (thin sphere) and
+\R{t1.own.thincylinder.x2}\,\% (thin cylinder). The one-point models give the
+whole wall the stretch of a single surface inside it and are too compliant,
+with errors of \R{t1.own.onefiber.x2}\,\% (one-fiber) and
+\R{t1.own.circadapt.x2}\,\% (CircAdapt sphere). Both errors grow with the
+wall ratio. The second source is the shape and the base, which the thick
+models, exact on their own geometry, show alone. With a fixed base they are
+too compliant in all nine ventricles, by medians of
+\R{t2.A.fixed.med.thicksphere}\,\% (thick sphere) and
+\R{t2.A.fixed.med.thickcylinder}\,\% (thick cylinder), because the 3D
+ventricle is held at its base and closed at its apex, which neither a sphere
+nor an infinite cylinder represents. This part depends on the shape and the
+base but hardly on the wall ratio: the errors of the thick models change by
+at most \R{t2.A.thick.xspread} percentage points with the wall ratio, the
+thick cylinder goes from \R{t2.A.fixed.thickcylinder.a15}\,\% at aspect 1.5
+to \R{t2.A.fixed.thickcylinder.a25}\,\% at aspect 2.5, and a sliding base
+lowers the error of every model, by a median of \R{t2.A.slide.lo} to
+\R{t2.A.slide.hi} points depending on the model and by at least
+\R{t2.A.slide.min} points in every ventricle. With a sliding base the thick
+sphere becomes too stiff in all nine ventricles (median
+\R{t2.A.sliding.med.thicksphere}\,\%), and the thick cylinder stays too
+compliant (\R{t2.A.sliding.med.thickcylinder}\,\%). In every ventricle the
+spherical models keep the order they have on the sphere, and the thin
+cylinder stays below the thick one: the representation of the wall shifts
+each model against the thick model of its shape. The base condition of the
+3D model moves the errors at least as much as the choice between the two
+thick models, whose medians differ by
+\R{t2.A.fixed.thickgap} points with a fixed base and by
+\R{t2.A.sliding.thickgap} with a sliding one. \todo{Fibers (wall B), once
+the three wall-B cases are complete.}
+
+The single-beat EDPVR does not compete on the same terms. Anchored at the 3D
+volume at 20\,mmHg, it reproduces the 3D filling volume within
+\R{t2.A.klotz.max1030}\,\% between 10 and 30\,mmHg. Both walls give a
+sphere close to the normalized human curve on which it is built
+(\cref{sec:materials}), and the anchor carries the information about geometry and stiffness that the
+mechanistic models have to derive. It cannot predict the response to a
+change of wall properties or geometry, which is what the mechanistic models
+are used for.
+
+\paragraph{The coupled ventricles.} In the idealized biventricular heart the
+right free wall reduces the filling of the left ventricle by
+\R{t3.biv.3d.rvwall.max}\,\%, and a right pressure of a third of the left by
+another \R{t3.biv.3d.rvload.min}--\R{t3.biv.3d.rvload.max}\,\%. The models of
+the left ventricle, which leave the right one out, therefore keep the errors
+they have on the isolated ventricle, within \R{t3.biv.lvmodel.diso} points
+with the left cavity loaded alone and within \R{t3.biv.lvmodel.dboth} points
+with both loaded. TriSeg, which couples the two, depends on how the cut base
+is closed, which CircAdapt settles for the intact heart by giving its free
+walls the valve orifices as non-contractile area. Closed this way, with the
+openings and the inner half of the cut wall as non-contractile area, TriSeg
+matches the measured walls, and its error of the left filling is
+\R{t3.biv.lv.dead.min} to \R{t3.biv.lv.dead.max}\,\%, but its septum moves
+only \R{t3.biv.shift.dead.min}--\R{t3.biv.shift.dead.max} times as far as in
+3D. Without this area the walls must close the cavities by themselves and
+become too large and thin, and the error of the left filling becomes
+\R{t3.biv.lv.nodead.min} to \R{t3.biv.lv.nodead.max}\,\%. Over the three
+closures the septal shift ranges from \R{t3.biv.shift.dead.min} to
+\R{t3.biv.shift.nodead.max} times that of the 3D model, an uncertainty that
+comes from the geometric mapping alone, before any calibration. Ventricular
+interaction predicted by TriSeg on an imaged heart should be read with this
+range in mind. \todo{Patients of tier 3.}
+
+\paragraph{What a calibrated stiffness means.} Because the forward errors are
+systematic, calibration moves them into the material parameters. The
+phantoms show the size of the shift. The inverse finite element analysis of
+Kolawole et al.\ \cite{kolawole23} recovers the tensile stiffness of the
+silicone within \R{t4.ph.invfe.dev}\,\%, whereas the reduced models return
+\R{t4.ph.c.all.min} to \R{t4.ph.c.all.max}\,\% of it, and none of their
+\R{t4.ph.nfits} credible intervals contains the tensile value. The stiffness
+inferred with a reduced model is a property of the model and the geometry
+together. It is usable all the same, because the ratios between the
+stiffness factors that different models assign to the same curve vary little
+from curve to curve: over the \R{t4.pub.n} published curves, their 10th and
+90th percentiles lie within \R{t4.ratio.dev.max}\,\% of the median for every
+model. On the phantoms, whose geometry and material differ from those of
+hearts, the ratios of the one-fiber model, the CircAdapt sphere and the thick
+cylinder fall within these ranges, and those of the two thin models above
+them (\cref{sec:tier4}). A stiffness from one reduced model can therefore be
+converted into that of another by a nearly fixed factor, while a comparison
+of stiffness values from different models, or between a reduced model and a
+3D model or a tissue test, compares models rather than tissues.
+
+\paragraph{What a pressure--volume curve identifies.} On most published
+curves a second material parameter is not supported by the data: a
+one-parameter fit has the highest evidence on \R{t4.pub.onebest} of the
+\R{t4.pub.n} curves. With the exponent fixed, however, each model absorbs the
+curvature of a curve in its stiffness factor in its own way, and the ratios
+between models scatter: their 90th percentile is
+\R{t4.ratio.conly.spread.min} to \R{t4.ratio.conly.spread.max} times the
+10th, depending on the model. The curves are short, and the uncertainty of
+their extraction is large compared to the curvature that would separate the
+stiffness factor from the exponent. When the exponent is calibrated as well,
+the mechanistic models extrapolate from 10\,mmHg to the highest measured
+pressure of the \R{t4.low.n} curves long enough for this test with median
+errors of \R{t4.low.mech.err.min} to \R{t4.low.mech.err.max}\,\% of the
+filling volume, against \R{t4.low.edpvr.err}\,\% for the EDPVR. The thick
+models and the one-fiber model extrapolate better than the thin ones, with
+median absolute errors of \R{t4.low.abs.thickcylinder} to
+\R{t4.low.abs.onefiber}\,\% against \R{t4.low.abs.thincylinder} and
+\R{t4.low.abs.thinsphere}\,\%. \todo{Tier 2 inference: the calibrated
+stiffness of each model on the idealized ventricles, its posterior width,
+and the error of the calibrated models at pressures above the data.}
+
+\paragraph{Model evidence and forward accuracy.} The evidence ranks the models
+by how well they fit a curve, not by whether their parameters mean what they
+should. On the published curves it does not separate the models, while the
+idealized ventricles and the phantoms separate them clearly by forward
+accuracy and by the stiffness they infer. A model choice based on the fit to
+a single pressure--volume curve therefore says little about the model's
+value for predicting a different state. \todo{Check against tier 2
+inference.}
+
+\paragraph{Cost.} \todo{Wall time per pressure--volume curve and per
+posterior, from the tier 2 inference runs.}
 
 \paragraph{Limitations.} This paper covers passive mechanics only. The 3D
 models of tiers 2 and 3 share the simplifications of the reduced models in
-their material (no residual stress, no viscosity) and take the imaged geometry
-of tier 3 as unloaded. The base boundary condition of a 3D model changes its
-global response \cite{peirlinck19}, and a reduced model cannot represent it;
-\todo{base sensitivity study}. The pericardium and the right ventricle of the
-left-ventricular models are left out. \todo{further limitations}
+their material (no residual stress, no viscosity) and take the imaged
+geometry of tier 3 as unloaded. The base boundary condition of a 3D model
+changes its global response \cite{peirlinck19}, and a reduced model cannot
+represent it; the two base conditions of tier 2 bracket its effect. The
+pericardium is left out, and so are the right ventricle in the
+left-ventricular models and the epicardial fat of the in vivo heart. The
+fibers of the patient meshes follow the rule of the idealized meshes instead
+of the published fields, so that the patients differ from the idealized
+ventricles in shape alone. The 3D meshes of tier 3 are straight-sided at
+\R{lim.straight.h}\,mm; on the ellipsoids of tier 2 such meshes enclose
+\R{lim.straight.min} to \R{lim.straight.max}\,\% less cavity volume than the
+smooth surface. As the reduced models take their volumes from the same
+meshes, this changes the geometry compared, not the comparison. The
+published curves of tier 4 were digitized from figures, and their extraction
+uncertainty limits what they can identify.

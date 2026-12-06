@@ -153,15 +153,31 @@ sizes from 4 to 1.4\,mm and with 80 and 160 steps. Problem 2 of Land et al.\
 the isotropic Guccione law ($c = 10$\,kPa, $b_f = b_t = b_{fs} = 1$) to
 10\,kPa, verifies the solver against the published solutions at mesh sizes of
 2, 1.4 and 1\,mm, and gives a first comparison of the reduced models on a
-non-spherical, constrained ventricle.
+non-spherical, constrained ventricle. The reduced models are also inflated
+on the geometry they assume, the spherical models on a sphere and the thin
+cylinder on a closed cylinder, with wall A and $\Vw/V_0 = 1$, 2 and 3 to
+30\,mmHg, against the exact thick sphere and the thick cylinder.
 
-\paragraph{Tier 2: idealized left ventricles.} Truncated ellipsoids of the
+\paragraph{Tier 2: idealized ventricles.} Truncated ellipsoids of the
 family of Land et al.\ \cite{land15} with an unloaded cavity of 50\,mL span
 the ratio of long to short semi-axis (1.5, 2 and 2.5) and the wall ratio
 $\Vw/V_0$ (1, 2 and 3), with a wall of uniform thickness and the base plane at
 0.3 times the long semi-axis of the cavity above the equator. Each of the nine
 geometries is inflated to 30\,mmHg with walls A and B and a fixed and a
-sliding base, 36 cases in all. The 3D solutions give the ground truth.
+sliding base, 36 cases in all. The mesh size is the wall thickness over 3.5,
+at most 3\,mm (\R{t2.h.min} to \R{t2.h.max}\,mm, \R{t2.cells.min} to
+\R{t2.cells.max} elements). An idealized biventricular heart adds a right
+ventricle to the ellipsoid of aspect 2 and $\Vw/V_0 = 2$. Its cavity is the
+part outside the left ventricular epicardium of an ellipsoid centered on the
+equator 18\,mm from the long axis, with semi-axes of 26.5\,mm in the direction
+of this offset, 38\,mm across it and 44\,mm along the long axis
+(\R{t2.biv.V0rv}\,mL unloaded); its free wall is 4\,mm thick, and the base
+plane cuts both ventricles. Meshed at \R{t2.biv.h}\,mm (\R{t2.biv.cells}
+elements), with fibers by the same rule, it is inflated with walls A and B
+and the base fixed, once with both cavity pressures, the right one a third
+of the left, and once with the left pressure alone and the right cavity at
+zero pressure, which isolates the shift of the septum. The 3D solutions give
+the ground truth.
 
 \paragraph{Tier 3: patient-specific ventricles.} The cohort combines
 four-chamber meshes from computed tomography of three patients with heart
@@ -212,9 +228,9 @@ stiffness.
 \toprule
 Tier & Geometry & Ground truth & Question \\
 \midrule
-1 Verification & sphere, closed cylinder & 3D finite elements & does each model reproduce its own geometry? \\
-2 Idealized LV & truncated prolate spheroids & 3D finite elements & how large are the errors, and which geometric features cause them? \\
-3 Patient-specific & CT-based ventricles & 3D finite elements & do the errors of tier 2 carry over to real anatomy? \\
+1 Verification & sphere, closed cylinder, ellipsoid of Land et al. & exact solutions, published solutions & does each model reproduce its own geometry? \\
+2 Idealized & truncated prolate spheroids, one biventricular heart & 3D finite elements & how large are the errors, and which geometric features cause them? \\
+3 Patient-specific & imaged biventricular geometries & 3D finite elements & do the errors of tier 2 carry over to real anatomy? \\
 4 Experiments & phantoms, ex vivo hearts & measured pressure and volume & do the models describe and predict real data? \\
 \bottomrule
 \end{tabularx}
