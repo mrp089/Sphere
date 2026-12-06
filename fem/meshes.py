@@ -63,20 +63,25 @@ def sphere_octant(Ri, Re, h, order=2):
     box = occ.addBox(0, 0, 0, 2 * Re, 2 * Re, 2 * Re)
     vol, _ = occ.intersect(shell, [(3, box)])
     occ.synchronize()
+    # planar faces by their center; of the two spherical patches the
+    # endocardium has the smaller area (the center of mass of a patch lies
+    # inside its sphere, so a radius threshold fails for thin walls)
     groups = {"endo": [], "epi": [], "x0": [], "y0": [], "z0": []}
+    curved = []
     for dim, tag in gmsh.model.getBoundary(vol, oriented=False):
         c = gmsh.model.occ.getCenterOfMass(dim, tag)
-        r = np.linalg.norm(c)
         if abs(c[0]) < 1e-9 * Re:
             groups["x0"].append(tag)
         elif abs(c[1]) < 1e-9 * Re:
             groups["y0"].append(tag)
         elif abs(c[2]) < 1e-9 * Re:
             groups["z0"].append(tag)
-        elif r < 0.5 * (Ri + Re):
-            groups["endo"].append(tag)
         else:
-            groups["epi"].append(tag)
+            curved.append((occ.getMass(dim, tag), tag))
+    assert len(curved) == 2, curved
+    curved.sort()
+    groups["endo"].append(curved[0][1])
+    groups["epi"].append(curved[1][1])
     ptags = {n: gmsh.model.addPhysicalGroup(2, t) for n, t in groups.items()}
     gmsh.model.addPhysicalGroup(3, [t for _, t in vol])
     gmsh.option.setNumber("Mesh.MeshSizeMin", h)
