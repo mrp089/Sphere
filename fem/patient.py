@@ -31,9 +31,9 @@ def _units(points):
 
 
 def read_mesh(path, tag_name=None, scale=None):
-    """Tetrahedra, element tags and any element fibers of a mesh file:
-    legacy VTK (.vtk), VTK XML (.vtu), EnSight (.case) or a CARP prefix
-    (.pts/.elem/.lon). Returns dict(points [m], tets (E,4), tags (E,),
+    """Tetrahedra (the corners of quadratic ones), element tags and any
+    element fibers of a mesh file: legacy VTK (.vtk), VTK XML (.vtu), EnSight
+    (.case) or a CARP prefix (.pts/.elem/.lon). Returns dict(points [m], tets (E,4), tags (E,),
     cell {name: (E,k) array of the other element arrays}, point {name: ...})."""
     if os.path.exists(path + ".elem"):
         return _read_carp(path, scale)
@@ -74,7 +74,7 @@ def read_mesh(path, tag_name=None, scale=None):
     types = vtk_to_numpy(g.GetCellTypesArray())
     offs = vtk_to_numpy(g.GetCells().GetOffsetsArray())
     conn = vtk_to_numpy(g.GetCells().GetConnectivityArray())
-    tet_ids = np.flatnonzero(types == 10)
+    tet_ids = np.flatnonzero((types == 10) | (types == 24))   # linear or quadratic: corners first
     tets = np.stack([conn[offs[tet_ids] + k] for k in range(4)], 1)
     cell, point = {}, {}
     for data, store, sel in ((g.GetCellData(), cell, tet_ids), (g.GetPointData(), point, None)):
