@@ -1,0 +1,438 @@
+"""Ventricles of patient-specific four-chamber or biventricular meshes.
+
+From a tetrahedral mesh with element tags (the four-chamber meshes of
+Strocchi et al. 2020 and Rodero et al. 2021, the biventricular meshes of
+Ugurlu et al. 2025, or any tagged mesh), the left and right ventricular
+myocardium is cut out at its interface with the other tags, its boundary is
+classified into the left and right endocardium, the epicardium and the base,
+and the ventricles are remeshed with gmsh at a uniform size as straight-sided
+quadratic tetrahedra for svMultiPhysics. Fibers follow the same rule as in
+the idealized meshes (helix angle linear across the wall); the reduced-model
+geometry (cavity and wall volumes, the septum and the midwall areas of
+TriSeg) is measured on the new mesh.
+"""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from meshes import boundary_faces  # noqa: E402
+from post import capped_volume  # noqa: E402
+
+
+# --- reading ------------------------------------------------------------------
+
+def _units(points):
+    """Scale to m from the extent of a heart (about 0.1 m): um, mm or m."""
+    ext = np.ptp(points, axis=0).max()
+    return 1e-6 if ext > 1e4 else 1e-3 if ext > 10.0 else 1.0
+
+
+def read_mesh(path, tag_name=None, scale=None):
+    """Tetrahedra, element tags and any element fibers of a mesh file:
+    legacy VTK (.vtk), VTK XML (.vtu), EnSight (.case) or a CARP prefix
+    (.pts/.elem/.lon). Returns dict(points [m], tets (E,4), tags (E,),
+    cell {name: (E,k) array of the other element arrays}, point {name: ...})."""
+    if os.path.exists(path + ".elem"):
+        return _read_carp(path, scale)
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+    if path.endswith(".case"):
+        from vtkmodules.vtkIOEnSight import vtkGenericEnSightReader
+        from vtkmodules.vtkFiltersCore import vtkAppendFilter
+        r = vtkGenericEnSightReader()
+        r.SetCaseFileName(path)
+        r.ReadAllVariablesOn()
+        r.Update()
+        out = r.GetOutput()
+        app = vtkAppendFilter()
+        app.MergePointsOn()
+        it = out.NewIterator()
+        it.InitTraversal()
+        while not it.IsDoneWithTraversal():
+            app.AddInputData(it.GetCurrentDataObject())
+            it.GoToNextItem()
+        app.Update()
+        g = app.GetOutput()
+    elif path.endswith(".vtu"):
+        from vtkmodules.vtkIOXML import vtkXMLUnstructuredGridReader
+        r = vtkXMLUnstructuredGridReader()
+        r.SetFileName(path)
+        r.Update()
+        g = r.GetOutput()
+    else:
+        from vtkmodules.vtkIOLegacy import vtkUnstructuredGridReader
+        r = vtkUnstructuredGridReader()
+        r.SetFileName(path)
+        r.ReadAllScalarsOn()
+        r.ReadAllVectorsOn()
+        r.ReadAllFieldsOn()
+        r.Update()
+        g = r.GetOutput()
+    pts = vtk_to_numpy(g.GetPoints().GetData()).astype(float)
+    types = vtk_to_numpy(g.GetCellTypesArray())
+    offs = vtk_to_numpy(g.GetCells().GetOffsetsArray())
+    conn = vtk_to_numpy(g.GetCells().GetConnectivityArray())
+    tet_ids = np.flatnonzero(types == 10)
+    tets = np.stack([conn[offs[tet_ids] + k] for k in range(4)], 1)
+    cell, point = {}, {}
+    for data, store, sel in ((g.GetCellData(), cell, tet_ids), (g.GetPointData(), point, None)):
+        for i in range(data.GetNumberOfArrays()):
+            a = data.GetArray(i)
+            if a is None:
+                continue
+            v = vtk_to_numpy(a)
+            store[a.GetName() or f"array{i}"] = v[sel] if sel is not None else v
+    tags = _pick_tags(cell, tag_name)
+    s = _units(pts) if scale is None else scale
+    return dict(points=pts * s, tets=tets.astype(np.int64), tags=tags, cell=cell, point=point, scale=s)
+
+
+def _pick_tags(cell, tag_name):
+    if tag_name is not None:
+        return np.asarray(cell.pop(tag_name)).ravel().astype(int)
+    for name in list(cell):
+        v = np.asarray(cell[name])
+        if v.ndim == 1 or v.shape[1] == 1:
+            v = v.ravel()
+            if np.all(np.abs(v - np.round(v)) < 1e-9) and 1 < len(np.unique(v)) < 100:
+                cell.pop(name)
+                return np.round(v).astype(int)
+    raise ValueError(f"no element tag array among {list(cell)}")
+
+
+def _read_carp(prefix, scale=None):
+    with open(prefix + ".pts") as f:
+        n = int(f.readline())
+        pts = np.loadtxt(f, max_rows=n)
+    tets, tags = [], []
+    with open(prefix + ".elem") as f:
+        ne = int(f.readline())
+        for _ in range(ne):
+            p = f.readline().split()
+            if p[0] != "Tt":
+                raise ValueError(f"element type {p[0]} in {prefix}.elem")
+            tets.append([int(v) for v in p[1:5]])
+            tags.append(int(p[5]))
+    cell = {}
+    if os.path.exists(prefix + ".lon"):
+        with open(prefix + ".lon") as f:
+            first = f.readline().split()
+            lon = np.loadtxt(f) if len(first) == 1 else np.vstack([np.array(first, float), np.loadtxt(f)])
+        cell["fiber"] = lon[:, :3]
+        if lon.shape[1] >= 6:
+            cell["sheet"] = lon[:, 3:6]
+    s = _units(pts) if scale is None else scale
+    return dict(points=pts * s, tets=np.array(tets, np.int64), tags=np.array(tags), cell=cell,
+                point={}, scale=s)
+
+
+# --- cutting out the ventricles ----------------------------------------------
+
+def _components(tri):
+    """Connected components of a triangle set by shared edges."""
+    e = np.concatenate([np.sort(tri[:, [i, (i + 1) % 3]], axis=1) for i in range(3)])
+    owner = np.tile(np.arange(len(tri)), 3)
+    _, inv = np.unique(e, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    order = np.argsort(inv, kind="stable")
+    parent = np.arange(len(tri))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    same = inv[order][1:] == inv[order][:-1]
+    for a, b in zip(owner[order][:-1][same], owner[order][1:][same]):
+        ra, rb = find(a), find(b)
+        if ra != rb:
+            parent[ra] = rb
+    roots = np.array([find(i) for i in range(len(tri))])
+    return np.unique(roots, return_inverse=True)[1].ravel()
+
+
+def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
+    """Boundary of the ventricular myocardium as triangles of the input mesh,
+    oriented out of the myocardium, with labels: base (faces shared with an
+    element of another tag, or those flagged by base_mask(centroids) for a
+    mesh of the ventricles alone), and among the free faces split into
+    connected components the epicardium (largest), the left endocardium
+    (the large component with the largest share of left ventricular
+    elements) and the right endocardium (the next largest of the others)."""
+    pts, tets, tags = mesh["points"], mesh["tets"], mesh["tags"]
+    is_lv, is_rv = np.isin(tags, lv_tags), np.isin(tags, rv_tags)
+    vent = is_lv | is_rv
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    opp_local = np.array([3, 2, 0, 1])
+    faces = np.concatenate([tets[:, f] for f in lf])
+    opp = np.concatenate([tets[:, o] for o in opp_local])
+    owner = np.tile(np.arange(len(tets)), 4)
+    key = np.sort(faces, axis=1)
+    _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    inv = inv.ravel()
+    nvent = np.bincount(inv, weights=vent[owner].astype(float), minlength=cnt.size)
+    sel = vent[owner] & (nvent[inv] == 1)
+    tri, par, opp = faces[sel], owner[sel], opp[sel]
+    base = (cnt[inv] == 2)[sel]
+    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
+    flip = np.einsum("ij,ij->i", np.cross(b - a, c - a), pts[opp] - a) > 0.0
+    tri[flip] = tri[flip][:, [0, 2, 1]]
+    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
+    area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    if base_mask is not None:
+        base |= base_mask((a + b + c) / 3.0)
+    label = np.where(base, "base", "epi").astype(object)
+    free = np.flatnonzero(~base)
+    comp = _components(tri[free])
+    carea = np.bincount(comp, weights=area[free])
+    order = np.argsort(carea)[::-1]
+    region = np.where(is_lv[par], 1, 2)
+    lv_frac = np.bincount(comp, weights=(region[free] == 1).astype(float)) / np.bincount(comp)
+    big = [k for k in order[1:] if carea[k] > 1e-3 * carea[order[0]]]
+    if len(big) < 2:
+        raise ValueError(f"free boundary components (areas) {carea[order][:5]}: expected epi, LV and RV endocardium")
+    lv = max(big, key=lambda k: lv_frac[k])
+    rv = max((k for k in big if k != lv), key=lambda k: carea[k])
+    lab = label[free]
+    lab[comp == lv] = "lv_endo"
+    lab[comp == rv] = "rv_endo"
+    label[free] = lab
+    return dict(points=pts, tri=tri, label=label, parent=par, region=region,
+                component_areas=carea[order][:6].tolist(),
+                component_lv_share=lv_frac[order][:6].tolist())
+
+
+# --- remeshing ----------------------------------------------------------------
+
+def _write_stl(path, pts, tri):
+    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
+    n = np.cross(b - a, c - a)
+    n /= np.linalg.norm(n, axis=1)[:, None] + 1e-300
+    with open(path, "w") as f:
+        f.write("solid v\n")
+        for k in range(len(tri)):
+            f.write(" facet normal %.9e %.9e %.9e\n  outer loop\n" % tuple(n[k]))
+            for p in (a[k], b[k], c[k]):
+                f.write("   vertex %.12e %.12e %.12e\n" % tuple(p))
+            f.write("  endloop\n endfacet\n")
+        f.write("endsolid v\n")
+
+
+def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,)):
+    """Remesh the ventricles inside their boundary with gmsh (the boundary
+    reparametrized by classifySurfaces and createGeometry, then filled with
+    tetrahedra of size h, straight-sided quadratic for order 2); faces of the
+    new mesh take the label of the nearest old boundary triangle, elements
+    the region (1 LV, 2 RV) of the nearest old ventricular element."""
+    import tempfile
+    import gmsh
+    from scipy.spatial import cKDTree
+    pts, tri = surface["points"], surface["tri"]
+    used = np.unique(tri)
+    remap = -np.ones(len(pts), int)
+    remap[used] = np.arange(len(used))
+    with tempfile.TemporaryDirectory() as tmp:
+        stl = os.path.join(tmp, "ventricles.stl")
+        _write_stl(stl, pts[used], remap[tri])
+        gmsh.initialize()
+        try:
+            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.merge(stl)
+            gmsh.model.mesh.classifySurfaces(np.radians(angle), True, True, np.pi)
+            gmsh.model.mesh.createGeometry()
+            loop = gmsh.model.geo.addSurfaceLoop([t for _, t in gmsh.model.getEntities(2)])
+            gmsh.model.geo.addVolume([loop])
+            gmsh.model.geo.synchronize()
+            gmsh.option.setNumber("Mesh.MeshSizeMin", h)
+            gmsh.option.setNumber("Mesh.MeshSizeMax", h)
+            gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+            gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+            gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
+            gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+            gmsh.model.mesh.generate(3)
+            gmsh.model.mesh.optimize("Netgen")
+            if order == 2:
+                gmsh.option.setNumber("Mesh.SecondOrderLinear", 1)  # straight sides (see meshes.biv_idealized)
+                gmsh.model.mesh.setOrder(2)
+            tags_n, coords, _ = gmsh.model.mesh.getNodes()
+            X = np.zeros((int(tags_n.max()) + 1, 3))
+            X[tags_n.astype(int)] = coords.reshape(-1, 3)
+            et, _, en = gmsh.model.mesh.getElements(3)
+            nn = 10 if order == 2 else 4
+            tet = en[list(et).index(11 if order == 2 else 4)].reshape(-1, nn).astype(int)
+        finally:
+            gmsh.finalize()
+    if order == 2:
+        tet = tet[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
+    usedn = np.unique(tet)
+    rmp = -np.ones(len(X), int)
+    rmp[usedn] = np.arange(len(usedn))
+    X, tet = X[usedn], rmp[tet]
+    conn, parent, _, area, cen = boundary_faces(X, tet)
+    old = pts[tri].mean(axis=1)
+    _, j = cKDTree(old).query(cen)
+    label = surface["label"][j]
+    faces = {n: (conn[label == n], parent[label == n]) for n in ("lv_endo", "rv_endo", "epi", "base")}
+    vent = np.flatnonzero(np.isin(mesh["tags"], np.unique(mesh["tags"][surface["parent"]])))
+    old_tc = mesh["points"][mesh["tets"][vent]].mean(axis=1)
+    _, jj = cKDTree(old_tc).query(X[tet[:, :4]].mean(axis=1))
+    region = np.where(np.isin(mesh["tags"][vent[jj]], lv_tags), 1, 2)
+    return dict(points=X, cells=tet, order=order, faces=faces, region=region)
+
+
+# --- fibers -------------------------------------------------------------------
+
+def _nearest(points, tri, q):
+    """Nearest point on a triangle set to the query points: by the nearest
+    triangle centroid, then projected onto that triangle's plane and clipped
+    to it approximately (good enough at mesh resolution)."""
+    from scipy.spatial import cKDTree
+    a, b, c = points[tri[:, 0]], points[tri[:, 1]], points[tri[:, 2]]
+    cen = (a + b + c) / 3.0
+    d, j = cKDTree(cen).query(q)
+    n = np.cross(b[j] - a[j], c[j] - a[j])
+    n /= np.linalg.norm(n, axis=1)[:, None]
+    p = q - np.einsum("ij,ij->i", q - a[j], n)[:, None] * n
+    r = np.linalg.norm(p - cen[j], axis=1)
+    rmax = np.max(np.linalg.norm(np.stack([a[j], b[j], c[j]]) - cen[j], axis=2), axis=0)
+    p = np.where((r > rmax)[:, None], cen[j], p)
+    return p, np.linalg.norm(q - p, axis=1)
+
+
+def long_axis(mesh):
+    """Unit vector from the apex (the epicardial node farthest from the
+    centroid of the base) to the centroid of the base."""
+    P = mesh["points"]
+    cb = P[np.unique(mesh["faces"]["base"][0][:, :3])].mean(axis=0)
+    epi = np.unique(mesh["faces"]["epi"][0][:, :3])
+    apex = P[epi[np.argmax(np.linalg.norm(P[epi] - cb, axis=1))]]
+    return (cb - apex) / np.linalg.norm(cb - apex), apex, cb
+
+
+def rule_fibers(mesh, alpha_endo=60.0, alpha_epi=-60.0):
+    """Helical fibers per element by the rule of the idealized meshes: the
+    transmural direction e_t from the nearest point of the inner surface
+    (LV endocardium for the LV wall and septum, RV endocardium for the RV
+    free wall) to the nearest point of the outer surface (epicardium, or the
+    RV endocardium across the septum), the transmural coordinate t =
+    d_in / (d_in + d_out), e_l the long axis made orthogonal to e_t, e_c =
+    e_l x e_t; f = cos(a) e_c + sin(a) e_l with a linear in t, sheet e_t."""
+    P = mesh["points"]
+    F = {n: c[:, :3] for n, (c, _) in mesh["faces"].items()}
+    x = P[mesh["cells"][:, :4]].mean(axis=1)
+    ax, _, _ = long_axis(mesh)
+    lv = mesh["region"] == 1
+    p_lv, d_lv = _nearest(P, F["lv_endo"], x)
+    p_rv, d_rv = _nearest(P, F["rv_endo"], x)
+    p_ep, d_ep = _nearest(P, F["epi"], x)
+    p_in = np.where(lv[:, None], p_lv, p_rv)
+    d_in = np.where(lv, d_lv, d_rv)
+    out_rv = lv & (d_rv < d_ep)
+    p_out = np.where(out_rv[:, None], p_rv, p_ep)
+    d_out = np.where(out_rv, d_rv, d_ep)
+    t = d_in / np.maximum(d_in + d_out, 1e-300)
+    e_t = p_out - p_in
+    e_t /= np.linalg.norm(e_t, axis=1)[:, None] + 1e-300
+    e_l = ax[None, :] - np.einsum("ij,j->i", e_t, ax)[:, None] * e_t
+    nl = np.linalg.norm(e_l, axis=1)
+    bad = nl < 1e-3
+    if bad.any():  # e_t along the axis (apex): any direction normal to it
+        alt = np.cross(e_t[bad], [1.0, 0.0, 0.0])
+        alt[np.linalg.norm(alt, axis=1) < 1e-3] = np.cross(e_t[bad], [0.0, 1.0, 0.0])[np.linalg.norm(alt, axis=1) < 1e-3]
+        e_l[bad] = alt
+        nl[bad] = np.linalg.norm(alt, axis=1)
+    e_l /= nl[:, None]
+    e_c = np.cross(e_l, e_t)
+    a = np.radians(alpha_endo + np.clip(t, 0.0, 1.0) * (alpha_epi - alpha_endo))
+    f = np.cos(a)[:, None] * e_c + np.sin(a)[:, None] * e_l
+    return {"fiber": f, "sheet": e_t, "t": t}
+
+
+# --- reduced-model geometry ---------------------------------------------------
+
+def biv_measures_patient(mesh):
+    """Cavity volumes (each closed by fans over the loops where it meets the
+    base), wall volumes of the LV free wall (LW), septum (SW) and RV free
+    wall (RW), and midwall areas (mean of the endocardial and epicardial
+    areas of each wall). The septal surface of the RV endocardium is its part
+    on left ventricular elements; septal LV elements and LV endocardium are
+    those nearer to that surface than to the epicardium of the LV free wall,
+    which puts the junction of the three walls midway across the attachment
+    of the RV free wall; the epicardium splits by the region of its
+    elements."""
+    P = mesh["points"]
+    F = {n: c for n, (c, _) in mesh["faces"].items()}
+    par = {n: p for n, (_, p) in mesh["faces"].items()}
+    region = mesh["region"]
+    V_lv0 = -capped_volume(P, F["lv_endo"])
+    V_rv0 = -capped_volume(P, F["rv_endo"])
+    x = P[mesh["cells"][:, :4]]
+    ev = np.abs(np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6.0
+    V_wall = capped_volume(P, np.vstack([F[n] for n in ("lv_endo", "rv_endo", "epi", "base")]))
+    ev *= V_wall / ev.sum()   # straight-sided: equal up to round-off
+    cen = x.mean(axis=1)
+
+    def tri(name):
+        c = F[name][:, :3]
+        a, b, d = P[c[:, 0]], P[c[:, 1]], P[c[:, 2]]
+        return 0.5 * np.linalg.norm(np.cross(b - a, d - a), axis=1), (a + b + d) / 3.0
+
+    s_rve = region[par["rv_endo"]] == 1
+    epi_lv = region[par["epi"]] == 1
+    d_sep = lambda q: _nearest(P, F["rv_endo"][s_rve, :3], q)[1]
+    d_epi = lambda q: _nearest(P, F["epi"][epi_lv, :3], q)[1]
+    lv = region == 1
+    sw = np.zeros(len(cen), bool)
+    sw[lv] = d_sep(cen[lv]) < d_epi(cen[lv])
+    a_lve, c_lve = tri("lv_endo")
+    s_lve = d_sep(c_lve) < d_epi(c_lve)
+    a_rve, _ = tri("rv_endo")
+    a_epi, _ = tri("epi")
+    ax, apex, cb = long_axis(mesh)
+    return dict(V_lv0=float(V_lv0), V_rv0=float(V_rv0), V_wall=float(V_wall),
+                Vw_lw=float(ev[lv & ~sw].sum()), Vw_sw=float(ev[sw].sum()), Vw_rw=float(ev[~lv].sum()),
+                Vw_lv=float(ev[lv].sum()), Vw_rv=float(ev[~lv].sum()),
+                A_lw=float(0.5 * (a_lve[~s_lve].sum() + a_epi[epi_lv].sum())),
+                A_sw=float(0.5 * (a_lve[s_lve].sum() + a_rve[s_rve].sum())),
+                A_rw=float(0.5 * (a_rve[~s_rve].sum() + a_epi[~epi_lv].sum())),
+                A_lv_endo=float(a_lve.sum()), A_rv_endo=float(a_rve.sum()), A_epi=float(a_epi.sum()),
+                A_base=float(tri("base")[0].sum()),
+                long_axis_length=float(np.dot(cb - apex, ax)))
+
+
+# --- pipeline -------------------------------------------------------------------
+
+def prepare(src, h, lv_tags=(1,), rv_tags=(2,), tag_name=None, scale=None, base_mask=None,
+            alpha=(60.0, -60.0), order=2):
+    """Read, cut out, remesh and measure; returns (mesh dict with fibers,
+    surface summary)."""
+    m = read_mesh(src, tag_name=tag_name, scale=scale)
+    s = ventricle_surface(m, lv_tags, rv_tags, base_mask=base_mask)
+    new = remesh(s, m, h, order=order, lv_tags=lv_tags)
+    fib = rule_fibers(new, *alpha)
+    new["fiber"], new["sheet"], new["t"] = fib["fiber"], fib["sheet"], fib["t"]
+    new["measures"] = biv_measures_patient(new)
+    summary = dict(n_tets_in=int(len(m["tets"])), tags_in=np.unique(m["tags"]).tolist(), scale=m["scale"],
+                   n_tri=int(len(s["tri"])), labels={k: int((s["label"] == k).sum()) for k in np.unique(s["label"])},
+                   component_areas=s["component_areas"], component_lv_share=s["component_lv_share"],
+                   n_nodes=int(len(new["points"])), n_cells=int(len(new["cells"])))
+    return new, summary
+
+
+def save(path, mesh):
+    import json
+    arr = dict(points=mesh["points"], cells=mesh["cells"], order=mesh["order"], region=mesh["region"],
+               fiber=mesh["fiber"], sheet=mesh["sheet"], measures=json.dumps(mesh["measures"]))
+    for n, (c, p) in mesh["faces"].items():
+        arr[f"face_{n}"], arr[f"parent_{n}"] = c, p
+    np.savez_compressed(path, **arr)
+
+
+def load(path):
+    import json
+    z = np.load(path, allow_pickle=False)
+    faces = {k[5:]: (z[k], z["parent_" + k[5:]]) for k in z.files if k.startswith("face_")}
+    return dict(points=z["points"], cells=z["cells"], order=int(z["order"]), region=z["region"],
+                faces=faces, fiber=z["fiber"], sheet=z["sheet"], measures=json.loads(str(z["measures"])))

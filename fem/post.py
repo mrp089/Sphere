@@ -82,3 +82,80 @@ def cavity_volumes(case_dir, endo_path, factor=1.0, origin=(0.0, 0.0, 0.0)):
         a, b, c = X0[tri[:, 0]], X0[tri[:, 1]], X0[tri[:, 2]]
         v0 = abs(np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0) * factor
     return v0, np.array(vols)
+
+
+def _flux(x, tri):
+    """(1/3) int x.n dA over a TRI3 or TRI6 surface (n by the node order)."""
+    if tri.shape[1] == 6:
+        return surface_flux_volume(x, tri)
+    a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
+    return np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6.0
+
+
+def boundary_loops(tri):
+    """Boundary edges of an oriented TRI3/TRI6 surface, directed as in their
+    triangle and grouped into loops: list of (E, 3) arrays (start corner, end
+    corner, mid-edge node or -1)."""
+    tri = np.asarray(tri)
+    mid = (tri[:, 3:6] if tri.shape[1] == 6 else np.full((len(tri), 3), -1))
+    e = np.concatenate([np.stack([tri[:, i], tri[:, (i + 1) % 3], mid[:, i]], 1) for i in range(3)])
+    key = np.sort(e[:, :2], axis=1)
+    _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    b = e[cnt[inv.ravel()] == 1]
+    if len(b) == 0:
+        return []
+    nodes, local = np.unique(b[:, :2], return_inverse=True)
+    local = local.reshape(-1, 2)
+    parent = np.arange(len(nodes))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, j in local:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[ri] = rj
+    root = np.array([find(i) for i in local[:, 0]])
+    return [b[root == r] for r in np.unique(root)]
+
+
+def capped_volume(x, tri, loops=None):
+    """Volume enclosed by an oriented open surface and a fan over each of its
+    boundary loops (from the loop centroid; a mid-edge node splits its edge):
+    positive when the triangles face out of the enclosed region, so the
+    cavity volume is minus this for an endocardium oriented out of the
+    myocardium. Closed surfaces need no loops."""
+    if loops is None:
+        loops = boundary_loops(tri)
+    o = np.mean([x[np.unique(L[:, :2])].mean(axis=0) for L in loops], axis=0) if loops else np.zeros(3)
+    xs = x - o
+    V = _flux(xs, tri)
+    for L in loops:
+        c = xs[np.unique(L[:, :2])].mean(axis=0)
+        a, b, m = L[:, 0], L[:, 1], L[:, 2]
+        lin = m < 0
+        if lin.any():  # cap triangle (b, a, c)
+            V += np.einsum("ij,ij->i", xs[b[lin]], np.cross(xs[a[lin]], c)).sum() / 6.0
+        q = ~lin
+        if q.any():    # (b, m, c) and (m, a, c)
+            V += np.einsum("ij,ij->i", xs[b[q]], np.cross(xs[m[q]], c)).sum() / 6.0
+            V += np.einsum("ij,ij->i", xs[m[q]], np.cross(xs[a[q]], c)).sum() / 6.0
+    return V
+
+
+def capped_volumes(case_dir, face_paths):
+    """Volume enclosed by the union of the given faces (closed by fans over
+    its boundary loops) at the reference configuration and every result
+    step: (V0, V (steps,)). Signs as in capped_volume."""
+    tri = np.vstack([read_face_conn(case_dir, p) for p in face_paths])
+    loops = boundary_loops(tri)
+    X0 = read_vtu_arrays(result_files(case_dir)[0], ())["points"]
+    v0 = capped_volume(X0, tri, loops)
+    vols = []
+    for f in result_files(case_dir):
+        d = read_vtu_arrays(f, ("Displacement",))
+        vols.append(capped_volume(d["points"] + d["Displacement"], tri, loops))
+    return v0, np.array(vols)

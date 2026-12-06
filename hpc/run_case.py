@@ -12,6 +12,12 @@ spec.json holds one case:
      "rs_o": ..., "rl_o": ..., "z_b": ..., "h": ..., "base": "fixed",
      "alpha": [60, -60], "material": {...}, "P_max": ..., "n_steps": 80}
 
+    {"name": "t3_...", "kind": "biv_patient", "mesh": "heart.npz",
+     "material": {...}, "P_lv_max": ..., "P_rv_max": ..., "n_steps": 80}
+
+A patient mesh (hpc/prepare_patient.py) is looked up in --data, by default
+$PATIENT_DATA.
+
 The case runs in <out>/<name>/. Written there: pv.csv (step, t, P, V,
 V_wall and, for the ventricle, the apex positions), meta.json (spec, mesh
 size, unloaded volumes, solver time) and the final result_*.vtu; the other
@@ -35,11 +41,12 @@ sys.path.insert(0, os.path.join(HERE, "..", "fem"))
 from cases import sphere_fibers, write_biv_case, write_case, write_lv_case  # noqa: E402
 from meshes import (biv_geometry, biv_idealized, biv_measures, lv_ellipsoid, lv_volumes,  # noqa: E402
                     sphere_octant)
-from post import cavity_volumes, result_files  # noqa: E402
+from patient import biv_measures_patient, load as load_patient  # noqa: E402
+from post import capped_volumes, cavity_volumes, result_files  # noqa: E402
 from svmp_io import read_vtu_arrays  # noqa: E402
 
 
-def build(spec, case_dir):
+def build(spec, case_dir, data=None):
     """Mesh and svMultiPhysics input; returns (mesh, info for post-processing)."""
     kw = dict(n_steps=spec.get("n_steps", 80), T=spec.get("T", 20.0),
               newton_tol=spec.get("newton_tol", 1e-7))
@@ -67,9 +74,16 @@ def build(spec, case_dir):
         write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
                        base=spec.get("base", "fixed"), alpha=tuple(spec.get("alpha", (60.0, -60.0))),
                        k_base=spec.get("k_base", 1e3), **kw)
-        b = biv_measures(mesh)
+        b = biv_measures_patient(mesh)
         info = dict(factor=1.0, origin=(0.0, 0.0, g["z_b"]), V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b,
-                    endo="lv_endo", P_max=spec["P_lv_max"])
+                    biv_ellipsoidal=biv_measures(mesh), endo="lv_endo", P_max=spec["P_lv_max"])
+    elif spec["kind"] == "biv_patient":
+        mesh = load_patient(os.path.join(data or os.environ.get("PATIENT_DATA", "."), spec["mesh"]))
+        write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
+                       base=spec.get("base", "fixed"), fibers=mesh, **kw)
+        b = mesh["measures"]
+        info = dict(factor=1.0, origin=None, V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b, endo="lv_endo",
+                    P_max=spec["P_lv_max"], capped=True)
     else:
         raise ValueError(spec["kind"])
     return mesh, info
@@ -98,6 +112,7 @@ def main():
     ap.add_argument("--keep-all", action="store_true")
     ap.add_argument("--solve-timeout", type=float, default=None,
                     help="stop the solver after this many seconds and keep the steps done")
+    ap.add_argument("--data", default=None, help="folder of the patient meshes (default $PATIENT_DATA)")
     a = ap.parse_args()
     with open(a.spec) as f:
         spec = json.load(f)
@@ -105,7 +120,7 @@ def main():
     if os.path.isdir(case_dir):
         shutil.rmtree(case_dir)
     t0 = time.time()
-    mesh, info = build(spec, case_dir)
+    mesh, info = build(spec, case_dir, a.data)
     t_mesh = time.time() - t0
     with open(os.path.join(case_dir, "run.log"), "w") as log:
         t1 = time.time()
@@ -142,19 +157,27 @@ def main():
                 V0=info["V0"], Vw=info["Vw"], t_mesh=t_mesh, t_solve=t_solve, np=a.np,
                 returncode=r.returncode, n_results=len(files), complete=len(files) == n_steps,
                 timed_out=timed_out)
-    if "biv" in info:
-        meta["biv"] = info["biv"]
+    for k in ("biv", "biv_ellipsoidal"):
+        if k in info:
+            meta[k] = info[k]
     rows = []
     if files and "biv" in info:
-        lv0, VL = cavity_volumes(case_dir, "mesh-surfaces/lv_endo.vtu", 1.0, info["origin"])
-        rv0, VR = cavity_volumes(case_dir, "mesh-surfaces/rv_endo.vtu", 1.0, info["origin"])
-        e0, E = cavity_volumes(case_dir, "mesh-surfaces/epi.vtu", 1.0, info["origin"])
-        meta.update(V0_mesh=lv0, V0_rv_mesh=rv0, Vw_mesh=e0 - lv0 - rv0)
-        rows.append(dict(step=0, t=0.0, P=0.0, V=lv0, P_rv=0.0, V_rv=rv0, V_wall=e0 - lv0 - rv0))
+        if info.get("capped"):
+            # cavities closed by fans over their rims; the wall is enclosed by all faces
+            lv0, VL = (-v for v in capped_volumes(case_dir, ["mesh-surfaces/lv_endo.vtu"]))
+            rv0, VR = (-v for v in capped_volumes(case_dir, ["mesh-surfaces/rv_endo.vtu"]))
+            w0, W = capped_volumes(case_dir, [f"mesh-surfaces/{n}.vtu" for n in ("lv_endo", "rv_endo", "epi", "base")])
+        else:
+            lv0, VL = cavity_volumes(case_dir, "mesh-surfaces/lv_endo.vtu", 1.0, info["origin"])
+            rv0, VR = cavity_volumes(case_dir, "mesh-surfaces/rv_endo.vtu", 1.0, info["origin"])
+            e0, E = cavity_volumes(case_dir, "mesh-surfaces/epi.vtu", 1.0, info["origin"])
+            w0, W = e0 - lv0 - rv0, E - VL - VR
+        meta.update(V0_mesh=lv0, V0_rv_mesh=rv0, Vw_mesh=w0)
+        rows.append(dict(step=0, t=0.0, P=0.0, V=lv0, P_rv=0.0, V_rv=rv0, V_wall=w0))
         for k in range(len(VL)):
             t = (k + 1) * T / n_steps
             rows.append(dict(step=k + 1, t=t, P=spec["P_lv_max"] * t / T, V=VL[k],
-                             P_rv=spec["P_rv_max"] * t / T, V_rv=VR[k], V_wall=E[k] - VL[k] - VR[k]))
+                             P_rv=spec["P_rv_max"] * t / T, V_rv=VR[k], V_wall=W[k]))
         with open(os.path.join(case_dir, "pv.csv"), "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()

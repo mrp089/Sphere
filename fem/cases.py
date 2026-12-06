@@ -292,13 +292,17 @@ def biv_fibers(mesh, alpha_endo=60.0, alpha_epi=-60.0):
 
 
 def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60.0, -60.0),
-                   n_steps=80, T=20.0, k_base=1e3, density=1.0, newton_tol=1e-7, ls=None):
+                   n_steps=80, T=20.0, k_base=1e3, density=1.0, newton_tol=1e-7, ls=None, fibers=None):
     """Passive inflation of a biventricular mesh with linear pressure ramps to
     P_lv on lv_endo and P_rv on rv_endo; base fixed or sliding (as in
-    write_lv_case)."""
+    write_lv_case). fibers: {fiber, sheet} per element, by default those of
+    the idealized geometry (biv_fibers)."""
     os.makedirs(case_dir, exist_ok=True)
     faces = write_mesh(mesh, os.path.join(case_dir, "mesh"))
-    fiber_files = write_fibers(os.path.join(case_dir, "mesh"), mesh, biv_fibers(mesh, *alpha), "cells")
+    if fibers is None:
+        fibers = biv_fibers(mesh, *alpha)
+    fiber_files = write_fibers(os.path.join(case_dir, "mesh"), mesh,
+                               {k: fibers[k] for k in ("fiber", "sheet")}, "cells")
     pressures = {}
     for face, P in (("lv_endo", P_lv), ("rv_endo", P_rv)):
         dat = f"{face}_pressure.dat"
