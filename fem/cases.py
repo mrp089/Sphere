@@ -47,11 +47,13 @@ def solver_xml(case):
 
     bcs = "".join(dirichlet(n, d) for n, d in case["dirichlet"].items())
     bcs += "".join(robin(n, k) for n, k in case.get("robin", {}).items())
-    endo = ('   <Add_BC name="endo" >\n      <Type> Neu </Type>\n'
-            "      <Time_dependence> Unsteady </Time_dependence>\n"
-            "      <Temporal_values_file_path> endo_pressure.dat </Temporal_values_file_path>\n"
-            "      <Ramp_function> true </Ramp_function>\n"
-            "      <Follower_pressure_load> true </Follower_pressure_load>\n   </Add_BC>\n")
+    endo = "".join(
+        f'   <Add_BC name="{face}" >\n      <Type> Neu </Type>\n'
+        "      <Time_dependence> Unsteady </Time_dependence>\n"
+        f"      <Temporal_values_file_path> {dat} </Temporal_values_file_path>\n"
+        "      <Ramp_function> true </Ramp_function>\n"
+        "      <Follower_pressure_load> true </Follower_pressure_load>\n   </Add_BC>\n"
+        for face, dat in case.get("pressures", {"endo": "endo_pressure.dat"}).items())
     ls = case["ls"]
     return f"""<?xml version="1.0" encoding="UTF-8" ?>
 <svMultiPhysicsFile version="0.1">
@@ -108,8 +110,11 @@ def solver_xml(case):
 """
 
 
+# GMRES with 300 Krylov vectors: with 100, the restarts stall on the sliding
+# base (the first Newton step of a coarse ventricle needs 5e3 iterations
+# with 300 vectors and does not converge in 1e5 with 100)
 DEFAULT_LS = dict(type="GMRES", algebra="fsils", preconditioner="fsils", tol=1e-10,
-                  max_iter=1000, krylov=100)
+                  max_iter=1000, krylov=300)
 
 
 def write_case(case_dir, mesh, material, fibers, dirichlet, P_max, n_steps=30, T=30.0,
@@ -192,15 +197,126 @@ def write_lv_case(case_dir, mesh, material, P_max, base="fixed", alpha=(60.0, -6
     """Passive inflation of an lv_ellipsoid mesh.
 
     base: "fixed" (all displacements zero, Land et al. 2015) or "sliding"
-    (zero normal displacement, plus a weak in-plane spring k_base [Pa/m] on
-    the base that removes the rigid in-plane translations and the rotation
-    about the axis)."""
+    (zero normal displacement; three one-element patches remove the rigid
+    in-plane translations and the rotation about the axis, base_pins)."""
     fibers = lv_fibers(mesh, *alpha)
     if base == "fixed":
         return write_case(case_dir, mesh, material, fibers, {"base": "(1, 1, 1)"}, P_max,
                           n_steps=n_steps, T=T, **kw)
     if base == "sliding":
-        return write_case(case_dir, mesh, material, fibers, {"base": "(0, 0, 1)"}, P_max,
-                          n_steps=n_steps, T=T, robin={"base_spring": k_base},
-                          extra_faces={"base_spring": "base"}, **kw)
+        pins = base_pins(mesh)
+        dirichlet = {"base": "(0, 0, 1)"}
+        dirichlet.update({name: d for name, (_, d) in pins.items()})
+        for name, (face, _) in pins.items():
+            mesh["faces"][name] = face
+        return write_case(case_dir, mesh, material, fibers, dirichlet, P_max, n_steps=n_steps, T=T, **kw)
     raise ValueError(base)
+
+
+def base_pins(mesh, axis_point=(0.0, 0.0), sector_deg=6.0):
+    """Three one-element patches of the base that remove the in-plane rigid
+    motions of a sliding base without restraining its expansion: on the +x
+    and -x axes the y displacement is zero, on the +y axis the x
+    displacement (the circumferential direction at each patch). Each patch
+    is the base face nearest to the mid-radius of the base ring on that
+    axis."""
+    conn, parent = mesh["faces"]["base"]
+    P = mesh["points"]
+    c = P[conn[:, :3]].mean(axis=1)
+    r = np.hypot(c[:, 0] - axis_point[0], c[:, 1] - axis_point[1])
+    r_mid = 0.5 * (r.min() + r.max())
+    out = {}
+    for name, ang, d in (("pin_px", 0.0, "(0, 1, 0)"), ("pin_mx", np.pi, "(0, 1, 0)"),
+                         ("pin_py", 0.5 * np.pi, "(1, 0, 0)")):
+        # all base faces within a narrow sector about the axis
+        th = np.arctan2(c[:, 1] - axis_point[1], c[:, 0] - axis_point[0])
+        sel = np.abs(np.angle(np.exp(1j * (th - ang)))) < np.radians(sector_deg)
+        if not sel.any():
+            target = np.array([axis_point[0] + r_mid * np.cos(ang), axis_point[1] + r_mid * np.sin(ang)])
+            sel = np.zeros(len(c), bool)
+            sel[int(np.argmin(np.linalg.norm(c[:, :2] - target, axis=1)))] = True
+        out[name] = ((conn[sel], parent[sel]), d)
+    return out
+
+
+def ellipsoid_coordinates(x, center, axes_i, axes_o):
+    """Transmural coordinate t (0 on the inner, 1 on the outer ellipsoid,
+    semi-axes linear in t) and the local basis at points x of a triaxial
+    ellipsoidal wall x - c = (a sin u cos v, b sin u sin v, c cos u): e_c
+    circumferential (counterclockwise about z), e_l longitudinal (apex to
+    base), e_n = e_c x e_l outward."""
+    x = np.asarray(x) - np.asarray(center)
+    ai, ao = np.asarray(axes_i, float), np.asarray(axes_o, float)
+
+    def level(t):
+        ax = ai + t[:, None] * (ao - ai)
+        return ((x / ax) ** 2).sum(axis=1) - 1.0
+
+    lo, hi = np.full(len(x), -0.5), np.full(len(x), 1.5)
+    for _ in range(60):  # the level decreases in t
+        mid = 0.5 * (lo + hi)
+        pos = level(mid) > 0.0
+        lo[pos], hi[~pos] = mid[pos], mid[~pos]
+    t = 0.5 * (lo + hi)
+    ax = ai + t[:, None] * (ao - ai)
+    xi = x / ax
+    v = np.arctan2(xi[:, 1], xi[:, 0])
+    u = np.arctan2(np.hypot(xi[:, 0], xi[:, 1]), xi[:, 2])
+    du = np.stack([ax[:, 0] * np.cos(u) * np.cos(v), ax[:, 1] * np.cos(u) * np.sin(v),
+                   -ax[:, 2] * np.sin(u)], 1)
+    dv = np.stack([-ax[:, 0] * np.sin(v), ax[:, 1] * np.cos(v), np.zeros_like(v)], 1)
+    e_l = -du / np.linalg.norm(du, axis=1)[:, None]
+    e_c = dv / np.linalg.norm(dv, axis=1)[:, None]
+    e_c -= np.einsum("ij,ij->i", e_c, e_l)[:, None] * e_l   # orthogonal for a triaxial wall
+    e_c /= np.linalg.norm(e_c, axis=1)[:, None]
+    e_n = np.cross(e_c, e_l)
+    return t, e_c, e_l, e_n
+
+
+def biv_fibers(mesh, alpha_endo=60.0, alpha_epi=-60.0):
+    """Helical fibers of the idealized biventricular mesh: in the LV wall and
+    septum (region 1) across the LV ellipsoids, in the RV free wall (region
+    2) across the RV ellipsoids; helix angle linear in the transmural
+    coordinate, sheets along the outward normal."""
+    g = mesh["geometry"]
+    c = element_centroids(mesh)
+    f, n = np.zeros_like(c), np.zeros_like(c)
+    for r, (center, ai, ao) in {1: ((0, 0, 0), (g["rs_i"], g["rs_i"], g["rl_i"]), (g["rs_o"], g["rs_o"], g["rl_o"])),
+                                2: (g["rv_center"], g["rv_axes"], g["rv_axes_o"])}.items():
+        sel = mesh["region"] == r
+        t, e_c, e_l, e_n = ellipsoid_coordinates(c[sel], center, ai, ao)
+        a = np.radians(alpha_endo + np.clip(t, 0.0, 1.0) * (alpha_epi - alpha_endo))
+        f[sel] = np.cos(a)[:, None] * e_c + np.sin(a)[:, None] * e_l
+        n[sel] = e_n
+    return {"fiber": f, "sheet": n}
+
+
+def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60.0, -60.0),
+                   n_steps=80, T=20.0, k_base=1e3, density=1.0, newton_tol=1e-7, ls=None):
+    """Passive inflation of a biventricular mesh with linear pressure ramps to
+    P_lv on lv_endo and P_rv on rv_endo; base fixed or sliding (as in
+    write_lv_case)."""
+    os.makedirs(case_dir, exist_ok=True)
+    faces = write_mesh(mesh, os.path.join(case_dir, "mesh"))
+    fiber_files = write_fibers(os.path.join(case_dir, "mesh"), mesh, biv_fibers(mesh, *alpha), "cells")
+    pressures = {}
+    for face, P in (("lv_endo", P_lv), ("rv_endo", P_rv)):
+        dat = f"{face}_pressure.dat"
+        with open(os.path.join(case_dir, dat), "w") as f:
+            f.write(f"2 1\n0.0 0.0\n{T:.17g} {P:.17g}\n")
+        pressures[face] = dat
+    robin = {}
+    if base == "fixed":
+        dirichlet = {"base": "(1, 1, 1)"}
+    elif base == "sliding":
+        dirichlet = {"base": "(0, 0, 1)"}
+        faces["base_spring"] = faces["base"]
+        robin = {"base_spring": k_base}
+    else:
+        raise ValueError(base)
+    case = dict(faces=faces, fiber_files=fiber_files, material=material, n_steps=n_steps,
+                dt=T / n_steps, density=density, dirichlet=dirichlet, newton_tol=newton_tol,
+                ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin, pressures=pressures)
+    with open(os.path.join(case_dir, "solver.xml"), "w") as f:
+        f.write(solver_xml(case))
+    return case

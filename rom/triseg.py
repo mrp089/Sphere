@@ -143,3 +143,43 @@ def pv_curves(ref, material, dV_lv, dV_rv, n=61, strict=False):
     solver.run()
     g = lambda k: np.array(solver.get_single_result(k))
     return g("volume_lv:tri"), g("pressure:vinL:tri"), g("volume_rv:tri"), g("pressure:vinR:tri")
+
+
+def pressures_at(ref, material, V_lv, V_rv, n=21):
+    """Cavity pressures of the composite at the volumes (V_lv, V_rv), from a
+    volume-driven static run of the ChamberTriSeg block along the straight
+    path from the reference."""
+    Vl, Pl, Vr, Pr = pv_curves(ref, material, V_lv - ref["V_lv0"], V_rv - ref["V_rv0"], n=n,
+                               strict=True)
+    return np.array([Pl[-1], Pr[-1]])
+
+
+def volumes_at(ref, material, P_lv, P_rv, n=21, rtol=1e-9):
+    """Cavity volumes (V_lv, V_rv) at the pressure pairs (P_lv[k], P_rv[k]),
+    in order, by Newton iterations with a finite-difference Jacobian on the
+    volume-driven block, each pressure pair starting from the solution of
+    the previous one (continuation from the reference at zero pressure)."""
+    P_lv, P_rv = np.atleast_1d(P_lv).astype(float), np.atleast_1d(P_rv).astype(float)
+    V = np.array([ref["V_lv0"], ref["V_rv0"]])
+    dV = 1e-4 * (ref["V_lv0"] + ref["V_rv0"])
+    out = []
+    for target in np.stack([P_lv, P_rv], 1):
+        scale = max(np.abs(target).max(), 100.0)
+        for _ in range(30):
+            F = pressures_at(ref, material, V[0], V[1], n) - target
+            if np.abs(F).max() < rtol * scale + 1e-6:
+                break
+            J = np.empty((2, 2))
+            for j in range(2):
+                Vp = V.copy()
+                Vp[j] += dV
+                J[:, j] = (pressures_at(ref, material, Vp[0], Vp[1], n) - target - F) / dV
+            step = -np.linalg.solve(J, F)
+            # damp steps that would shrink a cavity below a fifth of its reference
+            lim = 0.8 * np.array([ref["V_lv0"], ref["V_rv0"]])
+            fac = min([1.0] + [lim[i] / abs(step[i]) for i in range(2) if step[i] < 0.0])
+            V = V + fac * step
+        else:
+            raise RuntimeError(f"TriSeg volumes_at: no convergence at {target}")
+        out.append(V.copy())
+    return np.array(out)

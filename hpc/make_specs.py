@@ -50,6 +50,19 @@ def lv(name, V0, x, aspect, wall, base, zeta=0.3, h=None, n_steps=80):
                 x=x, aspect=aspect, zeta=zeta, V0_target=V0, P_max=P_MAX, n_steps=n_steps, T=20.0)
 
 
+def biv(name, wall, load, h=2.5e-3, n_steps=80, base="fixed"):
+    """Idealized biventricular heart: the LV of aspect 2 and Vw/V0 = 2 (wall
+    and septum) with a right ventricle wrapped around it (fem/meshes.py
+    biv_idealized); load lv: P_lv to 30 mmHg with P_rv = 0, both: P_rv =
+    P_lv / 3."""
+    g = lv_geometry(50e-6, 2.0, 2.0, 0.3)
+    P_rv = {"lv": 0.0, "both": P_MAX / 3.0}[load]
+    return dict(name=name, tier=2, kind="biv_idealized", **{k: g[k] for k in ("rs_i", "rl_i", "rs_o", "rl_o", "z_b")},
+                rv_center=[0.018, 0.0, 0.0], rv_axes=[0.0265, 0.038, 0.044], t_rv=0.004, h=h,
+                material=WALLS[wall], wall=wall, base=base, alpha=[60.0, -60.0], load=load, x=2.0,
+                aspect=2.0, zeta=0.3, P_lv_max=P_MAX, P_rv_max=P_rv, P_max=P_MAX, n_steps=n_steps, T=20.0)
+
+
 def specs():
     out = []
     # tier 1: mesh and time-step convergence at x = 2, and three thicknesses
@@ -70,6 +83,10 @@ def specs():
             for wall in ("A", "B"):
                 for base in ("fixed", "sliding"):
                     out.append(lv(f"t2_lv_a{aspect:g}_x{x:g}_{wall}_{base}", 50e-6, x, aspect, wall, base))
+    # tier 2: idealized biventricular hearts (TriSeg and the septum)
+    for load in ("lv", "both"):
+        for wall in ("A", "B"):
+            out.append(biv(f"t2_biv_{load}_{wall}", wall, load))
     return out
 
 

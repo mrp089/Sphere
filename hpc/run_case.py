@@ -32,8 +32,9 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "fem"))
 
-from cases import sphere_fibers, write_case, write_lv_case  # noqa: E402
-from meshes import lv_ellipsoid, lv_volumes, sphere_octant  # noqa: E402
+from cases import sphere_fibers, write_biv_case, write_case, write_lv_case  # noqa: E402
+from meshes import (biv_geometry, biv_idealized, biv_measures, lv_ellipsoid, lv_volumes,  # noqa: E402
+                    sphere_octant)
 from post import cavity_volumes, result_files  # noqa: E402
 from svmp_io import read_vtu_arrays  # noqa: E402
 
@@ -59,6 +60,16 @@ def build(spec, case_dir):
         V0, Vw = lv_volumes(g)
         info = dict(factor=1.0, origin=(0.0, 0.0, g["z_b"]), V0=V0, Vw=Vw,
                     apex_endo=(0.0, 0.0, -g["rl_i"]), apex_epi=(0.0, 0.0, -g["rl_o"]))
+    elif spec["kind"] == "biv_idealized":
+        lv = {k: spec[k] for k in ("rs_i", "rl_i", "rs_o", "rl_o", "z_b")}
+        g = biv_geometry(lv, spec["rv_center"], spec["rv_axes"], spec["t_rv"])
+        mesh = biv_idealized(g, spec["h"], order=spec.get("order", 2))
+        write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
+                       base=spec.get("base", "fixed"), alpha=tuple(spec.get("alpha", (60.0, -60.0))),
+                       k_base=spec.get("k_base", 1e3), **kw)
+        b = biv_measures(mesh)
+        info = dict(factor=1.0, origin=(0.0, 0.0, g["z_b"]), V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b,
+                    endo="lv_endo", P_max=spec["P_lv_max"])
     else:
         raise ValueError(spec["kind"])
     return mesh, info
@@ -85,6 +96,8 @@ def main():
     ap.add_argument("--np", type=int, default=8)
     ap.add_argument("--out", default="runs")
     ap.add_argument("--keep-all", action="store_true")
+    ap.add_argument("--solve-timeout", type=float, default=None,
+                    help="stop the solver after this many seconds and keep the steps done")
     a = ap.parse_args()
     with open(a.spec) as f:
         spec = json.load(f)
@@ -97,16 +110,59 @@ def main():
     with open(os.path.join(case_dir, "run.log"), "w") as log:
         t1 = time.time()
         mpi = ["mpirun", "--oversubscribe"] + (["--allow-run-as-root"] if os.geteuid() == 0 else [])
-        r = subprocess.run(mpi + ["-np", str(a.np), a.svmp, "solver.xml"],
-                           cwd=case_dir, stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(mpi + ["-np", str(a.np), a.svmp, "solver.xml"], cwd=case_dir,
+                                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        timed_out = False
+        try:
+            proc.wait(timeout=a.solve_timeout)
+        except subprocess.TimeoutExpired:
+            import signal
+            timed_out = True
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
+            # ranks that a launcher daemon started in another session: by
+            # their working directory
+            time.sleep(5)
+            here = os.path.realpath(case_dir)
+            for pid in os.listdir("/proc"):
+                try:
+                    if pid.isdigit() and os.path.realpath(f"/proc/{pid}/cwd") == here:
+                        os.kill(int(pid), signal.SIGKILL)
+                except OSError:
+                    pass
+        r = proc
         t_solve = time.time() - t1
     n_steps, T = spec.get("n_steps", 80), spec.get("T", 20.0)
     files = result_files(case_dir)
     meta = dict(spec=spec, n_nodes=int(len(mesh["points"])), n_cells=int(len(mesh["cells"])),
                 V0=info["V0"], Vw=info["Vw"], t_mesh=t_mesh, t_solve=t_solve, np=a.np,
-                returncode=r.returncode, n_results=len(files), complete=len(files) == n_steps)
+                returncode=r.returncode, n_results=len(files), complete=len(files) == n_steps,
+                timed_out=timed_out)
+    if "biv" in info:
+        meta["biv"] = info["biv"]
     rows = []
-    if files:
+    if files and "biv" in info:
+        lv0, VL = cavity_volumes(case_dir, "mesh-surfaces/lv_endo.vtu", 1.0, info["origin"])
+        rv0, VR = cavity_volumes(case_dir, "mesh-surfaces/rv_endo.vtu", 1.0, info["origin"])
+        e0, E = cavity_volumes(case_dir, "mesh-surfaces/epi.vtu", 1.0, info["origin"])
+        meta.update(V0_mesh=lv0, V0_rv_mesh=rv0, Vw_mesh=e0 - lv0 - rv0)
+        rows.append(dict(step=0, t=0.0, P=0.0, V=lv0, P_rv=0.0, V_rv=rv0, V_wall=e0 - lv0 - rv0))
+        for k in range(len(VL)):
+            t = (k + 1) * T / n_steps
+            rows.append(dict(step=k + 1, t=t, P=spec["P_lv_max"] * t / T, V=VL[k],
+                             P_rv=spec["P_rv_max"] * t / T, V_rv=VR[k], V_wall=E[k] - VL[k] - VR[k]))
+        with open(os.path.join(case_dir, "pv.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        if not a.keep_all:
+            for p in files[:-1]:
+                os.remove(p)
+    elif files:
         v0, V = cavity_volumes(case_dir, "mesh-surfaces/endo.vtu", info["factor"], info["origin"])
         e0, E = cavity_volumes(case_dir, "mesh-surfaces/epi.vtu", info["factor"], info["origin"])
         meta.update(V0_mesh=v0, Vw_mesh=e0 - v0)
