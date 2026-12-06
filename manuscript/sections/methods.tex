@@ -25,10 +25,10 @@ solution of its geometry. Wall B has $a = 0.5$\,kPa, $b = 4$ and the fiber term
 with $a_{4f} = 1$\,kPa and $b_{4f} = 4$, with the helix angle of the fibers
 varying linearly from $+60^\circ$ at the endocardium to $-60^\circ$ at the
 epicardium; with $k = 0$, the default of svMultiPhysics, the fiber term acts
-in tension and compression with half its stiffness. Both walls give a
-thick-walled sphere with $\Vw/V_0 = 2$ about 20 to 30\,mmHg at 2.4 times the
-unloaded volume, close to the normalized human EDPVR of Klotz et al.\
-\cite{klotz06}. In the reduced models, $W$ is evaluated under their
+in tension and compression with half its stiffness. At 2.4 times its
+unloaded volume, a thick-walled sphere with $\Vw/V_0 = 2$ is at
+\R{mat.P24.B}\,mmHg with wall B and \R{mat.P24.A}\,mmHg with wall A, close to
+the normalized human EDPVR of Klotz et al.\ \cite{klotz06}. In the reduced models, $W$ is evaluated under their
 kinematics, with the sheet direction along the wall normal; the 3D models use
 the same law with the same analytical fibers. The benchmark of Land et al.\
 \cite{land15} uses the law of Guccione et al.\ \cite{guccione95},
@@ -122,9 +122,9 @@ negligible density and the generalized-$\alpha$ integrator ($\rho_\infty =
 0.05$); Newton's method stops at a relative residual of $10^{-7}$. Because the
 formulation constrains the divergence of the velocity rather than the volume
 ratio, the wall volume drifts with an error of second order in the step size:
-with 20 steps it changed by 0.15\,\% and the cavity pressure of a sphere was
-1\,\% too low; with 80 steps the drift stays below 0.05\,\% at $\Vw/V_0 = 2$
-and 0.13\,\% for the thinnest wall (\cref{sec:tier1}). The ventricles are either fixed at the base plane, as in
+with 80 steps it changes by at most \R{t1.drift.n80}\,\% at $\Vw/V_0 = 2$ and
+\R{t1.drift.x1}\,\% for the thinnest wall, and 160 steps reduce the drift by
+a factor of \R{t1.drift.ratio} (\cref{sec:tier1}). The ventricles are either fixed at the base plane, as in
 the benchmark of Land et al.\ \cite{land15}, or slide in it: zero normal
 displacement and a weak spring of 1\,kPa/m in all directions, which removes
 the rigid motions in the plane without restraining the base measurably. The
@@ -200,7 +200,8 @@ of the other meshes do. For remeshing, every label of the boundary is cut
 into geodesic Voronoi cells about 36\,mm across that are topological disks,
 which gmsh reparametrizes one by one; gmsh's own classification of these
 boundaries into patches fails. The ventricles are remeshed at 3\,mm as
-straight-sided quadratic tetrahedra (33\,000 to 61\,000 elements) and
+straight-sided quadratic tetrahedra (\R{t3.cells.min} to \R{t3.cells.max}
+elements) and
 receive fibers by the rule of the idealized meshes, with the transmural
 direction between the nearest points of the inner and outer surface of the
 wall. Our rule replaces the published

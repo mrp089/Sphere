@@ -47,19 +47,19 @@ Reduced-order models of the cardiac chambers relate cavity pressure to cavity
 volume through a handful of geometric and material parameters. They drive
 closed-loop circulation models, digital twins and parameter estimation, yet how
 closely they reproduce a three-dimensional (3D) ventricle has rarely been
-measured. We compare seven of them on passive mechanics: the exponential
+measured. We compare eight of them on passive mechanics: the exponential
 end-diastolic pressure--volume relation as a phenomenological baseline, the
-thin-walled sphere of Caruel et al., the one-fiber model of Arts et al. that
-underlies CircAdapt, the exact thick-walled sphere, a thin-walled and the
-thick-walled cylinder of Genet et al., and the three-wall TriSeg model for
-biventricular interaction. All mechanistic models are written as kinematic
+thin-walled sphere of Caruel et al., the one-fiber model of Arts et al. and
+the CircAdapt sphere that descends from it, the exact thick-walled sphere, a
+thin-walled and the thick-walled cylinder of Genet et al., and the three-wall
+TriSeg model for biventricular interaction. All mechanistic models are written as kinematic
 restrictions of the same variational principle and share one constitutive law,
 so their differences are purely kinematic and geometric; all are implemented in
-the open-source svZeroDSolver. We test them in four tiers: verification against
-3D finite elements of their own idealized geometries, a family of idealized
-left ventricles with known ground truth, \todo{n} patient-specific ventricles,
-and experiments with known geometry, including 3D-printed phantoms of known
-stiffness. For each tier we measure the error of forward predictions with the
+the open-source svZeroDSolver. We test them in four tiers: verification on
+the geometries they assume, a family of idealized left ventricles and an
+idealized biventricular heart with 3D finite element solutions as ground
+truth, \R{t3.npatients} imaged biventricular hearts, and experiments with
+known geometry, including 3D-printed phantoms of known stiffness. For each tier we measure the error of forward predictions with the
 true parameters and of inverse problems solved with Bayesian sequential Monte
 Carlo, which gives posterior bias, coverage and model evidence.
 \todo{headline numbers}. From these results we derive quantitative rules for

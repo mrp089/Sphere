@@ -97,6 +97,7 @@ def tier1():
     pct("t1.drift.n80", d80, 2)
     pct("t1.drift.n160", d160, 2)
     num("t1.drift.ratio", d80 / d160, 1)
+    pct("t1.drift.x1", max(abs(r["wall_drift"]) for r in by["t1_sphere_x1_h2.0"]), 2)
     V0 = 1e6 * json.load(open(os.path.join(RES, "3d", "t1_sphere_x2_h2.0", "meta.json")))["V0"]
     v2, v4 = (last[c]["V_over_V0"] * V0 for c in ("t1_sphere_x2_h2.0", "t1_sphere_x4_h2.0"))
     num("t1.V0", V0, 1)
@@ -121,6 +122,15 @@ def tier1():
             if r["x"] in (1.0, 2.0, 3.0) and r["model"] in ("thin_sphere", "one_fiber", "circadapt", "thin_cylinder"):
                 pct(f"t1.own.{r['model'].replace('_', '')}.x{int(r['x'])}", r["err_dV"], 0, True)
         pct("t1.own.thicksphere.maxabs", max(abs(r["err_dV"]) for r in own if r["model"] == "thick_sphere"), 3)
+
+
+# --- materials (methods) -------------------------------------------------------
+
+def materials():
+    from rom import exact as E
+    walls = {"A": dict(a=1000.0, b=4.0), "B": dict(a=500.0, b=4.0, a4f=1000.0, b4f=4.0)}
+    for w, mat in walls.items():
+        num(f"mat.P24.{w}", E.thick_sphere_pressure(2.4 * 50e-6, 50e-6, 100e-6, mat) / 133.322387415, 0)
 
 
 # --- tier 2 -------------------------------------------------------------------
@@ -292,8 +302,8 @@ def tier3():
     count("t3.npatients.run", len(pats))
     count("t3.npatients", len([k for k in geo if k != "idealized"]))
     cells = [geo[k]["n_cells"] for k in geo if k != "idealized"]
-    put("t3.cells.min", min(cells), f"{round(min(cells), -3):,}".replace(",", "{,}"))
-    put("t3.cells.max", max(cells), f"{round(max(cells), -3):,}".replace(",", "{,}"))
+    put("t3.cells.min", min(cells), f"{round(min(cells), -3):,}".replace(",", r"\,"))
+    put("t3.cells.max", max(cells), f"{round(max(cells), -3):,}".replace(",", r"\,"))
 
 
 # --- meshes (methods) -----------------------------------------------------------
@@ -309,8 +319,8 @@ def meshes():
     if hs:
         num("t2.h.min", 1e3 * min(hs), 1)
         num("t2.h.max", 1e3 * max(hs), 1)
-        put("t2.cells.min", min(nc), f"{round(min(nc), -3):,}".replace(",", "{,}"))
-        put("t2.cells.max", max(nc), f"{round(max(nc), -3):,}".replace(",", "{,}"))
+        put("t2.cells.min", min(nc), f"{round(min(nc), -3):,}".replace(",", r"\,"))
+        put("t2.cells.max", max(nc), f"{round(max(nc), -3):,}".replace(",", r"\,"))
     st = read_csv(os.path.join(RES, "summary", "straight_sided.csv"))
     if st:
         loss = [-r["rel_diff"] for r in st]
@@ -322,9 +332,29 @@ def meshes():
     if os.path.exists(p):
         m = json.load(open(p))
         num("t2.biv.h", 1e3 * m["spec"]["h"], 1)
-        put("t2.biv.cells", m["n_cells"], f"{round(m['n_cells'], -3):,}".replace(",", "{,}"))
+        put("t2.biv.cells", m["n_cells"], f"{round(m['n_cells'], -3):,}".replace(",", r"\,"))
         num("t2.biv.V0rv", 1e6 * m["V0_rv_mesh"], 0)
         num("t2.biv.V0lv", 1e6 * m["V0_mesh"], 0)
+
+
+# --- cost ---------------------------------------------------------------------
+
+def cost():
+    """Wall time of the 3D inflations (svMultiPhysics; complete runs only)."""
+    for key, pat in (("t2lv", "t2_lv_*"), ("biv", "t2_biv_*")):
+        metas = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(RES, "3d", pat, "meta.json")))]
+        done = [m for m in metas if m.get("complete") and "t_solve" in m]
+        if not done:
+            continue
+        nps = {m["np"] for m in done}
+        assert len(nps) == 1, (key, nps)
+        n = nps.pop()
+        t = [m["t_solve"] / 3600.0 for m in done]
+        num(f"cost.3d.{key}.med", float(np.median(t)), 1)
+        num(f"cost.3d.{key}.min", min(t), 1)
+        num(f"cost.3d.{key}.max", max(t), 1)
+        put(f"cost.3d.{key}.np", n, str(n))
+        count(f"cost.3d.{key}.n", len(done))
 
 
 # --- tier 4: experiments ------------------------------------------------------
@@ -473,9 +503,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
+    materials()
     tier1()
     tier2_forward()
     meshes()
+    cost()
     tier3()
     tier4()
     write()
