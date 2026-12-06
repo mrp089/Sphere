@@ -317,6 +317,37 @@ def biv_idealized(g, h, order=2):
                 face_area={n: float(area[label == n].sum()) for n in faces})
 
 
+def base_dead_areas(points, faces, region, septal_elem):
+    """Non-contractile midwall areas of the free walls of a biventricular
+    heart cut at the base, in the sense of the AmDead of CircAdapt (there the
+    valve orifices; Arts et al. 2012): the part of the base that closes each
+    cavity's midwall surface, i.e. the cavity's openings (fans over the
+    boundary loops of its endocardium) plus the inner half of the cut wall
+    around them. The midwall halves the wall's cross-section as it halves
+    the wall volume, so the LV gets half of the cut LV free wall and of the
+    cut septum, the RV half of the cut RV free wall and the other half of
+    the cut septum. faces: {name: (conn, parent)} with lv_endo, rv_endo and
+    base; region: 1 LV wall with septum, 2 RV free wall; septal_elem: septal
+    elements."""
+    import os
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from post import loop_fan_area
+    c, par = faces["base"]
+    a, b, d = (points[c[:, i]] for i in range(3))
+    area = 0.5 * np.linalg.norm(np.cross(b - a, d - a), axis=1)
+    sw = septal_elem[par]
+    lw = (region[par] == 1) & ~sw
+    rw = region[par] == 2
+    out = dict(A_open_lv=loop_fan_area(points, faces["lv_endo"][0]),
+               A_open_rv=loop_fan_area(points, faces["rv_endo"][0]),
+               A_base_lw=float(area[lw].sum()), A_base_sw=float(area[sw].sum()),
+               A_base_rw=float(area[rw].sum()))
+    out["A_dead_lv"] = out["A_open_lv"] + 0.5 * (out["A_base_lw"] + out["A_base_sw"])
+    out["A_dead_rv"] = out["A_open_rv"] + 0.5 * (out["A_base_rw"] + out["A_base_sw"])
+    return out
+
+
 def biv_measures(mesh):
     """Reduced-model geometry of an idealized biventricular mesh: unloaded
     cavity volumes, wall volumes of the LV free wall (LW), septum (SW) and RV
@@ -378,4 +409,5 @@ def biv_measures(mesh):
     return dict(V_lv0=V_lv0, V_rv0=V_rv0, Vw_lw=Vw["lw"], Vw_sw=Vw["sw"], Vw_rw=Vw["rw"],
                 Vw_lv=Vw["lw"] + Vw["sw"], Vw_rv=Vw["rw"], A_lw=areas["lw"], A_sw=areas["sw"],
                 A_rw=areas["rw"], A_lv_endo=float(A_lve.sum()), A_rv_endo=float(A_rve.sum()),
-                A_epi=float(A_epi.sum()))
+                A_epi=float(A_epi.sum()),
+                **base_dead_areas(P, mesh["faces"], mesh["region"], sw))

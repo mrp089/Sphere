@@ -9,9 +9,14 @@ freedom of the four cap parameters (x_LW, x_SW, x_RW, y_m):
   to the solver tolerance by a large weight);
 - equal thickness: the three walls have one thickness h, A_m,i = V_w,i / h
   (five equations for five unknowns); not every geometry admits it.
-The reference midwall areas A_m,ref follow from zero natural fiber strain
-(Eq. 15). The static pressures at given cavity volumes come from the
-ChamberTriSeg block of svZeroDSolver.
+The free walls may carry non-contractile midwall areas (dead, as the AmDead
+of CircAdapt, its valve orifices; for a heart cut at the base the parts of
+the base that close each cavity's midwall surface): a free-wall cap then
+spans the myocardium plus its dead area, the measured area and the wall
+thickness belong to the myocardium alone, and the dead area does not
+stretch. The reference midwall areas A_m,ref of the myocardium follow from
+zero natural fiber strain (Eq. 15). The static pressures at given cavity
+volumes come from the ChamberTriSeg block of svZeroDSolver.
 """
 import numpy as np
 from scipy.optimize import least_squares
@@ -23,22 +28,25 @@ def cap_volume(x, y):
     return np.pi / 6.0 * x * (x * x + 3.0 * y * y)
 
 
-def am_ref(x, y, Vw):
-    """Reference midwall area that makes the cap stress free (Eq. 15)."""
+def am_ref(x, y, Vw, dead=0.0):
+    """Reference midwall area of the myocardium that makes the cap stress
+    free (Eq. 15); dead: the cap's non-contractile area."""
     q = x * x + y * y
-    Am, Cm = np.pi * q, 2.0 * x / q
-    z = 1.5 * Cm * Vw / Am
-    return Am * np.exp(-2.0 * (z**2 / 12.0 + 0.019 * z**4))
+    At, Cm = np.pi * q - dead, 2.0 * x / q
+    z = 1.5 * Cm * Vw / At
+    return At * np.exp(-2.0 * (z**2 / 12.0 + 0.019 * z**4))
 
 
-def reference(V_lv0, V_rv0, Vw_lw, Vw_sw, Vw_rw, areas=None):
+def reference(V_lv0, V_rv0, Vw_lw, Vw_sw, Vw_rw, areas=None, dead=(0.0, 0.0)):
     """Stress-free composite: dict with x (LW, SW, RW), y_m, h, Vm_SW,
-    Am_ref (LW, SW, RW) and the volumes. areas: measured midwall areas of
-    (LW, SW, RW); None for the equal-thickness closure."""
+    Am_ref (LW, SW, RW), Am_dead (LW, SW, RW) and the volumes. areas:
+    measured midwall areas of the myocardium of (LW, SW, RW); None for the
+    equal-thickness closure. dead: non-contractile areas of (LW, RW)."""
     Vw = np.array([Vw_lw, Vw_sw, Vw_rw])
+    D = np.array([dead[0], 0.0, dead[1]], float)
     s = (3.0 * (V_lv0 + V_rv0 + Vw.sum()) / (4.0 * np.pi)) ** (1.0 / 3.0)  # length scale
     if areas is not None:
-        A = np.asarray(areas, float)
+        A = np.asarray(areas, float) + D   # cap areas: myocardium and dead area
 
         def res_a(u):
             xl, xs, xr, y = u * s
@@ -56,10 +64,13 @@ def reference(V_lv0, V_rv0, Vw_lw, Vw_sw, Vw_rw, areas=None):
                           xtol=1e-15, ftol=1e-15, gtol=1e-15)
         xl, xs, xr, y = r.x * s
         x = (xl, xs, xr)
-        am = [np.pi * (xx * xx + y * y) for xx in x]
-        return dict(x=x, y_m=y, h=tuple(w / a for w, a in zip(Vw, am)), Vm_SW=cap_volume(xs, y),
-                    V_lv0=V_lv0, V_rv0=V_rv0, Vw=tuple(Vw), area_misfit=tuple(np.array(am) / A - 1.0),
-                    Am_ref=tuple(am_ref(xx, y, w) for xx, w in zip(x, Vw)))
+        am = np.array([np.pi * (xx * xx + y * y) for xx in x])
+        if np.any(am - D <= 0.0):
+            raise RuntimeError("TriSeg reference: a dead area exceeds its cap")
+        return dict(x=x, y_m=y, h=tuple(Vw / (am - D)), Vm_SW=cap_volume(xs, y),
+                    V_lv0=V_lv0, V_rv0=V_rv0, Vw=tuple(Vw), Am_dead=tuple(D),
+                    area_misfit=tuple((am - D) / (A - D) - 1.0),
+                    Am_ref=tuple(am_ref(xx, y, w, d) for xx, w, d in zip(x, Vw, D)))
 
     def eqs(u):
         xl, xs, xr, y, h = u * s
@@ -67,15 +78,16 @@ def reference(V_lv0, V_rv0, Vw_lw, Vw_sw, Vw_rw, areas=None):
         am = [np.pi * (xx * xx + y * y) for xx in (xl, xs, xr)]
         return [(vm[1] - vm[0] - 0.5 * (Vw[0] + Vw[1]) - V_lv0) / s**3,
                 (vm[2] - vm[1] - 0.5 * (Vw[2] + Vw[1]) - V_rv0) / s**3,
-                (am[0] * h - Vw[0]) / s**3, (am[1] * h - Vw[1]) / s**3, (am[2] * h - Vw[2]) / s**3]
+                ((am[0] - D[0]) * h - Vw[0]) / s**3, ((am[1] - D[1]) * h - Vw[1]) / s**3,
+                ((am[2] - D[2]) * h - Vw[2]) / s**3]
 
     # start: wall thickness of a sphere with the total volumes, a flat septum
     # whose area sets y_m, free-wall caps with their areas
     Vc = V_lv0 + V_rv0
     h0 = s - (3.0 * Vc / (4.0 * np.pi)) ** (1.0 / 3.0)
     y0 = np.sqrt(Vw[1] / h0 / np.pi)
-    xl0 = -np.sqrt(max(Vw[0] / h0 / np.pi - y0**2, 0.1 * y0**2))
-    xr0 = np.sqrt(max(Vw[2] / h0 / np.pi - y0**2, 0.1 * y0**2))
+    xl0 = -np.sqrt(max((Vw[0] / h0 + D[0]) / np.pi - y0**2, 0.1 * y0**2))
+    xr0 = np.sqrt(max((Vw[2] / h0 + D[2]) / np.pi - y0**2, 0.1 * y0**2))
     guess = np.array([xl0, 0.1 * y0, xr0, y0, h0]) / s
     lo = np.array([-10.0, -10.0, 0.0, 1e-3, 1e-4])
     hi = np.array([0.0, 10.0, 10.0, 10.0, 1.0])
@@ -86,15 +98,19 @@ def reference(V_lv0, V_rv0, Vw_lw, Vw_sw, Vw_rw, areas=None):
     xl, xs, xr, y, h = u * s
     x = (xl, xs, xr)
     return dict(x=x, y_m=y, h=h, Vm_SW=cap_volume(xs, y), V_lv0=V_lv0, V_rv0=V_rv0, Vw=tuple(Vw),
-                Am_ref=tuple(am_ref(xx, y, w) for xx, w in zip(x, Vw)))
+                Am_dead=tuple(D), Am_ref=tuple(am_ref(xx, y, w, d) for xx, w, d in zip(x, Vw, D)))
 
 
 def chamber(ref, material, name="tri"):
     """ChamberTriSeg block of the reference composite."""
+    values = {"Vw_LW": ref["Vw"][0], "Vw_SW": ref["Vw"][1], "Vw_RW": ref["Vw"][2],
+              "Am_ref_LW": ref["Am_ref"][0], "Am_ref_SW": ref["Am_ref"][1],
+              "Am_ref_RW": ref["Am_ref"][2]}
+    D = ref.get("Am_dead", (0.0, 0.0, 0.0))
+    if D[0] > 0.0 or D[2] > 0.0:
+        values.update(Am_dead_LW=D[0], Am_dead_RW=D[2])
     return {"type": "ChamberTriSeg", "name": name, "material": material_block(material),
-            "values": {"Vw_LW": ref["Vw"][0], "Vw_SW": ref["Vw"][1], "Vw_RW": ref["Vw"][2],
-                       "Am_ref_LW": ref["Am_ref"][0], "Am_ref_SW": ref["Am_ref"][1],
-                       "Am_ref_RW": ref["Am_ref"][2]}}
+            "values": values}
 
 
 def static_circuit(ref, material, dV_lv, dV_rv, n=61, T=1.0, strict=False):
@@ -175,9 +191,13 @@ def volumes_at(ref, material, P_lv, P_rv, n=21, rtol=1e-9):
                 Vp[j] += dV
                 J[:, j] = (pressures_at(ref, material, Vp[0], Vp[1], n) - target - F) / dV
             step = -np.linalg.solve(J, F)
-            # damp steps that would shrink a cavity below a fifth of its reference
-            lim = 0.8 * np.array([ref["V_lv0"], ref["V_rv0"]])
-            fac = min([1.0] + [lim[i] / abs(step[i]) for i in range(2) if step[i] < 0.0])
+            # damp steps that would shrink a cavity below a fifth of its
+            # reference, and any step beyond a third of the reference volume:
+            # the stress-free composite has a mechanism (four unknowns, three
+            # cap areas), so the Jacobian is nearly singular at zero pressure
+            V0 = np.array([ref["V_lv0"], ref["V_rv0"]])
+            fac = min([1.0] + [0.8 * V0[i] / abs(step[i]) for i in range(2) if step[i] < 0.0]
+                      + [V0[i] / 3.0 / abs(step[i]) for i in range(2) if step[i] != 0.0])
             V = V + fac * step
         else:
             raise RuntimeError(f"TriSeg volumes_at: no convergence at {target}")

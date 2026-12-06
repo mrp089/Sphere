@@ -94,7 +94,16 @@ on the biventricular mesh. The septum is the part of the left ventricular
 wall nearer to the septal surface of the right endocardium than to the
 epicardium of the left free wall, which puts the junction of the three walls
 midway across the attachment of the right free wall, and the midwall area of
-each wall is the mean of its endocardial and epicardial areas. For the exponential EDPVR
+each wall is the mean of its endocardial and epicardial areas. A ventricle cut
+at the base is closed by a flat lid, which TriSeg does not have. As CircAdapt
+gives its free walls the valve orifices as non-contractile area
+\cite{arts12,augustin21}, the cap of each free wall also spans the part of the
+base that closes its cavity's midwall surface: the cavity's openings plus the
+inner half of the cut wall around them (half of the cut free wall and half of
+the cut septum, as the midwall halves the wall). The two unloaded cavity
+volumes, matched exactly, and the three cap areas, matched in the least-squares
+sense, fix the four cap parameters, and $A_{m,\mathrm{ref}}$ of each wall makes
+its myocardium stress free. For the exponential EDPVR
 only $V_0$ is geometric. We compare this volume-based mapping with mappings
 by measured radius and thickness in \cref{sec:tier2}.
 

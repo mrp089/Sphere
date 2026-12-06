@@ -19,7 +19,7 @@ import numpy as np
 import scipy.spatial  # noqa: F401  before gmsh: a gmsh wheel loads an older libstdc++ than scipy needs
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from meshes import boundary_faces  # noqa: E402
+from meshes import base_dead_areas, boundary_faces  # noqa: E402
 from post import capped_volume  # noqa: E402
 
 
@@ -1049,7 +1049,8 @@ def biv_measures_patient(mesh):
                 A_rw=float(0.5 * (a_rve[~s_rve].sum() + a_epi[~epi_lv].sum())),
                 A_lv_endo=float(a_lve.sum()), A_rv_endo=float(a_rve.sum()), A_epi=float(a_epi.sum()),
                 A_base=float(tri("base")[0].sum()),
-                long_axis_length=float(np.dot(cb - apex, ax)))
+                long_axis_length=float(np.dot(cb - apex, ax)),
+                **base_dead_areas(P, mesh["faces"], region, sw))
 
 
 # --- pipeline -------------------------------------------------------------------

@@ -11,7 +11,12 @@ For every 3D run results/3d/t3_*/ and results/3d/t2_biv_*/:
 - TriSeg gets both unloaded cavity volumes and the wall volumes of the LV
   free wall, the septum and the RV free wall, with the measured midwall areas
   closing the reference (rom/triseg.py), and predicts both volumes at both
-  pressures;
+  pressures; as in CircAdapt, whose free walls carry the valve orifices as
+  non-contractile area (AmDead; Arts et al. 2012), each free-wall cap also
+  spans the part of the base that closes its cavity's midwall surface
+  (model triseg; fem.meshes.base_dead_areas, from meta.json or
+  results/tier3/base_areas.json), and model triseg_nodead closes the caps
+  with the myocardium alone;
 - the single-beat EDPVR of Klotz et al. (2006) gets the 3D LV volume at
   20 mmHg.
 All models use the wall law of the 3D case without calibration. Writes
@@ -23,8 +28,9 @@ with the volumes and the errors
     err_dV = (V_rom - V_3D) / (V_3D - V0)    (relative to the 3D filling)
     dV_mL  = V_rom - V_3D                    (for the RV of LV-only loading,
                                               whose filling is small)
-and results/tier3/triseg_reference.csv with the TriSeg reference composite
-of every heart (misfit of the measured midwall areas).
+and results/tier3/triseg_reference.csv with the TriSeg reference composites
+of every heart (misfit of the measured midwall areas, wall thickness, dead
+areas).
 """
 import csv
 import glob
@@ -83,10 +89,27 @@ def lv_rows(base, s, V0, Vw, P3, V3, levels):
     return rows
 
 
-def triseg_reference(b):
+BASE_AREAS = os.path.join(OUT, "base_areas.json")
+
+
+def dead_areas(name, b):
+    """Dead areas (LV free wall, RV free wall) of a case: from its measures,
+    else from results/tier3/base_areas.json (analysis/base_areas.py), else
+    None."""
+    if "A_dead_lv" in b:
+        return b["A_dead_lv"], b["A_dead_rv"]
+    if os.path.exists(BASE_AREAS):
+        with open(BASE_AREAS) as f:
+            ba = json.load(f)
+        if name in ba:
+            return ba[name]["A_dead_lv"], ba[name]["A_dead_rv"]
+    return None
+
+
+def triseg_reference(b, dead=(0.0, 0.0)):
     """TriSeg composite of the measured geometry (areas closure)."""
     return triseg.reference(b["V_lv0"], b["V_rv0"], b["Vw_lw"], b["Vw_sw"], b["Vw_rw"],
-                            areas=(b["A_lw"], b["A_sw"], b["A_rw"]))
+                            areas=(b["A_lw"], b["A_sw"], b["A_rw"]), dead=dead)
 
 
 def case_rows(d):
@@ -104,22 +127,33 @@ def case_rows(d):
     rows = lv_rows(base, s, V0, b["Vw_lv"], P3, V3, levels)
     # TriSeg: the measured cavity volumes of the 3D mesh, the wall volumes and areas of the measures
     geo = dict(b, V_lv0=V0, V_rv0=V0r)
-    ref = triseg_reference(geo)
     Pl, Pr = levels * M.MMHG, ratio * levels * M.MMHG
-    try:
-        V = triseg.volumes_at(ref, s["material"], Pl, Pr)
-    except RuntimeError as e:
-        print(f"{s['name']}: TriSeg failed ({e})")
-        V = np.full((len(levels), 2), np.nan)
     V3_lv = PchipInterpolator(P3, V3)(Pl)
     V3_rv = PchipInterpolator(P3, V3r)(Pl)
-    for k, lv in enumerate(levels):
-        for cav, v3, v, v0 in (("lv", V3_lv[k], V[k, 0], V0), ("rv", V3_rv[k], V[k, 1], V0r)):
-            rows.append(dict(base, cavity=cav, model="triseg", P_mmHg=lv, V3D_mL=1e6 * v3, Vrom_mL=1e6 * v,
-                             err_V=v / v3 - 1.0, err_dV=(v - v3) / (v3 - v0), dV_mL=1e6 * (v - v3)))
-    return rows, dict(case=s["name"], heart=base["heart"], **{f"misfit_{n}": ref["area_misfit"][i]
-                                                             for i, n in enumerate(("lw", "sw", "rw"))},
-                      **{f"h_{n}_mm": 1e3 * ref["h"][i] for i, n in enumerate(("lw", "sw", "rw"))})
+    variants = [("triseg_nodead", (0.0, 0.0))]
+    D = dead_areas(s["name"], b)
+    if D is not None:
+        variants.append(("triseg", D))
+    else:
+        print(f"{s['name']}: no dead areas, TriSeg without them only")
+    refs = []
+    for model, dead in variants:
+        ref = triseg_reference(geo, dead)
+        try:
+            V = triseg.volumes_at(ref, s["material"], Pl, Pr)
+        except RuntimeError as e:
+            print(f"{s['name']}: {model} failed ({e})")
+            V = np.full((len(levels), 2), np.nan)
+        for k, lv in enumerate(levels):
+            for cav, v3, v, v0 in (("lv", V3_lv[k], V[k, 0], V0), ("rv", V3_rv[k], V[k, 1], V0r)):
+                rows.append(dict(base, cavity=cav, model=model, P_mmHg=lv, V3D_mL=1e6 * v3,
+                                 Vrom_mL=1e6 * v, err_V=v / v3 - 1.0, err_dV=(v - v3) / (v3 - v0),
+                                 dV_mL=1e6 * (v - v3)))
+        refs.append(dict(case=s["name"], heart=base["heart"], model=model,
+                         **{f"misfit_{n}": ref["area_misfit"][i] for i, n in enumerate(("lw", "sw", "rw"))},
+                         **{f"h_{n}_mm": 1e3 * ref["h"][i] for i, n in enumerate(("lw", "sw", "rw"))},
+                         A_dead_lw_cm2=1e4 * dead[0], A_dead_rw_cm2=1e4 * dead[1]))
+    return rows, refs
 
 
 def main():
@@ -128,7 +162,7 @@ def main():
         if os.path.exists(os.path.join(d, "pv.csv")):
             r, ref = case_rows(d)
             rows += r
-            refs.append(ref)
+            refs += ref
     if not rows:
         print("no biventricular 3D results")
         return

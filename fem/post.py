@@ -122,6 +122,28 @@ def boundary_loops(tri):
     return [b[root == r] for r in np.unique(root)]
 
 
+def loop_fan_area(x, tri, loops=None):
+    """Area of the openings of an open surface, e.g. a cavity's openings in
+    the base: for each boundary loop the norm of its vector area
+    (1/2) sum (x_i - c) x (x_{i+1} - c), a mid-edge node splitting its edge,
+    which is the area of the polygon for a plane loop of any shape (a
+    crescent too, where unsigned fan areas would count the outside) and the
+    projected area of a slightly warped one."""
+    if loops is None:
+        loops = boundary_loops(tri)
+    A = 0.0
+    for L in loops:
+        c = x[np.unique(L[:, :2])].mean(axis=0)
+        a, b, m = L[:, 0], L[:, 1], L[:, 2]
+        segs = [(a[m < 0], b[m < 0]), (a[m >= 0], m[m >= 0]), (m[m >= 0], b[m >= 0])]
+        va = np.zeros(3)
+        for s, e in segs:
+            if len(s):
+                va += 0.5 * np.cross(x[s] - c, x[e] - c).sum(axis=0)
+        A += np.linalg.norm(va)
+    return float(A)
+
+
 def capped_volume(x, tri, loops=None):
     """Volume enclosed by an oriented open surface and a fan over each of its
     boundary loops (from the loop centroid; a mid-edge node splits its edge):
