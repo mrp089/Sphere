@@ -130,11 +130,25 @@ def _read_carp(prefix, scale=None):
 
 # --- cutting out the ventricles ----------------------------------------------
 
+def _keys(rows):
+    """One int64 key per row of sorted node indices (rows of 2 or 3), so that
+    np.unique runs on a 1D array (much less memory than axis=0)."""
+    rows = np.asarray(rows, dtype=np.int64)
+    n = int(rows.max()) + 1
+    if n ** rows.shape[1] >= 2 ** 63:
+        return np.ascontiguousarray(rows).view([("", rows.dtype)] * rows.shape[1]).ravel()
+    k = rows[:, 0].copy()
+    for j in range(1, rows.shape[1]):
+        k *= n
+        k += rows[:, j]
+    return k
+
+
 def _components(tri):
     """Connected components of a triangle set by shared edges."""
     e = np.concatenate([np.sort(tri[:, [i, (i + 1) % 3]], axis=1) for i in range(3)])
     owner = np.tile(np.arange(len(tri)), 3)
-    _, inv = np.unique(e, axis=0, return_inverse=True)
+    _, inv = np.unique(_keys(e), return_inverse=True)
     inv = inv.ravel()
     order = np.argsort(inv, kind="stable")
     parent = np.arange(len(tri))
@@ -154,6 +168,33 @@ def _components(tri):
     return np.unique(roots, return_inverse=True)[1].ravel()
 
 
+def tag_adjacency(mesh):
+    """Per tag: element count, volume [mL] and centroid [mm]; and the number
+    of faces shared by each pair of tags (tag, -1 for a free face)."""
+    P, T, tag = mesh["points"], mesh["tets"], mesh["tags"]
+    x = P[T]
+    vol = np.abs(np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6.0
+    cen = x.mean(axis=1)
+    del x
+    stats = {int(t): dict(n=int((tag == t).sum()), volume_mL=float(vol[tag == t].sum() * 1e6),
+                          centroid_mm=np.round(cen[tag == t].mean(axis=0) * 1e3, 1).tolist())
+             for t in np.unique(tag)}
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    key = _keys(np.sort(np.concatenate([T[:, f] for f in lf]), axis=1))
+    owner = np.tile(np.arange(len(T)), 4)
+    order = np.argsort(key, kind="stable")
+    key, owner = key[order], owner[order]
+    first = np.r_[True, key[1:] != key[:-1]]
+    idx = np.flatnonzero(first)
+    nxt = np.r_[idx[1:], len(key)]
+    t1 = tag[owner[idx]]
+    t2 = np.where(nxt - idx == 2, tag[owner[np.minimum(idx + 1, len(key) - 1)]], -1)
+    a, b = np.where(t2 == -1, t1, np.minimum(t1, t2)), np.where(t2 == -1, -1, np.maximum(t1, t2))
+    pairs, counts = np.unique(np.stack([a, b], 1), axis=0, return_counts=True)
+    adj = {f"{int(p)}-{int(q)}": int(c) for (p, q), c in zip(pairs, counts) if p != q}
+    return stats, adj
+
+
 def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
     """Boundary of the ventricular myocardium as triangles of the input mesh,
     oriented out of the myocardium, with labels: base (faces shared with an
@@ -170,8 +211,7 @@ def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
     faces = np.concatenate([tets[:, f] for f in lf])
     opp = np.concatenate([tets[:, o] for o in opp_local])
     owner = np.tile(np.arange(len(tets)), 4)
-    key = np.sort(faces, axis=1)
-    _, inv, cnt = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    _, inv, cnt = np.unique(_keys(np.sort(faces, axis=1)), return_inverse=True, return_counts=True)
     inv = inv.ravel()
     nvent = np.bincount(inv, weights=vent[owner].astype(float), minlength=cnt.size)
     sel = vent[owner] & (nvent[inv] == 1)

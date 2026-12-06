@@ -33,11 +33,18 @@ def main():
     ap.add_argument("--tag-name", default=None)
     ap.add_argument("--scale", type=float, default=None, help="to m; default from the extent")
     ap.add_argument("--angle", type=float, default=40.0, help="feature angle of the surface classification")
+    ap.add_argument("--inspect", action="store_true", help="only print the tags, their volumes and adjacency")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
     m = patient.read_mesh(a.mesh, tag_name=a.tag_name, scale=a.scale)
     t_read = time.time() - t0
+    if a.inspect:
+        stats, adj = patient.tag_adjacency(m)
+        print(json.dumps(dict(name=a.name, scale=m["scale"], n_tets=int(len(m["tets"])), n_points=int(len(m["points"])),
+                              cell_arrays=sorted(m["cell"]), point_arrays=sorted(m["point"]), tags=stats,
+                              faces_between_tags=adj)))
+        return
     s = patient.ventricle_surface(m, tuple(a.lv_tags), tuple(a.rv_tags))
     new = patient.remesh(s, m, a.h, angle=a.angle, lv_tags=tuple(a.lv_tags))
     fib = patient.rule_fibers(new)
