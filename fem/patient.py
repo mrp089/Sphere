@@ -195,7 +195,105 @@ def tag_adjacency(mesh):
     return stats, adj
 
 
-def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
+def _boundary(tets, keep):
+    """Faces of the kept elements with one kept owner: (faces (F,3), owner,
+    opposite node, number of owners of the face in the whole mesh)."""
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    opp_local = np.array([3, 2, 0, 1])
+    faces = np.concatenate([tets[:, f] for f in lf])
+    opp = np.concatenate([tets[:, o] for o in opp_local])
+    owner = np.tile(np.arange(len(tets)), 4)
+    _, inv, cnt = np.unique(_keys(np.sort(faces, axis=1)), return_inverse=True, return_counts=True)
+    inv = inv.ravel()
+    nkeep = np.bincount(inv, weights=keep[owner].astype(float), minlength=cnt.size)
+    sel = keep[owner] & (nkeep[inv] == 1)
+    return faces[sel], owner[sel], opp[sel], cnt[inv][sel]
+
+
+def _nonmanifold(tri):
+    """Nodes on edges shared by more than two triangles and nodes where the
+    triangles around a node form more than one fan."""
+    e = np.concatenate([np.sort(tri[:, [i, (i + 1) % 3]], axis=1) for i in range(3)])
+    t_of_e = np.tile(np.arange(len(tri)), 3)
+    k = _keys(e)
+    order = np.argsort(k, kind="stable")
+    ks, es, ts = k[order], e[order], t_of_e[order]
+    first = np.r_[True, ks[1:] != ks[:-1]]
+    idx = np.flatnonzero(first)
+    cnt = np.diff(np.r_[idx, len(ks)])
+    bad_nodes = set(es[idx[cnt > 2]].ravel().tolist())
+    # fans: union triangle incidences (node, triangle) across manifold edges
+    inc_node = tri.ravel()
+    inc_tri = np.repeat(np.arange(len(tri)), 3)
+    key = inc_node.astype(np.int64) * len(tri) + inc_tri
+    korder = np.argsort(key)
+    kz = key[korder]
+    parent = np.arange(len(key))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def pos(node, t):
+        return korder[np.searchsorted(kz, node * len(tri) + t)]
+
+    two = idx[cnt == 2]
+    for j in two:
+        a, b = es[j]
+        t1, t2 = ts[j], ts[j + 1]
+        for v in (a, b):
+            r1, r2 = find(pos(v, t1)), find(pos(v, t2))
+            if r1 != r2:
+                parent[r1] = r2
+    roots = np.array([find(i) for i in range(len(key))])
+    fans = {}
+    for v, r in zip(inc_node.tolist(), roots.tolist()):
+        fans.setdefault(v, set()).add(r)
+    bad_nodes |= {v for v, rs in fans.items() if len(rs) > 1}
+    return np.array(sorted(bad_nodes), dtype=np.int64)
+
+
+def clean_elements(tets, keep, max_iter=20, log=None):
+    """Make the boundary of the kept elements a closed manifold: drop the
+    elements at non-manifold edges and nodes until there are none, then keep
+    the largest face-connected part (islands go; voids are left to the
+    caller). Returns the new mask and the number of elements dropped."""
+    keep = keep.copy()
+    n0 = int(keep.sum())
+    for it in range(max_iter):
+        tri = _boundary(tets, keep)[0]
+        bad = _nonmanifold(tri)
+        if len(bad) == 0:
+            break
+        drop = keep & np.isin(tets, bad).any(axis=1)
+        if log:
+            log(f"clean {it}: {len(bad)} non-manifold nodes, dropping {int(drop.sum())} elements")
+        keep &= ~drop
+    # largest face-connected part
+    idx = np.flatnonzero(keep)
+    sub = tets[idx]
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    k = _keys(np.sort(np.concatenate([sub[:, f] for f in lf]), axis=1))
+    own = np.tile(np.arange(len(sub)), 4)
+    order = np.argsort(k, kind="stable")
+    ks, os_ = k[order], own[order]
+    same = ks[1:] == ks[:-1]
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    a, b = os_[:-1][same], os_[1:][same]
+    g = coo_matrix((np.ones(len(a)), (a, b)), shape=(len(sub), len(sub)))
+    ncomp, lab = connected_components(g, directed=False)
+    if ncomp > 1:
+        big = np.argmax(np.bincount(lab))
+        keep[idx[lab != big]] = False
+        if log:
+            log(f"dropped {ncomp - 1} islands ({int((lab != big).sum())} elements)")
+    return keep, n0 - int(keep.sum())
+
+
+def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None, log=None):
     """Boundary of the ventricular myocardium as triangles of the input mesh,
     oriented out of the myocardium, with labels: base (faces shared with an
     element of another tag, or those flagged by base_mask(centroids) for a
@@ -205,23 +303,21 @@ def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
     elements) and the right endocardium (the next largest of the others)."""
     pts, tets, tags = mesh["points"], mesh["tets"], mesh["tags"]
     is_lv, is_rv = np.isin(tags, lv_tags), np.isin(tags, rv_tags)
-    vent = is_lv | is_rv
-    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
-    opp_local = np.array([3, 2, 0, 1])
-    faces = np.concatenate([tets[:, f] for f in lf])
-    opp = np.concatenate([tets[:, o] for o in opp_local])
-    owner = np.tile(np.arange(len(tets)), 4)
-    _, inv, cnt = np.unique(_keys(np.sort(faces, axis=1)), return_inverse=True, return_counts=True)
-    inv = inv.ravel()
-    nvent = np.bincount(inv, weights=vent[owner].astype(float), minlength=cnt.size)
-    sel = vent[owner] & (nvent[inv] == 1)
-    tri, par, opp = faces[sel], owner[sel], opp[sel]
-    base = (cnt[inv] == 2)[sel]
+    vent, n_dropped = clean_elements(tets, is_lv | is_rv, log=log)
+    tri, par, opp, cnt = _boundary(tets, vent)
+    base = cnt == 2
     a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
     flip = np.einsum("ij,ij->i", np.cross(b - a, c - a), pts[opp] - a) > 0.0
     tri[flip] = tri[flip][:, [0, 2, 1]]
     a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
     area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    # the outer surface is the largest connected part of the boundary; the
+    # others bound cavities inside the wall, which the remeshing fills
+    full = _components(tri)
+    outer = full == np.argmax(np.bincount(full, weights=area))
+    n_void = int((~outer).sum())
+    tri, par, cnt, base, area = tri[outer], par[outer], cnt[outer], base[outer], area[outer]
+    a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
     if base_mask is not None:
         base |= base_mask((a + b + c) / 3.0)
     label = np.where(base, "base", "epi").astype(object)
@@ -240,7 +336,7 @@ def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
     lab[comp == lv] = "lv_endo"
     lab[comp == rv] = "rv_endo"
     label[free] = lab
-    return dict(points=pts, tri=tri, label=label, parent=par, region=region,
+    return dict(points=pts, tri=tri, label=label, parent=par, region=region, n_dropped=n_dropped, n_void=n_void,
                 component_areas=carea[order][:6].tolist(),
                 component_lv_share=lv_frac[order][:6].tolist())
 
@@ -307,13 +403,44 @@ def _write_stl(path, pts, tri):
         f.write("endsolid v\n")
 
 
-def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log=None, verbose=False):
-    """Remesh the ventricles inside their boundary with gmsh (the boundary,
-    first coarsened by quadric decimation to edges of about coarsen * h,
-    reparametrized by classifySurfaces and createGeometry, then filled with
-    tetrahedra of size h, straight-sided quadratic for order 2); faces of the
-    new mesh take the label of the nearest old boundary triangle, elements
-    the region (1 LV, 2 RV) of the nearest old ventricular element."""
+def smooth(points, tri, iterations=20, passband=0.1):
+    """Windowed-sinc smoothing (VTK) of a closed triangle surface: evens out
+    the triangles a decimation leaves, with little shrinkage."""
+    from vtkmodules.vtkCommonCore import vtkPoints
+    from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+    from vtkmodules.vtkFiltersCore import vtkWindowedSincPolyDataFilter
+    from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray, vtk_to_numpy
+    pd = vtkPolyData()
+    vp = vtkPoints()
+    vp.SetData(numpy_to_vtk(np.ascontiguousarray(points), deep=True))
+    pd.SetPoints(vp)
+    ca = vtkCellArray()
+    ca.SetCells(len(tri), numpy_to_vtkIdTypeArray(np.hstack([np.full((len(tri), 1), 3), tri]).ravel().astype(np.int64), deep=True))
+    pd.SetPolys(ca)
+    f = vtkWindowedSincPolyDataFilter()
+    f.SetInputData(pd)
+    f.SetNumberOfIterations(iterations)
+    f.SetPassBand(passband)
+    f.FeatureEdgeSmoothingOff()
+    f.BoundarySmoothingOff()
+    f.NonManifoldSmoothingOn()
+    f.NormalizeCoordinatesOn()
+    f.Update()
+    return vtk_to_numpy(f.GetOutput().GetPoints().GetData()).astype(float), tri
+
+
+def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log=None, verbose=False,
+           method="reparam"):
+    """Remesh the ventricles inside their boundary with gmsh, as
+    straight-sided quadratic tetrahedra of size h for order 2. The boundary
+    is first coarsened by quadric decimation to edges of about coarsen * h.
+    method "reparam": gmsh reparametrizes it (classifySurfaces,
+    createGeometry) and remeshes it at size h; "discrete": the decimated and
+    smoothed triangulation is kept as the boundary mesh (no
+    reparametrization, which can stall on boundaries assembled from many
+    labels). Faces of the new mesh take the label of the nearest old boundary
+    triangle, elements the region (1 LV, 2 RV) of the nearest old ventricular
+    element."""
     import tempfile
     import time
     import gmsh
@@ -321,13 +448,18 @@ def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log
     log = log or (lambda *a: None)
     t0 = time.time()
     pts, tri = surface["points"], surface["tri"]
+    used = np.unique(tri)
+    remap = -np.ones(len(pts), int)
+    remap[used] = np.arange(len(used))
+    P, T = pts[used], remap[tri]
     if coarsen:
-        P, T = decimate(pts, tri, coarsen * h)
-    else:
-        used = np.unique(tri)
-        remap = -np.ones(len(pts), int)
-        remap[used] = np.arange(len(used))
-        P, T = pts[used], remap[tri]
+        Pd, Td = decimate(pts, tri, coarsen * h)
+        if method == "discrete":
+            Pd, Td = smooth(Pd, Td)
+        if edge_multiplicity(Td) == {2: 3 * len(Td) // 2}:
+            P, T = Pd, Td
+        else:
+            log(f"decimated surface not a closed manifold {edge_multiplicity(Td)}: using the full boundary")
     log(f"surface for gmsh: {len(T)} triangles (from {len(tri)}), edges {edge_multiplicity(T)}, {time.time() - t0:.1f} s")
     with tempfile.TemporaryDirectory() as tmp:
         stl = os.path.join(tmp, "ventricles.stl")
@@ -338,8 +470,9 @@ def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log
             gmsh.option.setNumber("General.Verbosity", 4 if verbose else 1)
             gmsh.option.setNumber("General.NumThreads", 1)
             gmsh.merge(stl)
-            gmsh.model.mesh.classifySurfaces(np.radians(angle), True, True, np.pi)
-            gmsh.model.mesh.createGeometry()
+            if method == "reparam":
+                gmsh.model.mesh.classifySurfaces(np.radians(angle), True, True, np.pi)
+                gmsh.model.mesh.createGeometry()
             log(f"gmsh geometry: {len(gmsh.model.getEntities(2))} surfaces, {len(gmsh.model.getEntities(1))} curves, {time.time() - t0:.1f} s")
             loop = gmsh.model.geo.addSurfaceLoop([t for _, t in gmsh.model.getEntities(2)])
             gmsh.model.geo.addVolume([loop])

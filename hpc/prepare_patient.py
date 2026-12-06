@@ -37,6 +37,8 @@ def main():
     ap.add_argument("--coarsen", type=float, default=0.5,
                     help="decimate the boundary to edges of about this times h before gmsh (0: off)")
     ap.add_argument("--verbose", action="store_true", help="gmsh messages")
+    ap.add_argument("--method", default="reparam", choices=("reparam", "discrete"),
+                    help="gmsh remeshes the reparametrized boundary, or keeps the decimated one")
     a = ap.parse_args()
 
     def log(msg):
@@ -52,11 +54,11 @@ def main():
                               faces_between_tags=adj)))
         return
     log(f"read {len(m['tets'])} tetrahedra, tags {sorted(set(m['tags'].tolist()))}")
-    s = patient.ventricle_surface(m, tuple(a.lv_tags), tuple(a.rv_tags))
+    s = patient.ventricle_surface(m, tuple(a.lv_tags), tuple(a.rv_tags), log=log)
     log(f"boundary {len(s['tri'])} triangles {dict(zip(*[x.tolist() for x in __import__('numpy').unique(s['label'], return_counts=True)]))}, "
         f"component areas [cm2] {[round(x * 1e4, 1) for x in s['component_areas']]}, LV share {[round(x, 2) for x in s['component_lv_share']]}, "
-        f"edges {patient.edge_multiplicity(s['tri'])}")
-    new = patient.remesh(s, m, a.h, angle=a.angle, lv_tags=tuple(a.lv_tags), coarsen=a.coarsen, log=log, verbose=a.verbose)
+        f"edges {patient.edge_multiplicity(s['tri'])}, dropped {s['n_dropped']} elements, {s['n_void']} void triangles")
+    new = patient.remesh(s, m, a.h, angle=a.angle, lv_tags=tuple(a.lv_tags), coarsen=a.coarsen, log=log, verbose=a.verbose, method=a.method)
     fib = patient.rule_fibers(new)
     new.update(fiber=fib["fiber"], sheet=fib["sheet"])
     new["measures"] = patient.biv_measures_patient(new)
