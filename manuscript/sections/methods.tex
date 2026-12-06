@@ -163,10 +163,22 @@ Biobank, one for each of four groups of sex, age and body mass index
 The ventricles are cut out of each mesh at their interface with the other
 labels (atria, great vessels and valve planes), which becomes the base, and
 their free boundary splits into its connected components: the epicardium and
-the two endocardia. The ventricles are remeshed with gmsh at 3\,mm as
-straight-sided quadratic tetrahedra and receive fibers by the rule of the
-idealized meshes, with the transmural direction between the nearest points
-of the inner and outer surface of the wall. Our rule replaces the published
+the two endocardia. Elements at edges or nodes where the cut-out boundary is
+not a manifold are dropped first (100 to 320 of 1.5 to 2.2 million in the
+four-chamber meshes of Strocchi and Rodero, none in the others). In the in vivo
+heart one label covers both ventricles. There, the base is the interface
+with the atria and the great vessels, faces under epicardial fat belong to
+the epicardium, the left endocardium is the component that meets the aorta,
+and the elements nearer to the right endocardium and to the epicardium than
+to the left endocardium form the right ventricular free wall, as the labels
+of the other meshes do. For remeshing, every label of the boundary is cut
+into geodesic Voronoi cells about 36\,mm across that are topological disks,
+which gmsh reparametrizes one by one; gmsh's own classification of these
+boundaries into patches fails. The ventricles are remeshed at 3\,mm as
+straight-sided quadratic tetrahedra (33\,000 to 61\,000 elements) and
+receive fibers by the rule of the idealized meshes, with the transmural
+direction between the nearest points of the inner and outer surface of the
+wall. Our rule replaces the published
 fiber fields so that the patients differ from the idealized ventricles in
 shape alone. Each heart is inflated with both cavity pressures, the right
 one a third of the left, with walls A and B and the base fixed. The imaged
