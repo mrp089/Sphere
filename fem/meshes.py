@@ -263,7 +263,11 @@ def biv_idealized(g, h, order=2):
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
     gmsh.model.mesh.generate(3)
     if order == 2:
-        gmsh.option.setNumber("Mesh.SecondOrderLinear", 0)
+        # straight-sided quadratic elements: with curved ones, svMultiPhysics
+        # fails to map some follower-pressure quadrature points into their
+        # parent element (nn::get_xi, five Newton iterations); the chord error
+        # is h^2 / (8 R) < 0.05 mm here
+        gmsh.option.setNumber("Mesh.SecondOrderLinear", 1)
         gmsh.model.mesh.setOrder(2)
     # nodes and elements with their region
     tags_n, coords, _ = gmsh.model.mesh.getNodes()
