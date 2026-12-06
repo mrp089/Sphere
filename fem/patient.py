@@ -195,9 +195,10 @@ def tag_adjacency(mesh):
     return stats, adj
 
 
-def _boundary(tets, keep):
+def _boundary(tets, keep, with_other=False):
     """Faces of the kept elements with one kept owner: (faces (F,3), owner,
-    opposite node, number of owners of the face in the whole mesh)."""
+    opposite node, number of owners of the face in the whole mesh) and, with
+    with_other, the other owner of each face (-1 for a free face)."""
     lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
     opp_local = np.array([3, 2, 0, 1])
     faces = np.concatenate([tets[:, f] for f in lf])
@@ -207,7 +208,13 @@ def _boundary(tets, keep):
     inv = inv.ravel()
     nkeep = np.bincount(inv, weights=keep[owner].astype(float), minlength=cnt.size)
     sel = keep[owner] & (nkeep[inv] == 1)
-    return faces[sel], owner[sel], opp[sel], cnt[inv][sel]
+    out = (faces[sel], owner[sel], opp[sel], cnt[inv][sel])
+    if not with_other:
+        return out
+    # a face of a conforming mesh has at most two owners: the other is the sum less this one
+    tot = np.bincount(inv, weights=owner.astype(float), minlength=cnt.size)
+    other = np.where(cnt[inv] == 2, np.rint(tot[inv]).astype(np.int64) - owner, -1)
+    return out + (other[sel],)
 
 
 def _nonmanifold(tri):
@@ -293,19 +300,33 @@ def clean_elements(tets, keep, max_iter=20, log=None):
     return keep, n0 - int(keep.sum())
 
 
-def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None, log=None):
+def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None, log=None, base_tags=None,
+                      lv_neighbor_tag=None):
     """Boundary of the ventricular myocardium as triangles of the input mesh,
     oriented out of the myocardium, with labels: base (faces shared with an
-    element of another tag, or those flagged by base_mask(centroids) for a
-    mesh of the ventricles alone), and among the free faces split into
-    connected components the epicardium (largest), the left endocardium
-    (the large component with the largest share of left ventricular
-    elements) and the right endocardium (the next largest of the others)."""
+    element of another tag, only of base_tags if given, or those flagged by
+    base_mask(centroids) for a mesh of the ventricles alone), and among the
+    free faces split into connected components the epicardium (largest), the
+    left endocardium (the large component with the largest share of left
+    ventricular elements, or the one meeting the base faces shared with
+    lv_neighbor_tag, the aorta, say) and the right endocardium (the next
+    largest of the others). Faces shared with tags outside base_tags (fat
+    on the epicardium, say) count as free. If lv_tags and rv_tags overlap
+    (both ventricles under one tag), the elements are split into LV and RV
+    by distance (geometric_region) and lv_neighbor_tag is required. Also
+    returns the kept elements (keep) and the region of every element
+    (elem_region: 1 LV, 2 RV, 0 not kept)."""
     pts, tets, tags = mesh["points"], mesh["tets"], mesh["tags"]
     is_lv, is_rv = np.isin(tags, lv_tags), np.isin(tags, rv_tags)
+    one_tag = bool(set(lv_tags) & set(rv_tags))
+    if one_tag and lv_neighbor_tag is None:
+        raise ValueError("lv_tags and rv_tags overlap: give lv_neighbor_tag to find the left endocardium")
     vent, n_dropped = clean_elements(tets, is_lv | is_rv, log=log)
-    tri, par, opp, cnt = _boundary(tets, vent)
+    tri, par, opp, cnt, oth = _boundary(tets, vent, with_other=True)
+    nbr_tag = np.where(oth >= 0, tags[np.maximum(oth, 0)], -1)
     base = cnt == 2
+    if base_tags is not None:
+        base &= np.isin(nbr_tag, base_tags)
     a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
     flip = np.einsum("ij,ij->i", np.cross(b - a, c - a), pts[opp] - a) > 0.0
     tri[flip] = tri[flip][:, [0, 2, 1]]
@@ -316,7 +337,7 @@ def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None, log=None
     full = _components(tri)
     outer = full == np.argmax(np.bincount(full, weights=area))
     n_void = int((~outer).sum())
-    tri, par, cnt, base, area = tri[outer], par[outer], cnt[outer], base[outer], area[outer]
+    tri, par, cnt, base, area, nbr_tag = tri[outer], par[outer], cnt[outer], base[outer], area[outer], nbr_tag[outer]
     a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
     if base_mask is not None:
         base |= base_mask((a + b + c) / 3.0)
@@ -330,15 +351,42 @@ def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None, log=None
     big = [k for k in order[1:] if carea[k] > 1e-3 * carea[order[0]]]
     if len(big) < 2:
         raise ValueError(f"free boundary components (areas) {carea[order][:5]}: expected epi, LV and RV endocardium")
-    lv = max(big, key=lambda k: lv_frac[k])
+    if lv_neighbor_tag is not None:
+        ring = np.unique(tri[base & (nbr_tag == lv_neighbor_tag)])
+        if len(ring) == 0:
+            raise ValueError(f"no base faces shared with tag {lv_neighbor_tag}")
+        touch = {k: int(np.isin(tri[free][comp == k], ring).sum()) for k in big}
+        lv = max(big, key=lambda k: touch[k])
+    else:
+        lv = max(big, key=lambda k: lv_frac[k])
     rv = max((k for k in big if k != lv), key=lambda k: carea[k])
     lab = label[free]
     lab[comp == lv] = "lv_endo"
     lab[comp == rv] = "rv_endo"
     label[free] = lab
+    elem_region = np.zeros(len(tets), np.int8)
+    if one_tag:
+        elem_region[vent] = geometric_region(pts, tets[vent], tri, label)
+        region = elem_region[par].astype(int)
+        lv_frac = np.bincount(comp, weights=(region[free] == 1).astype(float)) / np.bincount(comp)
+    else:
+        elem_region[vent] = np.where(is_lv[vent], 1, 2)
     return dict(points=pts, tri=tri, label=label, parent=par, region=region, n_dropped=n_dropped, n_void=n_void,
                 component_areas=carea[order][:6].tolist(),
-                component_lv_share=lv_frac[order][:6].tolist())
+                component_lv_share=lv_frac[order][:6].tolist(), keep=vent, elem_region=elem_region)
+
+
+def geometric_region(points, tets, tri, label):
+    """LV (1) or RV (2) for the elements of ventricles under one tag: RV for
+    an element nearer to the right endocardium than to the left one and
+    nearer to the epicardium than to the left endocardium (the RV free wall),
+    LV for the rest (the LV free wall and the septum, as in the tagged
+    meshes)."""
+    from scipy.spatial import cKDTree
+    c = points[tets[:, :4]].mean(axis=1)
+    d = {n: cKDTree(points[tri[label == n]].mean(axis=1)).query(c)[0] for n in ("lv_endo", "rv_endo", "epi")}
+    rv = (d["rv_endo"] < d["lv_endo"]) & (d["epi"] < d["lv_endo"])
+    return np.where(rv, 2, 1).astype(np.int8)
 
 
 # --- remeshing ----------------------------------------------------------------
@@ -429,18 +477,111 @@ def smooth(points, tri, iterations=20, passband=0.1):
     return vtk_to_numpy(f.GetOutput().GetPoints().GetData()).astype(float), tri
 
 
+_FACE_CODE = {"lv_endo": 1, "rv_endo": 2, "epi": 3, "base": 4}
+
+
+def straight_tet10(points, tet):
+    """Straight-sided quadratic tetrahedra from linear ones: mid-edge nodes
+    appended, VTK order (edges 01, 12, 02, 03, 13, 23)."""
+    pairs = ((0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3))
+    e = np.sort(np.concatenate([tet[:, list(p)] for p in pairs]), axis=1)
+    _, first, inv = np.unique(_keys(e), return_index=True, return_inverse=True)
+    mid = 0.5 * (points[e[first, 0]] + points[e[first, 1]])
+    return np.vstack([points, mid]), np.hstack([tet, len(points) + inv.ravel().reshape(6, -1).T])
+
+
+def remesh_mmg(surface, mesh, h, order=2, hausd=None, hgrad=1.3, log=None, verbose=False):
+    """Remesh the cut-out ventricles with MMG3D (mmgpy) at size h: the input
+    elements are adapted, so the boundary stays a closed surface without
+    self-intersections and needs no reparametrization. The boundary labels
+    go in as triangle references (MMG keeps them and the curves between
+    them); hausd (default h/10) bounds the distance of the new boundary from
+    the old. Boundary faces outside the outer component (a cavity in the
+    wall, if one survived the cleanup) get no label, which leaves them
+    traction-free. Elements take the region (1 LV, 2 RV) of the nearest old
+    element; order 2 adds straight-sided mid-edge nodes."""
+    import time
+    from scipy.spatial import cKDTree
+    from mmgpy import MmgMesh3D
+    log = log or (lambda *a: None)
+    t0 = time.time()
+    keep = surface["keep"]
+    tets = mesh["tets"][keep][:, :4]
+    used = np.unique(tets)
+    rmp = -np.ones(len(mesh["points"]), np.int64)
+    rmp[used] = np.arange(len(used))
+    V = np.ascontiguousarray(mesh["points"][used], dtype=np.float64)
+    K = rmp[tets]
+    x = V[K]
+    neg = np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0])) < 0.0
+    K[neg] = K[neg][:, [0, 2, 1, 3]]
+    bt = _boundary(K, np.ones(len(K), bool))[0]
+    lk = _keys(np.sort(rmp[surface["tri"]], axis=1))
+    o = np.argsort(lk)
+    lk, lcode = lk[o], np.array([_FACE_CODE[n] for n in surface["label"]], np.int64)[o]
+    bk = _keys(np.sort(bt, axis=1))
+    j = np.clip(np.searchsorted(lk, bk), 0, len(lk) - 1)
+    refs = np.where(lk[j] == bk, lcode[j], 5)   # 5: faces of cavities in the wall
+    log(f"mmg input: {len(K)} elements ({int(neg.sum())} reoriented), {len(V)} nodes, {len(bt)} boundary triangles "
+        f"{dict(zip(*[v.tolist() for v in np.unique(refs, return_counts=True)]))}")
+    mm = MmgMesh3D()
+    mm.set_mesh_size(vertices=len(V), tetrahedra=len(K), triangles=len(bt))
+    mm.set_vertices(V)
+    mm.set_tetrahedra(K.astype(np.int32), np.ones(len(K), np.int64))
+    mm.set_triangles(bt.astype(np.int32), refs.astype(np.int64))
+    hausd = 0.1 * h if hausd is None else hausd
+    stats = mm.remesh(hsiz=float(h), hausd=float(hausd), hgrad=float(hgrad), verbose=3 if verbose else 0)
+    if verbose:
+        log(f"mmg statistics: {str(stats)[:600]}")
+    X = np.asarray(mm.get_vertices(), dtype=float)
+    T = np.asarray(mm.get_tetrahedra(), dtype=np.int64)
+    Fm, fref = (np.asarray(v) for v in mm.get_triangles_with_refs())
+    q = np.asarray(mm.get_element_qualities())
+    log(f"mmg: {len(T)} elements, {len(X)} nodes, {len(Fm)} boundary triangles, quality min {q.min():.3f} "
+        f"mean {q.mean():.3f} (fraction below 0.2: {(q < 0.2).mean():.4f}), {time.time() - t0:.1f} s")
+    if order == 2:
+        X, T = straight_tet10(X, T)
+    conn, parent, _, area, cen = boundary_faces(X, T)
+    fk = _keys(np.sort(Fm[:, :3].astype(np.int64), axis=1))
+    o = np.argsort(fk)
+    fk, fref = fk[o], fref[o].astype(np.int64)
+    ck = _keys(np.sort(conn[:, :3], axis=1))
+    j = np.clip(np.searchsorted(fk, ck), 0, len(fk) - 1)
+    code = np.where(fk[j] == ck, fref[j], 0)
+    if (code == 0).any():   # no reference from MMG: nearest old boundary triangle
+        old = surface["points"][surface["tri"]].mean(axis=1)
+        miss = code == 0
+        code[miss] = np.array([_FACE_CODE[n] for n in surface["label"][cKDTree(old).query(cen[miss])[1]]])
+        log(f"{int(miss.sum())} faces without a reference took the nearest old label")
+    comp = _components(conn[:, :3])
+    outer = comp == np.argmax(np.bincount(comp, weights=area))
+    code[~outer] = 5
+    names = {v: k for k, v in _FACE_CODE.items()}
+    faces = {names[c]: (conn[code == c], parent[code == c]) for c in (1, 2, 3, 4)}
+    old_idx = np.flatnonzero(keep)
+    old_c = mesh["points"][mesh["tets"][old_idx][:, :4]].mean(axis=1)
+    _, jj = cKDTree(old_c).query(X[T[:, :4]].mean(axis=1))
+    region = surface["elem_region"][old_idx[jj]].astype(int)
+    log(f"faces {dict((k, len(c)) for k, (c, _) in faces.items())}, {int((code == 5).sum())} unlabeled (cavities), "
+        f"regions {dict(zip(*[v.tolist() for v in np.unique(region, return_counts=True)]))}, {time.time() - t0:.1f} s")
+    return dict(points=X, cells=T, order=order, faces=faces, region=region)
+
+
 def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log=None, verbose=False,
-           method="reparam"):
-    """Remesh the ventricles inside their boundary with gmsh, as
-    straight-sided quadratic tetrahedra of size h for order 2. The boundary
-    is first coarsened by quadric decimation to edges of about coarsen * h.
-    method "reparam": gmsh reparametrizes it (classifySurfaces,
-    createGeometry) and remeshes it at size h; "discrete": the decimated and
-    smoothed triangulation is kept as the boundary mesh (no
-    reparametrization, which can stall on boundaries assembled from many
-    labels). Faces of the new mesh take the label of the nearest old boundary
-    triangle, elements the region (1 LV, 2 RV) of the nearest old ventricular
-    element."""
+           method="mmg", hausd=None):
+    """Remesh the ventricles inside their boundary, as straight-sided
+    quadratic tetrahedra of size h for order 2. method "mmg" (default):
+    MMG3D adapts the cut-out elements (remesh_mmg). The gmsh methods coarsen
+    the boundary first by quadric decimation to edges of about coarsen * h;
+    "reparam": gmsh reparametrizes it (classifySurfaces, createGeometry) and
+    remeshes it at size h, which fails on most patient boundaries ("wrong
+    topology of boundary mesh for parametrization"); "discrete": the
+    decimated and smoothed triangulation is kept as the boundary mesh, which
+    can intersect itself. With gmsh, faces of the new mesh take the label of
+    the nearest old boundary triangle, elements the region (1 LV, 2 RV) of
+    the nearest old ventricular element."""
+    if method == "mmg":
+        return remesh_mmg(surface, mesh, h, order=order, hausd=hausd, log=log, verbose=verbose)
     import tempfile
     import time
     import gmsh
@@ -641,12 +782,14 @@ def biv_measures_patient(mesh):
 # --- pipeline -------------------------------------------------------------------
 
 def prepare(src, h, lv_tags=(1,), rv_tags=(2,), tag_name=None, scale=None, base_mask=None,
-            alpha=(60.0, -60.0), order=2, log=None):
+            alpha=(60.0, -60.0), order=2, log=None, method="mmg", base_tags=None, lv_neighbor_tag=None,
+            hausd=None):
     """Read, cut out, remesh and measure; returns (mesh dict with fibers,
     surface summary)."""
     m = read_mesh(src, tag_name=tag_name, scale=scale)
-    s = ventricle_surface(m, lv_tags, rv_tags, base_mask=base_mask)
-    new = remesh(s, m, h, order=order, lv_tags=lv_tags, log=log)
+    s = ventricle_surface(m, lv_tags, rv_tags, base_mask=base_mask, log=log, base_tags=base_tags,
+                          lv_neighbor_tag=lv_neighbor_tag)
+    new = remesh(s, m, h, order=order, lv_tags=lv_tags, log=log, method=method, hausd=hausd)
     fib = rule_fibers(new, *alpha)
     new["fiber"], new["sheet"], new["t"] = fib["fiber"], fib["sheet"], fib["t"]
     new["measures"] = biv_measures_patient(new)
