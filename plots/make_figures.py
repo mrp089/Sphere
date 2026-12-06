@@ -106,7 +106,7 @@ def fig_land_p2():
            label=s["label"], zorder=5)
     a.set_xlabel("cavity volume / unloaded volume")
     a.set_ylabel("cavity pressure (kPa)")
-    a.set_title("Thin walls too stiff, thick walls too soft")
+    a.set_title("Thin models too stiff, all others too soft")
     a.margins(x=0.02, y=0.04)
     panel_letter(a, "a", dx=-0.12)
     # volume at 10 kPa relative to the converged 3D value
@@ -125,7 +125,8 @@ def fig_land_p2():
     b.set_yticks(y)
     b.set_yticklabels([MODEL_STYLE[m]["label"] for m in ROM_ORDER])
     b.set_xlabel("volume error at 10 kPa (%)")
-    b.set_title("Every reduced model misses by 10 to 31%")
+    lo, hi = min(abs(v) for v in err.values()), max(abs(v) for v in err.values())
+    b.set_title(f"Every reduced model misses by {lo:.0f} to {hi:.0f}%")
     lim = max(abs(v) for v in err.values()) * 1.35
     b.set_xlim(-lim, lim)
     b.tick_params(axis="y", length=0)
@@ -235,7 +236,7 @@ def read_forward():
     return rows
 
 
-def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0):
+def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0, wall="A"):
     """Tier 2, uncalibrated predictions. a, 3D and reduced-order P-V curves
     of one ventricle; b, error of the filling volume at 30 mmHg of every
     model over all ventricles, fixed (open, upper) and sliding base (filled,
@@ -244,6 +245,7 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0):
     rows = read_forward()
     if not rows:
         return None
+    rows = [r for r in rows if r["wall"] == wall]
     fig, (a, b) = plt.subplots(1, 2, figsize=(FULL, 3.3), gridspec_kw=dict(width_ratios=[1.15, 1]))
     d = os.path.join(RESULTS, "3d", example)
     if os.path.exists(os.path.join(d, "pv.csv")):
@@ -290,7 +292,7 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0):
     b.spines["left"].set_visible(False)
     b.set_ylim(-0.6, len(models) - 0.4)
     b.set_xlabel(f"error of the filling volume at {level:g} mmHg (%)")
-    b.set_title(f"All {len({r['case'] for r in rows})} ventricles")
+    b.set_title(f"All {len({r['case'] for r in rows})} ventricles, wall {wall}")
     panel_letter(b, "b", dx=-0.45)
     handles, labels = a.get_legend_handles_labels()
     if handles:
