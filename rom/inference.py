@@ -94,10 +94,15 @@ def loglik(forward, theta, V, P, sigma_P, sigma_V):
         Pm, dP = forward.pressure(theta, V)
     except Exception:  # solver failure: reject the parameter
         return LOGLIK_FAIL
-    if not np.all(np.isfinite(Pm)):
+    if not (np.all(np.isfinite(Pm)) and np.all(np.isfinite(dP))):
         return LOGLIK_FAIL
     var = sigma_P**2 + (dP * sigma_V) ** 2
-    return float(-0.5 * np.sum((P - Pm) ** 2 / var + np.log(2.0 * np.pi * var)))
+    ll = float(-0.5 * np.sum((P - Pm) ** 2 / var + np.log(2.0 * np.pi * var)))
+    # an overflowing slope (an exponential law far beyond the data) gives an
+    # infinite variance and -inf, and a misfit beyond LOGLIK_FAIL defeats the
+    # search for the next tempering exponent (bounded below by 1e-12): both
+    # count as a failed evaluation
+    return max(ll, LOGLIK_FAIL) if np.isfinite(ll) else LOGLIK_FAIL
 
 
 def make_static_model(forward, prior, V, P, sigma_P, sigma_V, n_jobs=1):
