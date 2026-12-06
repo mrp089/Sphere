@@ -247,6 +247,52 @@ def ventricle_surface(mesh, lv_tags=(1,), rv_tags=(2,), base_mask=None):
 
 # --- remeshing ----------------------------------------------------------------
 
+def edge_multiplicity(tri):
+    """How many edges of a triangle set are shared by 1, 2, 3, ... triangles
+    (a closed manifold surface has only 2)."""
+    e = np.concatenate([np.sort(tri[:, [i, (i + 1) % 3]], axis=1) for i in range(3)])
+    _, cnt = np.unique(_keys(e), return_counts=True)
+    m, c = np.unique(cnt, return_counts=True)
+    return {int(a): int(b) for a, b in zip(m, c)}
+
+
+def decimate(points, tri, target_edge):
+    """Quadric decimation (VTK) of a closed triangle surface to a mean edge
+    length of about target_edge, preserving the enclosed volume; returns
+    (points, tri)."""
+    from vtkmodules.vtkCommonCore import vtkPoints
+    from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
+    from vtkmodules.vtkFiltersCore import vtkCleanPolyData, vtkQuadricDecimation, vtkTriangleFilter
+    from vtkmodules.util.numpy_support import numpy_to_vtk, numpy_to_vtkIdTypeArray, vtk_to_numpy
+    used = np.unique(tri)
+    remap = -np.ones(len(points), np.int64)
+    remap[used] = np.arange(len(used))
+    P, T = points[used], remap[tri]
+    e = np.linalg.norm(P[T[:, [1, 2, 0]]] - P[T], axis=2).mean()
+    reduction = float(np.clip(1.0 - (e / target_edge) ** 2, 0.0, 0.97))
+    if reduction <= 0.05:
+        return P, T
+    pd = vtkPolyData()
+    vp = vtkPoints()
+    vp.SetData(numpy_to_vtk(np.ascontiguousarray(P), deep=True))
+    pd.SetPoints(vp)
+    ca = vtkCellArray()
+    ca.SetCells(len(T), numpy_to_vtkIdTypeArray(np.hstack([np.full((len(T), 1), 3), T]).ravel().astype(np.int64), deep=True))
+    pd.SetPolys(ca)
+    dec = vtkQuadricDecimation()
+    dec.SetInputData(pd)
+    dec.SetTargetReduction(reduction)
+    dec.VolumePreservationOn()
+    tf = vtkTriangleFilter()
+    tf.SetInputConnection(dec.GetOutputPort())
+    cl = vtkCleanPolyData()
+    cl.SetInputConnection(tf.GetOutputPort())
+    cl.Update()
+    out = cl.GetOutput()
+    Pd = vtk_to_numpy(out.GetPoints().GetData()).astype(float)
+    Td = vtk_to_numpy(out.GetPolys().GetConnectivityArray()).reshape(-1, 3).astype(np.int64)
+    return Pd, Td
+
 def _write_stl(path, pts, tri):
     a, b, c = pts[tri[:, 0]], pts[tri[:, 1]], pts[tri[:, 2]]
     n = np.cross(b - a, c - a)
@@ -261,28 +307,40 @@ def _write_stl(path, pts, tri):
         f.write("endsolid v\n")
 
 
-def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,)):
-    """Remesh the ventricles inside their boundary with gmsh (the boundary
+def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log=None, verbose=False):
+    """Remesh the ventricles inside their boundary with gmsh (the boundary,
+    first coarsened by quadric decimation to edges of about coarsen * h,
     reparametrized by classifySurfaces and createGeometry, then filled with
     tetrahedra of size h, straight-sided quadratic for order 2); faces of the
     new mesh take the label of the nearest old boundary triangle, elements
     the region (1 LV, 2 RV) of the nearest old ventricular element."""
     import tempfile
+    import time
     import gmsh
     from scipy.spatial import cKDTree
+    log = log or (lambda *a: None)
+    t0 = time.time()
     pts, tri = surface["points"], surface["tri"]
-    used = np.unique(tri)
-    remap = -np.ones(len(pts), int)
-    remap[used] = np.arange(len(used))
+    if coarsen:
+        P, T = decimate(pts, tri, coarsen * h)
+    else:
+        used = np.unique(tri)
+        remap = -np.ones(len(pts), int)
+        remap[used] = np.arange(len(used))
+        P, T = pts[used], remap[tri]
+    log(f"surface for gmsh: {len(T)} triangles (from {len(tri)}), edges {edge_multiplicity(T)}, {time.time() - t0:.1f} s")
     with tempfile.TemporaryDirectory() as tmp:
         stl = os.path.join(tmp, "ventricles.stl")
-        _write_stl(stl, pts[used], remap[tri])
+        _write_stl(stl, P, T)
         gmsh.initialize()
         try:
-            gmsh.option.setNumber("General.Terminal", 0)
+            gmsh.option.setNumber("General.Terminal", 1 if verbose else 0)
+            gmsh.option.setNumber("General.Verbosity", 4 if verbose else 1)
+            gmsh.option.setNumber("General.NumThreads", 1)
             gmsh.merge(stl)
             gmsh.model.mesh.classifySurfaces(np.radians(angle), True, True, np.pi)
             gmsh.model.mesh.createGeometry()
+            log(f"gmsh geometry: {len(gmsh.model.getEntities(2))} surfaces, {len(gmsh.model.getEntities(1))} curves, {time.time() - t0:.1f} s")
             loop = gmsh.model.geo.addSurfaceLoop([t for _, t in gmsh.model.getEntities(2)])
             gmsh.model.geo.addVolume([loop])
             gmsh.model.geo.synchronize()
@@ -292,7 +350,10 @@ def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,)):
             gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
             gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
             gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+            gmsh.model.mesh.generate(2)
+            log(f"gmsh surface mesh: {time.time() - t0:.1f} s")
             gmsh.model.mesh.generate(3)
+            log(f"gmsh volume mesh: {time.time() - t0:.1f} s")
             gmsh.model.mesh.optimize("Netgen")
             if order == 2:
                 gmsh.option.setNumber("Mesh.SecondOrderLinear", 1)  # straight sides (see meshes.biv_idealized)
@@ -305,6 +366,7 @@ def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,)):
             tet = en[list(et).index(11 if order == 2 else 4)].reshape(-1, nn).astype(int)
         finally:
             gmsh.finalize()
+    log(f"gmsh done: {len(tet)} elements, {time.time() - t0:.1f} s")
     if order == 2:
         tet = tet[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
     usedn = np.unique(tet)
@@ -446,12 +508,12 @@ def biv_measures_patient(mesh):
 # --- pipeline -------------------------------------------------------------------
 
 def prepare(src, h, lv_tags=(1,), rv_tags=(2,), tag_name=None, scale=None, base_mask=None,
-            alpha=(60.0, -60.0), order=2):
+            alpha=(60.0, -60.0), order=2, log=None):
     """Read, cut out, remesh and measure; returns (mesh dict with fibers,
     surface summary)."""
     m = read_mesh(src, tag_name=tag_name, scale=scale)
     s = ventricle_surface(m, lv_tags, rv_tags, base_mask=base_mask)
-    new = remesh(s, m, h, order=order, lv_tags=lv_tags)
+    new = remesh(s, m, h, order=order, lv_tags=lv_tags, log=log)
     fib = rule_fibers(new, *alpha)
     new["fiber"], new["sheet"], new["t"] = fib["fiber"], fib["sheet"], fib["t"]
     new["measures"] = biv_measures_patient(new)

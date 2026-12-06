@@ -34,7 +34,13 @@ def main():
     ap.add_argument("--scale", type=float, default=None, help="to m; default from the extent")
     ap.add_argument("--angle", type=float, default=40.0, help="feature angle of the surface classification")
     ap.add_argument("--inspect", action="store_true", help="only print the tags, their volumes and adjacency")
+    ap.add_argument("--coarsen", type=float, default=0.5,
+                    help="decimate the boundary to edges of about this times h before gmsh (0: off)")
+    ap.add_argument("--verbose", action="store_true", help="gmsh messages")
     a = ap.parse_args()
+
+    def log(msg):
+        print(f"[{time.time() - t0:7.1f} s] {msg}", flush=True)
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
     m = patient.read_mesh(a.mesh, tag_name=a.tag_name, scale=a.scale)
@@ -45,11 +51,16 @@ def main():
                               cell_arrays=sorted(m["cell"]), point_arrays=sorted(m["point"]), tags=stats,
                               faces_between_tags=adj)))
         return
+    log(f"read {len(m['tets'])} tetrahedra, tags {sorted(set(m['tags'].tolist()))}")
     s = patient.ventricle_surface(m, tuple(a.lv_tags), tuple(a.rv_tags))
-    new = patient.remesh(s, m, a.h, angle=a.angle, lv_tags=tuple(a.lv_tags))
+    log(f"boundary {len(s['tri'])} triangles {dict(zip(*[x.tolist() for x in __import__('numpy').unique(s['label'], return_counts=True)]))}, "
+        f"component areas [cm2] {[round(x * 1e4, 1) for x in s['component_areas']]}, LV share {[round(x, 2) for x in s['component_lv_share']]}, "
+        f"edges {patient.edge_multiplicity(s['tri'])}")
+    new = patient.remesh(s, m, a.h, angle=a.angle, lv_tags=tuple(a.lv_tags), coarsen=a.coarsen, log=log, verbose=a.verbose)
     fib = patient.rule_fibers(new)
     new.update(fiber=fib["fiber"], sheet=fib["sheet"])
     new["measures"] = patient.biv_measures_patient(new)
+    log("fibers and measures done")
     patient.save(os.path.join(a.out, a.name + ".npz"), new)
     info = dict(name=a.name, source=os.path.basename(a.mesh), h=a.h, lv_tags=a.lv_tags, rv_tags=a.rv_tags,
                 scale=m["scale"], n_tets_in=int(len(m["tets"])), tags_in=sorted(set(m["tags"].tolist())),

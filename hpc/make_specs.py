@@ -63,6 +63,22 @@ def biv(name, wall, load, h=2.5e-3, n_steps=80, base="fixed"):
                 aspect=2.0, zeta=0.3, P_lv_max=P_MAX, P_rv_max=P_rv, P_max=P_MAX, n_steps=n_steps, T=20.0)
 
 
+# tier 3: ventricles of the patient-specific meshes prepared by
+# hpc/prepare_patient.py (data/patients/<heart>.npz on the machine that runs
+# the cases, passed as --data or $PATIENT_DATA)
+PATIENTS = ("rodero_05", "rodero_12", "rodero_18", "strocchi_10", "strocchi_11", "strocchi_23",
+            "ukb_female_age_58_bmi_50", "ukb_female_age_80_bmi_18", "ukb_male_age_54_bmi_40",
+            "ukb_male_age_80_bmi_30", "eva")
+
+
+def patient(name, heart, wall, n_steps=80):
+    """Both cavities loaded (P_rv = P_lv / 3 up to 30 mmHg in the LV), base
+    fixed where the ventricles met the rest of the heart."""
+    return dict(name=name, tier=3, kind="biv_patient", mesh=heart + ".npz", heart=heart,
+                material=WALLS[wall], wall=wall, base="fixed", load="both", P_lv_max=P_MAX,
+                P_rv_max=P_MAX / 3.0, P_max=P_MAX, n_steps=n_steps, T=20.0)
+
+
 def specs():
     out = []
     # tier 1: mesh and time-step convergence at x = 2, and three thicknesses
@@ -87,6 +103,10 @@ def specs():
     for load in ("lv", "both"):
         for wall in ("A", "B"):
             out.append(biv(f"t2_biv_{load}_{wall}", wall, load))
+    # tier 3: patient-specific ventricles
+    for heart in PATIENTS:
+        for wall in ("A", "B"):
+            out.append(patient(f"t3_{heart}_{wall}", heart, wall))
     return out
 
 
