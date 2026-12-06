@@ -6,7 +6,8 @@ Ugurlu et al. 2025, or any tagged mesh), the left and right ventricular
 myocardium is cut out at its interface with the other tags, its boundary is
 classified into the left and right endocardium, the epicardium and the base,
 and the ventricles are remeshed with gmsh at a uniform size as straight-sided
-quadratic tetrahedra for svMultiPhysics. Fibers follow the same rule as in
+quadratic tetrahedra for svMultiPhysics (the boundary cut into disk-shaped
+patches that gmsh reparametrizes one by one). Fibers follow the same rule as in
 the idealized meshes (helix angle linear across the wall); the reduced-model
 geometry (cavity and wall volumes, the septum and the midwall areas of
 TriSeg) is measured on the new mesh.
@@ -130,11 +131,12 @@ def _read_carp(prefix, scale=None):
 
 # --- cutting out the ventricles ----------------------------------------------
 
-def _keys(rows):
+def _keys(rows, n=None):
     """One int64 key per row of sorted node indices (rows of 2 or 3), so that
-    np.unique runs on a 1D array (much less memory than axis=0)."""
+    np.unique runs on a 1D array (much less memory than axis=0). Keys of two
+    calls compare only with the same n (default: the largest index + 1)."""
     rows = np.asarray(rows, dtype=np.int64)
-    n = int(rows.max()) + 1
+    n = int(rows.max()) + 1 if n is None else int(n)
     if n ** rows.shape[1] >= 2 ** 63:
         return np.ascontiguousarray(rows).view([("", rows.dtype)] * rows.shape[1]).ravel()
     k = rows[:, 0].copy()
@@ -480,6 +482,298 @@ def smooth(points, tri, iterations=20, passband=0.1):
 _FACE_CODE = {"lv_endo": 1, "rv_endo": 2, "epi": 3, "base": 4}
 
 
+# --- disk-shaped surface patches for gmsh ---------------------------------------
+
+def _face_pairs(tri):
+    """Pairs of triangles that share an edge (each shared edge once)."""
+    e = np.concatenate([np.sort(tri[:, [i, (i + 1) % 3]], axis=1) for i in range(3)])
+    k = _keys(e)
+    f = np.tile(np.arange(len(tri)), 3)
+    o = np.argsort(k, kind="stable")
+    k, f = k[o], f[o]
+    same = k[1:] == k[:-1]
+    return f[:-1][same], f[1:][same]
+
+
+def _patch_defect(tri, faces):
+    """'' if the triangles are a topological disk, else why not: 'closed'
+    (no boundary), 'pinch' (a vertex with more than two boundary edges),
+    'loops' (more than one boundary loop) or 'genus' (Euler characteristic
+    not 1)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    t = tri[faces]
+    e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+    _, first, cnt = np.unique(_keys(e), return_index=True, return_counts=True)
+    b = e[first[cnt == 1]]
+    if len(b) == 0:
+        return "closed"
+    nodes, inv = np.unique(b.ravel(), return_inverse=True)
+    inv = inv.ravel()
+    if (np.bincount(inv) != 2).any():
+        return "pinch"
+    inv = inv.reshape(-1, 2)
+    g = coo_matrix((np.ones(len(inv)), (inv[:, 0], inv[:, 1])), shape=(len(nodes), len(nodes)))
+    if connected_components(g, directed=False)[0] != 1:
+        return "loops"
+    if len(np.unique(t)) - len(first) + len(t) != 1:
+        return "genus"
+    return ""
+
+
+def _relabel_islands(tri, code, area, min_area, max_iter=10):
+    """Give connected parts of a label smaller than min_area the label they
+    share most edges with; returns the new labels and how many triangles
+    changed."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    code = code.copy()
+    a, b = _face_pairs(tri)
+    n0 = 0
+    for _ in range(max_iter):
+        same = code[a] == code[b]
+        g = coo_matrix((np.ones(same.sum()), (a[same], b[same])), shape=(len(tri), len(tri)))
+        _, comp = connected_components(g, directed=False)
+        carea = np.bincount(comp, weights=area)
+        small = carea[comp] < min_area
+        if not small.any():
+            break
+        cross = ~same & (small[a] | small[b])
+        # for each small component, the most frequent label across its border
+        ca = np.r_[comp[a[cross]], comp[b[cross]]]
+        lb = np.r_[code[b[cross]], code[a[cross]]]
+        keep = small[np.r_[a[cross], b[cross]]]
+        ca, lb = ca[keep], lb[keep]
+        if len(ca) == 0:
+            break
+        k, cnt = np.unique(ca * 8 + lb, return_counts=True)
+        best = {}
+        for kk, c in zip(k, cnt):
+            cc, ll = divmod(int(kk), 8)
+            if c > best.get(cc, (0, 0))[0]:
+                best[cc] = (c, ll)
+        changed = np.flatnonzero(small & np.isin(comp, list(best)))
+        code[changed] = [best[c][1] for c in comp[changed]]
+        n0 += len(changed)
+    return code, n0
+
+
+def _fix_pinches(tri, part, max_iter=30):
+    """Where the triangles of one part meet at a vertex in separate fans
+    (a pinch, which no parametrization accepts), give the smaller fans to
+    the part they share most edges with. Returns the new parts and the number
+    of triangles moved."""
+    part = part.copy()
+    nv = int(tri.max()) + 1
+    # triangles around each vertex
+    flat = tri.ravel()
+    order = np.argsort(flat, kind="stable")
+    start = np.r_[0, np.cumsum(np.bincount(flat, minlength=nv))]
+    vt = order // 3
+    a, b = _face_pairs(tri)
+    moved = 0
+    for _ in range(max_iter):
+        cross = part[a] != part[b]
+        # boundary edges of each part, counted at each of their vertices
+        ea, eb = a[cross], b[cross]
+        ev = np.array([np.intersect1d(tri[i], tri[j], assume_unique=False) for i, j in zip(ea, eb)]) \
+            if len(ea) else np.zeros((0, 2), np.int64)
+        if len(ev) == 0:
+            break
+        pk = np.r_[part[ea], part[ea], part[eb], part[eb]].astype(np.int64) * nv + np.r_[ev[:, 0], ev[:, 1], ev[:, 0], ev[:, 1]]
+        k, cnt = np.unique(pk, return_counts=True)
+        bad = k[cnt > 2]
+        if len(bad) == 0:
+            break
+        for key in bad:
+            p, v = divmod(int(key), nv)
+            fs = vt[start[v]:start[v + 1]]
+            fs = fs[part[fs] == p]
+            if len(fs) < 2:
+                continue
+            # fans: triangles of p at v joined through edges that contain v
+            lab = np.arange(len(fs))
+            for i in range(len(fs)):
+                for j in range(i + 1, len(fs)):
+                    if len(np.intersect1d(tri[fs[i]], tri[fs[j]])) == 2:
+                        li, lj = lab[i], lab[j]
+                        lab[lab == lj] = li
+            fans = [fs[lab == u] for u in np.unique(lab)]
+            if len(fans) < 2:
+                continue
+            fans.sort(key=len)
+            for fan in fans[:-1]:
+                nb = np.r_[b[np.isin(a, fan)], a[np.isin(b, fan)]]
+                nb = nb[part[nb] != p]
+                if len(nb):
+                    vals, c = np.unique(part[nb], return_counts=True)
+                    part[fan] = vals[np.argmax(c)]
+                    moved += len(fan)
+    return part, moved
+
+
+def disk_patches(points, tri, code, spacing, log=None, max_rounds=40):
+    """Split a closed labeled triangulation into patches that are topological
+    disks, which gmsh can each reparametrize: every connected part of a
+    label is cut into geodesic Voronoi cells around farthest-point seeds
+    about spacing apart, and cells that are not disks get more seeds until
+    all are. Returns the patch of every triangle and the label of every
+    patch."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components, dijkstra
+    log = log or (lambda *a: None)
+    nf = len(tri)
+    cen = points[tri].mean(axis=1)
+    a, b = _face_pairs(tri)
+    same = code[a] == code[b]
+    a, b = a[same], b[same]
+    w = np.linalg.norm(cen[a] - cen[b], axis=1)
+    G = coo_matrix((np.r_[w, w], (np.r_[a, b], np.r_[b, a])), shape=(nf, nf)).tocsr()
+    ncomp, comp = connected_components(G, directed=False)
+    patch = np.empty(nf, np.int64)
+    pcode, n = [], 0
+    for c in range(ncomp):
+        faces = np.flatnonzero(comp == c)
+        sub = G[faces][:, faces]
+        seeds = [int(np.argmax(np.linalg.norm(cen[faces] - cen[faces].mean(axis=0), axis=1)))]
+        d = dijkstra(sub, indices=seeds[0])
+        while d.max() > 0.5 * spacing:
+            seeds.append(int(np.argmax(d)))
+            d = np.minimum(d, dijkstra(sub, indices=seeds[-1]))
+        for rnd in range(max_rounds):
+            d, _, src = dijkstra(sub, indices=seeds, min_only=True, return_predecessors=True)
+            lut = -np.ones(len(faces), np.int64)
+            lut[seeds] = np.arange(len(seeds))
+            cell = lut[src]
+            bad = [k for k in range(len(seeds)) if _patch_defect(tri, faces[cell == k])]
+            if not bad:
+                break
+            for k in bad:
+                idx = np.flatnonzero(cell == k)
+                seeds.append(int(idx[np.argmax(d[idx])]))
+        else:
+            raise RuntimeError(f"label part {c} ({len(faces)} triangles): no disk patches after {max_rounds} rounds")
+        patch[faces] = n + cell
+        pcode += [int(code[faces[0]])] * len(seeds)
+        n += len(seeds)
+    log(f"{n} disk patches from {ncomp} label parts")
+    return patch, np.array(pcode)
+
+
+def _finish_remesh(X, T, ftri, fcode, surface, mesh, order, log, t0):
+    """From a new linear mesh (X, T) and its boundary triangles with face
+    codes (_FACE_CODE; 5: a cavity in the wall): quadratic nodes for order 2,
+    the labeled boundary faces (a face without a code takes that of the
+    nearest old boundary triangle; faces outside the outer boundary
+    component get none, which leaves them traction-free) and the region of
+    each element (that of the nearest old kept element)."""
+    import time
+    from scipy.spatial import cKDTree
+    if order == 2:
+        X, T = straight_tet10(X, T)
+    conn, parent, _, area, cen = boundary_faces(X, T)
+    fk = _keys(np.sort(ftri, axis=1), len(X))
+    o = np.argsort(fk)
+    fk, fcode = fk[o], fcode[o]
+    ck = _keys(np.sort(conn[:, :3], axis=1), len(X))
+    j = np.clip(np.searchsorted(fk, ck), 0, len(fk) - 1)
+    code = np.where(fk[j] == ck, fcode[j], 0)
+    if (code == 0).any():
+        old = surface["points"][surface["tri"]].mean(axis=1)
+        miss = code == 0
+        code[miss] = np.array([_FACE_CODE[n] for n in surface["label"][cKDTree(old).query(cen[miss])[1]]])
+        log(f"{int(miss.sum())} faces without a code took the label of the nearest old face")
+    comp = _components(conn[:, :3])
+    outer = comp == np.argmax(np.bincount(comp, weights=area))
+    code[~outer] = 5
+    names = {v: k for k, v in _FACE_CODE.items()}
+    faces = {names[c]: (conn[code == c], parent[code == c]) for c in (1, 2, 3, 4)}
+    keep = surface["keep"]
+    old_idx = np.flatnonzero(keep)
+    old_c = mesh["points"][mesh["tets"][old_idx][:, :4]].mean(axis=1)
+    _, jj = cKDTree(old_c).query(X[T[:, :4]].mean(axis=1))
+    region = surface["elem_region"][old_idx[jj]].astype(int)
+    log(f"faces {dict((k, len(c)) for k, (c, _) in faces.items())}, {int((code == 5).sum())} unlabeled (cavities), "
+        f"regions {dict(zip(*[v.tolist() for v in np.unique(region, return_counts=True)]))}, {time.time() - t0:.1f} s")
+    return dict(points=X, cells=T, order=order, faces=faces, region=region)
+
+
+def remesh_patches(surface, mesh, h, order=2, spacing=None, log=None, verbose=False):
+    """Remesh the ventricles with gmsh from disk-shaped patches of the old
+    boundary (disk_patches; gmsh's own classification into patches fails on
+    these surfaces): each patch is reparametrized and remeshed at size h,
+    the volume is meshed inside, and faces take the label of their patch.
+    Small islands of one label inside another are absorbed first, and
+    pinched vertices of a label are resolved. Elements take the region
+    (1 LV, 2 RV) of the nearest old element; order 2 gives straight-sided
+    quadratic elements."""
+    import time
+    import gmsh
+    from scipy.spatial import cKDTree
+    log = log or (lambda *a: None)
+    t0 = time.time()
+    pts, tri = surface["points"], surface["tri"]
+    used = np.unique(tri)
+    rmp = -np.ones(len(pts), np.int64)
+    rmp[used] = np.arange(len(used))
+    P, T = pts[used], rmp[tri]
+    code = np.array([_FACE_CODE[n] for n in surface["label"]])
+    x = P[T]
+    area = 0.5 * np.linalg.norm(np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), axis=1)
+    code, n_isl = _relabel_islands(T, code, area, (2.0 * h) ** 2)
+    code, n_pin = _fix_pinches(T, code)
+    log(f"labels: {n_isl} triangles of small islands and {n_pin} of pinched fans relabeled")
+    patch, pcode = disk_patches(P, T, code, spacing or 12.0 * h, log=log)
+    gmsh.initialize()
+    try:
+        gmsh.option.setNumber("General.Terminal", 1 if verbose else 0)
+        gmsh.option.setNumber("General.Verbosity", 4 if verbose else 1)
+        gmsh.option.setNumber("General.NumThreads", 1)
+        gmsh.model.add("ventricles")
+        stags = [gmsh.model.addDiscreteEntity(2) for _ in range(len(pcode))]
+        gmsh.model.mesh.addNodes(2, stags[0], np.arange(1, len(P) + 1), P.ravel())
+        for p, s in enumerate(stags):
+            gmsh.model.mesh.addElementsByType(s, 2, [], (T[patch == p] + 1).ravel())
+        gmsh.model.mesh.reclassifyNodes()
+        gmsh.model.mesh.createTopology()
+        gmsh.model.mesh.createGeometry()
+        surfs = [t for _, t in gmsh.model.getEntities(2)]
+        log(f"gmsh geometry: {len(surfs)} surfaces, {len(gmsh.model.getEntities(1))} curves, {time.time() - t0:.1f} s")
+        if sorted(surfs) != sorted(stags):
+            raise RuntimeError(f"gmsh changed the surfaces: {len(surfs)} for {len(stags)} patches")
+        scode = dict(zip(stags, pcode.tolist()))
+        loop = gmsh.model.geo.addSurfaceLoop(surfs)
+        gmsh.model.geo.addVolume([loop])
+        gmsh.model.geo.synchronize()
+        for k, v in (("Mesh.MeshSizeMin", h), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeFromCurvature", 0),
+                     ("Mesh.MeshSizeExtendFromBoundary", 0), ("Mesh.MeshSizeFromPoints", 0), ("Mesh.Algorithm3D", 1)):
+            gmsh.option.setNumber(k, v)
+        gmsh.model.mesh.generate(2)
+        log(f"gmsh surface mesh: {time.time() - t0:.1f} s")
+        gmsh.model.mesh.generate(3)
+        log(f"gmsh volume mesh: {time.time() - t0:.1f} s")
+        gmsh.model.mesh.optimize("Netgen")
+        tags_n, coords, _ = gmsh.model.mesh.getNodes()
+        X = np.zeros((int(tags_n.max()) + 1, 3))
+        X[tags_n.astype(int)] = coords.reshape(-1, 3)
+        et, _, en = gmsh.model.mesh.getElements(3)
+        tet = np.asarray(en[list(et).index(4)], np.int64).reshape(-1, 4)
+        ftri, fcode = [], []
+        for s in surfs:
+            et2, _, en2 = gmsh.model.mesh.getElements(2, s)
+            ftri.append(np.asarray(en2[list(et2).index(2)], np.int64).reshape(-1, 3))
+            fcode.append(np.full(len(ftri[-1]), scode[s]))
+    finally:
+        gmsh.finalize()
+    ftri, fcode = np.vstack(ftri), np.concatenate(fcode)
+    usedn = np.unique(tet)
+    rm = -np.ones(len(X), np.int64)
+    rm[usedn] = np.arange(len(usedn))
+    X, tet, ftri = X[usedn], rm[tet], rm[ftri]
+    log(f"gmsh: {len(tet)} elements, {len(X)} nodes, {time.time() - t0:.1f} s")
+    return _finish_remesh(X, tet, ftri, fcode, surface, mesh, order, log, t0)
+
+
 def straight_tet10(points, tet):
     """Straight-sided quadratic tetrahedra from linear ones: mid-edge nodes
     appended, VTK order (edges 01, 12, 02, 03, 13, 23)."""
@@ -516,10 +810,10 @@ def remesh_mmg(surface, mesh, h, order=2, hausd=None, hgrad=1.3, log=None, verbo
     neg = np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0])) < 0.0
     K[neg] = K[neg][:, [0, 2, 1, 3]]
     bt = _boundary(K, np.ones(len(K), bool))[0]
-    lk = _keys(np.sort(rmp[surface["tri"]], axis=1))
+    lk = _keys(np.sort(rmp[surface["tri"]], axis=1), len(V))
     o = np.argsort(lk)
     lk, lcode = lk[o], np.array([_FACE_CODE[n] for n in surface["label"]], np.int64)[o]
-    bk = _keys(np.sort(bt, axis=1))
+    bk = _keys(np.sort(bt, axis=1), len(V))
     j = np.clip(np.searchsorted(lk, bk), 0, len(lk) - 1)
     refs = np.where(lk[j] == bk, lcode[j], 5)   # 5: faces of cavities in the wall
     log(f"mmg input: {len(K)} elements ({int(neg.sum())} reoriented), {len(V)} nodes, {len(bt)} boundary triangles "
@@ -539,39 +833,16 @@ def remesh_mmg(surface, mesh, h, order=2, hausd=None, hgrad=1.3, log=None, verbo
     q = np.asarray(mm.get_element_qualities())
     log(f"mmg: {len(T)} elements, {len(X)} nodes, {len(Fm)} boundary triangles, quality min {q.min():.3f} "
         f"mean {q.mean():.3f} (fraction below 0.2: {(q < 0.2).mean():.4f}), {time.time() - t0:.1f} s")
-    if order == 2:
-        X, T = straight_tet10(X, T)
-    conn, parent, _, area, cen = boundary_faces(X, T)
-    fk = _keys(np.sort(Fm[:, :3].astype(np.int64), axis=1))
-    o = np.argsort(fk)
-    fk, fref = fk[o], fref[o].astype(np.int64)
-    ck = _keys(np.sort(conn[:, :3], axis=1))
-    j = np.clip(np.searchsorted(fk, ck), 0, len(fk) - 1)
-    code = np.where(fk[j] == ck, fref[j], 0)
-    if (code == 0).any():   # no reference from MMG: nearest old boundary triangle
-        old = surface["points"][surface["tri"]].mean(axis=1)
-        miss = code == 0
-        code[miss] = np.array([_FACE_CODE[n] for n in surface["label"][cKDTree(old).query(cen[miss])[1]]])
-        log(f"{int(miss.sum())} faces without a reference took the nearest old label")
-    comp = _components(conn[:, :3])
-    outer = comp == np.argmax(np.bincount(comp, weights=area))
-    code[~outer] = 5
-    names = {v: k for k, v in _FACE_CODE.items()}
-    faces = {names[c]: (conn[code == c], parent[code == c]) for c in (1, 2, 3, 4)}
-    old_idx = np.flatnonzero(keep)
-    old_c = mesh["points"][mesh["tets"][old_idx][:, :4]].mean(axis=1)
-    _, jj = cKDTree(old_c).query(X[T[:, :4]].mean(axis=1))
-    region = surface["elem_region"][old_idx[jj]].astype(int)
-    log(f"faces {dict((k, len(c)) for k, (c, _) in faces.items())}, {int((code == 5).sum())} unlabeled (cavities), "
-        f"regions {dict(zip(*[v.tolist() for v in np.unique(region, return_counts=True)]))}, {time.time() - t0:.1f} s")
-    return dict(points=X, cells=T, order=order, faces=faces, region=region)
+    return _finish_remesh(X, T, Fm[:, :3].astype(np.int64), fref.astype(np.int64), surface, mesh, order, log, t0)
 
 
 def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log=None, verbose=False,
-           method="mmg", hausd=None):
+           method="patches", hausd=None):
     """Remesh the ventricles inside their boundary, as straight-sided
-    quadratic tetrahedra of size h for order 2. method "mmg" (default):
-    MMG3D adapts the cut-out elements (remesh_mmg). The gmsh methods coarsen
+    quadratic tetrahedra of size h for order 2. method "patches" (default):
+    gmsh remeshes the boundary cut into disk-shaped patches
+    (remesh_patches); "mmg": MMG3D adapts the cut-out elements (remesh_mmg,
+    needs mmgpy). The other gmsh methods coarsen
     the boundary first by quadric decimation to edges of about coarsen * h;
     "reparam": gmsh reparametrizes it (classifySurfaces, createGeometry) and
     remeshes it at size h, which fails on most patient boundaries ("wrong
@@ -582,6 +853,8 @@ def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log
     the nearest old ventricular element."""
     if method == "mmg":
         return remesh_mmg(surface, mesh, h, order=order, hausd=hausd, log=log, verbose=verbose)
+    if method == "patches":
+        return remesh_patches(surface, mesh, h, order=order, log=log, verbose=verbose)
     import tempfile
     import time
     import gmsh
@@ -782,7 +1055,7 @@ def biv_measures_patient(mesh):
 # --- pipeline -------------------------------------------------------------------
 
 def prepare(src, h, lv_tags=(1,), rv_tags=(2,), tag_name=None, scale=None, base_mask=None,
-            alpha=(60.0, -60.0), order=2, log=None, method="mmg", base_tags=None, lv_neighbor_tag=None,
+            alpha=(60.0, -60.0), order=2, log=None, method="patches", base_tags=None, lv_neighbor_tag=None,
             hausd=None):
     """Read, cut out, remesh and measure; returns (mesh dict with fibers,
     surface summary)."""

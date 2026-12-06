@@ -6,8 +6,9 @@
 <mesh> is a legacy VTK, VTK XML or EnSight file, or a CARP prefix, with
 element tags (fem/patient.py read_mesh). The ventricles (tags --lv-tags and
 --rv-tags) are cut out at their interface with the other tags (the base; only
-with --base-tags if given), remeshed at size --h with MMG3D as straight-sided
-quadratic tetrahedra and given rule-based fibers (helix +60 to -60 degrees).
+with --base-tags if given), remeshed at size --h with gmsh (the boundary cut
+into disk-shaped patches, each reparametrized) as straight-sided quadratic
+tetrahedra and given rule-based fibers (helix +60 to -60 degrees).
 For ventricles under one tag (eva: --lv-tags 1 --rv-tags 1), the LV and RV
 split by distance and --lv-neighbor-tag (the aorta) finds the left
 endocardium. Writes <out>/<name>.npz (mesh,
@@ -40,9 +41,10 @@ def main():
     ap.add_argument("--coarsen", type=float, default=0.5,
                     help="decimate the boundary to edges of about this times h before gmsh (0: off)")
     ap.add_argument("--verbose", action="store_true", help="gmsh messages")
-    ap.add_argument("--method", default="mmg", choices=("mmg", "reparam", "discrete"),
-                    help="MMG3D adapts the cut-out elements (default); gmsh remeshes the reparametrized "
-                         "boundary, or keeps the decimated one")
+    ap.add_argument("--method", default="patches", choices=("patches", "mmg", "reparam", "discrete"),
+                    help="gmsh remeshes the boundary cut into disk-shaped patches (default); MMG3D adapts "
+                         "the cut-out elements (needs mmgpy); gmsh reparametrizes its own classification "
+                         "of the boundary, or keeps the decimated one")
     ap.add_argument("--hausd", type=float, default=None, help="MMG Hausdorff distance [m]; default h/10")
     ap.add_argument("--base-tags", type=int, nargs="+", default=None,
                     help="only faces shared with these tags are base; faces shared with others are free")
