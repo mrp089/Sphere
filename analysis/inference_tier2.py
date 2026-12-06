@@ -74,13 +74,16 @@ def run_task(t, N=100, len_chain=10):
     V = v_of_p(levels * MMHG) + rng.normal(0.0, SIGMA_V, levels.size)
     P = levels * MMHG + rng.normal(0.0, SIGMA_P, levels.size)
     V30 = float(v_of_p(min(30.0 * MMHG, P3.max())))
+    # the likelihood needs the curve over the data's volumes only
+    V_fit = V0 + 1.05 * (V.max() - V0)
     if t["model"] == "edpvr":
         names = ("A", "beta")
-        fw = I.ROMForward("edpvr", V0, Vw, s["material"], params=names, n=121, V_max=1.6 * V30)
+        fw_args = dict(model="edpvr", V0=V0, Vw=Vw, material=s["material"], params=names, n=121)
     else:
         names = PARAMS[t["pset"]]
-        fw = I.ROMForward(t["model"], V0, Vw, s["material"], params=names, n=61,
-                          V_max=1.1 * max(V.max(), V30), alpha=tuple(s.get("alpha", (60.0, -60.0))))
+        fw_args = dict(model=t["model"], V0=V0, Vw=Vw, material=s["material"], params=names, n=61,
+                       alpha=tuple(s.get("alpha", (60.0, -60.0))))
+    fw = I.ROMForward(V_max=V_fit, **fw_args)
     prior = I.lognormal_prior({k: PRIORS[k] for k in names})
     sm = I.make_static_model(fw, prior, V, P, SIGMA_P, SIGMA_V, n_jobs=1)
     t0 = time.time()
@@ -88,17 +91,13 @@ def run_task(t, N=100, len_chain=10):
     elapsed = time.time() - t0
     truth = None if t["model"] == "edpvr" else {k: 1.0 for k in names}
     summ = I.summarize(res, names, truth)
-    # posterior predictive volume at 30 mmHg from 200 resampled particles
+    # posterior predictive volume at 30 mmHg from 200 resampled particles, on
+    # curves extended until they reach that pressure
+    P_pred = min(30.0 * MMHG, P3.max())
+    fw_pred = I.ROMForward(V_max=V0 + 1.1 * (V30 - V0), **fw_args)
     idx = rng.choice(len(res["W"]), size=200, p=res["W"])
-    preds = []
-    for i in idx:
-        th = {k: float(res["theta"][k][i]) for k in names}
-        try:
-            Vc, Pc = fw.curve(th)
-            preds.append(np.interp(min(30.0 * MMHG, P3.max()), Pc, Vc, right=np.nan))
-        except Exception:
-            preds.append(np.nan)
-    preds = np.array(preds)
+    preds = np.array([fw_pred.volume_at({k: float(res["theta"][k][i]) for k in names}, P_pred)
+                      for i in idx])
     rows = []
     for k in names:
         rows.append(dict(case=s["name"], aspect=s.get("aspect"), x=s.get("x"), wall=s.get("wall"),
@@ -126,11 +125,25 @@ def main():
     ap.add_argument("--len-chain", type=int, default=10)
     ap.add_argument("--res3d", default=os.path.join(ROOT, "results", "3d"))
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "tier2"))
+    ap.add_argument("--count", action="store_true", help="print the number of tasks and exit")
+    ap.add_argument("--task", type=int, help="run this one task, write <out>/task_NNNN.csv")
     a = ap.parse_args()
     dirs = sorted(d for d in glob.glob(os.path.join(a.res3d, a.pattern))
                   if os.path.exists(os.path.join(d, "pv.csv")))
+    all_tasks = tasks(dirs, a.reps, a.models.split(","))
+    if a.count:
+        print(len(all_tasks))
+        return
+    if a.task is not None:
+        rows = run_task(all_tasks[a.task], a.N, a.len_chain)
+        os.makedirs(a.out, exist_ok=True)
+        with open(os.path.join(a.out, f"task_{a.task:04d}.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        return
     i, n = (int(v) for v in a.shard.split("/"))
-    todo = tasks(dirs, a.reps, a.models.split(","))[i::n]
+    todo = all_tasks[i::n]
     print(f"{len(todo)} tasks in shard {a.shard}", flush=True)
     from joblib import Parallel, delayed
     results = Parallel(n_jobs=a.n_jobs, verbose=5)(

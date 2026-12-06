@@ -55,6 +55,25 @@ class ROMForward:
         return M.pv_curve(self.model, self.V0, self.Vw, mat, self.V_max, n=self.n, strict=True,
                           **self.kw)
 
+    def volume_at(self, theta, P_target, factors=(1.0, 1.4, 2.0, 3.0)):
+        """Volume at pressure P_target on the curve of theta. The curve is
+        extended to V0 + f (V_max - V0) for f in factors until it reaches
+        P_target; nan if it does not, or if the solver fails."""
+        V_max0 = self.V_max
+        try:
+            for f in factors:
+                self.V_max = self.V0 + f * (V_max0 - self.V0)
+                try:
+                    Vc, Pc = self.curve(theta)
+                except Exception:
+                    return np.nan
+                if np.nanmax(Pc) >= P_target:
+                    keep = np.concatenate([[True], np.diff(Pc) > 0])
+                    return float(np.interp(P_target, Pc[keep], Vc[keep]))
+            return np.nan
+        finally:
+            self.V_max = V_max0
+
     def pressure(self, theta, V):
         """Pressure and dP/dV at volumes V (monotone cubic interpolation)."""
         from scipy.interpolate import PchipInterpolator
