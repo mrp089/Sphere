@@ -73,14 +73,24 @@ def land_p2():
                          V0_mL=1e6 * meta["V0"], Vw_mL=1e6 * meta["Vw"], V_10kPa_mL=1e6 * c["V"][-1],
                          apex_endo_z_mm=1e3 * c["apex_endo_z"][-1], apex_epi_z_mm=1e3 * c["apex_epi_z"][-1]))
     if cases:
+        os.makedirs(OUT, exist_ok=True)
         meta, _ = read_case(cases[-1])
         mat = meta["spec"]["material"]
         V0, Vw = meta["V0"], meta["Vw"]
+        P_top = meta["spec"]["P_max"]
         for m in M.MODELS[1:]:
-            V, P = M.pv_curve(m, V0, Vw, mat, 6.0 * V0, n=121)
+            V_max = 6.0 * V0
+            for _ in range(6):  # extend until the model reaches the top pressure
+                V, P = M.pv_curve(m, V0, Vw, mat, V_max, n=161)
+                if P.max() >= P_top:
+                    break
+                V_max = V0 + 1.5 * (V_max - V0)
             rows.append(dict(model=m, case="rom", h_mm="", n_cells="", V0_mL=1e6 * V0, Vw_mL=1e6 * Vw,
-                             V_10kPa_mL=1e6 * float(np.interp(10e3, P, V)), apex_endo_z_mm="",
-                             apex_epi_z_mm=""))
+                             V_10kPa_mL=1e6 * float(np.interp(P_top, P, V, right=np.nan)),
+                             apex_endo_z_mm="", apex_epi_z_mm=""))
+            # the whole curve for the figure
+            np.savetxt(os.path.join(OUT, f"land_p2_rom_{m}.csv"), np.c_[V, P], delimiter=",",
+                       header="V,P", comments="", fmt="%.7g")
         write_csv(os.path.join(OUT, "land_p2.csv"), rows)
     return rows
 
