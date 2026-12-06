@@ -166,15 +166,12 @@ def fig_sphere_verification():
         a.plot(v, pe, color=greys.get(x, "0.4"), lw=1.2, zorder=1)
         a.plot([r["V_over_V0"] for r in sel[1::4]], [r["P_mmHg"] for r in sel[1::4]], "o", ms=3,
                mfc="white", mec=greys.get(x, "0.4"), mew=1.0, zorder=2)
-        a.text(v[-1] + 0.03, pe[-1], f"$V_w/V_0 = {x:g}$", va="center", fontsize=8,
-               color=greys.get(x, "0.4"))
-    a.plot([], [], "-", color="0.4", lw=1.2, label="exact thick sphere")
+        a.plot([], [], "-", color=greys.get(x, "0.4"), lw=1.2, label=f"exact, $V_w/V_0 = {x:g}$")
     a.plot([], [], "o", ms=3, mfc="white", mec="0.4", label="3D finite elements")
-    a.legend(loc="upper left")
+    a.legend(loc="upper left", handlelength=1.6)
     a.set_xlabel("cavity volume / unloaded volume")
     a.set_ylabel("cavity pressure (mmHg)")
     a.set_title("3D on the exact curves")
-    a.set_xlim(right=a.get_xlim()[1] + 0.5)
     panel_letter(a, "a", dx=-0.22)
     # b: error along the inflation at Vw/V0 = 2
     hs = sorted({r["h_mm"] for r in rows if r["x"] == 2.0}, reverse=True)
@@ -203,12 +200,15 @@ def fig_sphere_verification():
         ref = 100 * ee[-1] * (hh / hh[-1]) ** 2
         c.loglog(hh, ref, ":", color="0.5", lw=1.0)
         c.text(hh[0], ref[0] * 1.1, "$h^2$", fontsize=8, color="0.4", ha="right", va="bottom")
-    from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator, ScalarFormatter
     if top:
         c.xaxis.set_major_locator(FixedLocator(hh))
         c.xaxis.set_minor_locator(NullLocator())
         c.xaxis.set_major_formatter(ScalarFormatter())
-        c.yaxis.set_major_formatter(ScalarFormatter())
+        lo, hi = np.log10(100 * ee.min()), np.log10(100 * ee.max())
+        c.yaxis.set_major_locator(FixedLocator([v for v in (0.1, 0.3, 1.0, 3.0, 10.0) if lo - 0.3 <= np.log10(v) <= hi + 0.3]))
+        c.yaxis.set_minor_locator(NullLocator())
+        c.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     c.set_xlabel("mesh size (mm)")
     c.set_ylabel("|error| at 30 mmHg (%)")
     c.set_title("Convergence at 30 mmHg")
@@ -231,14 +231,16 @@ def read_forward():
     return rows
 
 
-def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=20.0):
+def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0):
     """Tier 2, uncalibrated predictions. a, 3D and reduced-order P-V curves
-    of one ventricle; b, volume error at 20 mmHg of every model over all
-    ventricles (colour: wall ratio; filled: sliding base, open: fixed)."""
+    of one ventricle; b, error of the filling volume at 30 mmHg of every
+    model over all ventricles, fixed (open, upper) and sliding base (filled,
+    lower), grey level by wall ratio, bars at the medians. The single-beat
+    EDPVR is anchored at the 3D volume at 20 mmHg."""
     rows = read_forward()
     if not rows:
         return None
-    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL - 0.35, 3.0), gridspec_kw=dict(width_ratios=[1.2, 1]))
+    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL, 3.3), gridspec_kw=dict(width_ratios=[1.15, 1]))
     d = os.path.join(RESULTS, "3d", example)
     if os.path.exists(os.path.join(d, "pv.csv")):
         meta, c = read_pv(d)
@@ -261,38 +263,41 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=20.0):
     a.set_ylabel("cavity pressure (mmHg)")
     a.margins(x=0.02, y=0.04)
     panel_letter(a, "a", dx=-0.12)
-    # b: error at the level, all cases
+    # b: error of the filling volume at the level, all cases, by base
     models = ROM_ORDER + ["klotz"]
-    y = np.arange(len(models))[::-1]
+    y = np.arange(len(models))[::-1].astype(float)
     xs = sorted({r["x"] for r in rows})
     cols = dict(zip(xs, plt.cm.Greys(np.linspace(0.4, 0.9, len(xs)))))
     rng = np.random.default_rng(0)
     for yi, m in zip(y, models):
-        sel = [r for r in rows if r["model"] == m and r["P_mmHg"] == level and np.isfinite(r["err_V"])]
-        for r in sel:
-            jit = rng.uniform(-0.25, 0.25)
-            filled = r["base"] == "sliding"
-            b.plot(100 * r["err_V"], yi + jit, "o", ms=3.2, mec=cols[r["x"]], mew=0.8,
-                   mfc=cols[r["x"]] if filled else "white", zorder=2)
-        if sel:
-            med = np.median([100 * r["err_V"] for r in sel])
-            b.plot([med, med], [yi - 0.35, yi + 0.35], color=MODEL_STYLE[m]["color"], lw=2.2, zorder=3)
+        for base, dy in (("fixed", 0.18), ("sliding", -0.18)):
+            sel = [r for r in rows if r["model"] == m and r["base"] == base and r["P_mmHg"] == level
+                   and np.isfinite(r["err_dV"])]
+            for r in sel:
+                b.plot(100 * r["err_dV"], yi + dy + rng.uniform(-0.09, 0.09), "o", ms=3.0, mec=cols[r["x"]],
+                       mew=0.8, mfc=cols[r["x"]] if base == "sliding" else "white", zorder=2)
+            if sel:
+                med = np.median([100 * r["err_dV"] for r in sel])
+                b.plot([med, med], [yi + dy - 0.13, yi + dy + 0.13], color=MODEL_STYLE[m]["color"], lw=2.2, zorder=3)
     b.axvline(0.0, color="black", lw=0.8)
     b.set_yticks(y)
     b.set_yticklabels([MODEL_STYLE[m]["label"] for m in models])
     b.tick_params(axis="y", length=0)
     b.spines["left"].set_visible(False)
-    b.set_xlabel(f"volume error at {level:g} mmHg (%)")
+    b.set_ylim(-0.6, len(models) - 0.4)
+    b.set_xlabel(f"error of the filling volume at {level:g} mmHg (%)")
     b.set_title(f"All {len({r['case'] for r in rows})} ventricles")
-    for x in xs:
-        b.plot([], [], "o", ms=3.2, color=cols[x], label=f"$V_w/V_0 = {x:g}$")
-    b.plot([], [], "o", ms=3.2, mfc="white", mec="0.4", label="fixed base")
-    b.legend(loc="lower right", fontsize=7, handletextpad=0.2)
     panel_letter(b, "b", dx=-0.45)
     handles, labels = a.get_legend_handles_labels()
     if handles:
-        fig.legend(handles, labels, loc="lower center", ncol=4, handlelength=2.4, bbox_to_anchor=(0.5, 0.0))
-    fig.tight_layout(rect=(0, 0.13, 1, 1))
+        fig.legend(handles, labels, loc="lower left", ncol=4, handlelength=2.2, bbox_to_anchor=(0.0, 0.0),
+                   columnspacing=1.0)
+    hb = [b.plot([], [], "o", ms=3.0, color=cols[x])[0] for x in xs]
+    hb.append(b.plot([], [], "o", ms=3.0, mfc="white", mec="0.4")[0])
+    hb.append(b.plot([], [], "o", ms=3.0, color="0.4")[0])
+    fig.legend(hb, [f"$V_w/V_0 = {x:g}$" for x in xs] + ["fixed base", "sliding base"], loc="lower right",
+               ncol=2, handletextpad=0.2, columnspacing=0.8, bbox_to_anchor=(1.0, 0.0))
+    fig.tight_layout(rect=(0, 0.17, 1, 1))
     return fig, save(fig, "lv_forward")
 
 

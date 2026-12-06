@@ -8,20 +8,90 @@ the planned content of each subsection.}
 \subsection{Tier 1: verification}
 \label{sec:tier1}
 
-\todo{Figure: pressure--volume curves of the 3D spherical shells and closed
-tubes against the thick sphere and thick cylinder, with the relative volume
-error against mesh size (second-order convergence expected). Wall volume of the
-3D models over the inflation (incompressibility check). Land et al.\ problem 2:
-apex position against the published consensus.}
+The 3D spherical shells reproduce the exact thick-walled sphere
+(\cref{fig:sphere}). At $\Vw/V_0 = 2$ the pressure at the final volume is
+3.75\,\% too low with 4\,mm elements, 0.87\,\% with 2.8\,mm, 0.42\,\% with
+2\,mm and 0.27\,\% with 1.4\,mm. Doubling the number of load steps at 2\,mm
+lowers the error from 0.42 to 0.26\,\%, so on the finer meshes the error of
+the time integration is comparable to that of the discretization in space.
+Over the whole inflation the error stays below 0.5\,\% at 2\,mm, and below
+1.2\,\% for the thinnest shell ($\Vw/V_0 = 1$). The wall volume, which the
+mixed formulation conserves only up to the time-integration error, changes
+by at most 0.05\,\% at $\Vw/V_0 = 2$ with 80 steps and by 0.01\,\% with 160,
+a reduction by a factor of four as expected for a second-order error.
+
+The three wall ratios give nearly the same pressure--volume curve: at
+30\,mmHg the cavity of the shell with $\Vw/V_0 = 4$ holds 156.3\,mL and that
+of the shell with $\Vw/V_0 = 2$ 157.8\,mL, from the same unloaded 65.4\,mL.
+With an exponential wall law, the outer layers of a thick wall are stretched
+little and carry little of the load, so doubling the wall volume from twice
+to four times the cavity volume reduces the filling by 1.6\,\%.
+
+In problem 2 of Land et al.\ \cite{land15}, the cavity volume at 10\,kPa
+converges to 10.75\,mL (1.4 and 1\,mm differ by 0.03\,\%), with the
+endocardial apex at $z = -26.65$\,mm and the epicardial apex at
+$z = -28.30$\,mm \todo{compare with Fig.~6 of Land et al.}. The reduced
+models, given the cavity and wall volumes of this ellipsoid and the same
+wall law, miss its volume at 10\,kPa by $-12$\,\% (thin sphere), $-11$\,\%
+(thin cylinder), $+17$\,\% (thick sphere), $+18$\,\% (one-fiber), $+21$\,\%
+(thick cylinder) and $+31$\,\% (CircAdapt sphere) (\cref{fig:landp2}). The
+thin models are too stiff and the thick models too compliant, a pattern that
+returns in tier 2.
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{sphere_verification}
+\caption{Tier 1, thick-walled spheres. (a)~Pressure--volume curves of the 3D
+octants (2\,mm, 80 steps) and the exact solution for three wall ratios.
+(b)~Error of the 3D pressure relative to the exact solution along the
+inflation at $\Vw/V_0 = 2$ for four mesh sizes and two step counts.
+(c)~Error at 30\,mmHg against the mesh size, with a line of slope two.}
+\label{fig:sphere}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{land_p2}
+\caption{Tier 1, problem 2 of Land et al.\ \cite{land15}: inflation of a
+truncated ellipsoid with the isotropic Guccione law to 10\,kPa. (a)~3D
+solution (1\,mm) and the reduced models with the cavity and wall volume of
+the ellipsoid. (b)~Error of the cavity volume at 10\,kPa.}
+\label{fig:landp2}
+\end{figure}
 
 \subsection{Tier 2: idealized left ventricles}
 \label{sec:tier2}
 
-\todo{Forward: EDPVR of every reduced model with the true parameters against
-the 3D ground truth; error in $V_{30}$ as a function of wall ratio,
-sphericity, base height and wall law. Inverse: posterior bias and coverage of
-$a$ and $b$, posterior predictive error, log evidence per model. Geometry
-mapping by volumes against mapping by measured radius and thickness.}
+\paragraph{Predictions without calibration.} With the wall law of the 3D
+model and the geometry mapped by volumes, the reduced models miss the
+filling of the 18 ventricles with wall A by up to three quarters
+(\cref{fig:lvforward}). At 30\,mmHg the median error of the filling volume
+with a fixed base is $-25$\,\% for the thin sphere, $-15$\,\% for the thin
+cylinder, $+14$\,\% for the thick sphere, $+29$\,\% for the one-fiber model,
+$+32$\,\% for the thick cylinder and $+44$\,\% for the CircAdapt sphere. A
+sliding base makes the 3D ventricle more compliant and shifts every error
+down, to $-40$, $-32$, $-8$, $+4$, $+6$ and $+16$\,\%. The errors of the thick
+sphere and thick cylinder do not depend on the wall ratio and fall with
+elongation (thick cylinder with a fixed base: $+41$\,\% at aspect 1.5,
+$+31$\,\% at 2 and $+23$\,\% at 2.5). The errors of the thin models, the
+one-fiber model and the CircAdapt sphere grow with the wall ratio; that of
+the CircAdapt sphere with a fixed base goes from $+19$\,\% to $+75$\,\% over
+the nine geometries. The single-beat EDPVR, anchored at the 3D volume at
+20\,mmHg, predicts the filling volume at 30\,mmHg within 1.2\,\% and at
+10\,mmHg within 5.8\,\%. \todo{wall B: three cases still running.}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{lv_forward}
+\caption{Tier 2, predictions without calibration (wall A). (a)~Pressure--volume
+curves of one ventricle (aspect 2, $\Vw/V_0 = 2$, sliding base) from the 3D
+model and the reduced models with the true wall law and the geometry mapped
+by volumes. (b)~Error of the filling volume at 30\,mmHg for all ventricles,
+fixed base above, sliding base below each row, shaded by wall ratio; bars
+mark the medians. The single-beat EDPVR is anchored at the 3D volume at
+20\,mmHg.}
+\label{fig:lvforward}
+\end{figure}
 
 \subsection{Tier 3: patient-specific ventricles}
 \label{sec:tier3}

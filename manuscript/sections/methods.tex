@@ -90,7 +90,11 @@ ventricle agree in the unloaded state, but a radius and a thickness measured
 on a non-spherical chamber do not carry over: a sphere and a spheroid with
 the same thickness-to-radius ratio have different volume ratios. For TriSeg,
 the wall volumes and reference midwall areas of the three walls are measured
-on the segmented biventricular mesh \todo{procedure}. For the exponential EDPVR
+on the biventricular mesh. The septum is the part of the left ventricular
+wall nearer to the septal surface of the right endocardium than to the
+epicardium of the left free wall, which puts the junction of the three walls
+midway across the attachment of the right free wall, and the midwall area of
+each wall is the mean of its endocardial and epicardial areas. For the exponential EDPVR
 only $V_0$ is geometric. We compare this volume-based mapping with mappings
 by measured radius and thickness in \cref{sec:tier2}.
 
@@ -110,16 +114,19 @@ negligible density and the generalized-$\alpha$ integrator ($\rho_\infty =
 formulation constrains the divergence of the velocity rather than the volume
 ratio, the wall volume drifts with an error of second order in the step size:
 with 20 steps it changed by 0.15\,\% and the cavity pressure of a sphere was
-1\,\% too low; with 80 steps the drift stays below $10^{-4}$
-(\cref{sec:tier1}). The ventricles are either fixed at the base plane, as in
+1\,\% too low; with 80 steps the drift stays below 0.05\,\% at $\Vw/V_0 = 2$
+and 0.13\,\% for the thinnest wall (\cref{sec:tier1}). The ventricles are either fixed at the base plane, as in
 the benchmark of Land et al.\ \cite{land15}, or slide in it: zero normal
 displacement and a weak spring of 1\,kPa/m in all directions, which removes
 the rigid motions in the plane without restraining the base measurably. The
 cavity volume follows from the deformed endocardium by the divergence theorem
-about a point of the base plane, which closes the cavity without a cap.
+about a point of the base plane, which closes the cavity without a cap. In
+the patient-specific ventricles, whose base is not planar, flat fans from the
+centroid of each rim of the endocardium close the cavity, in the unloaded and
+in the deformed state.
 Meshes are generated with gmsh \cite{geuzaine09} at sizes of 1 to 4\,mm; fibers
-follow an analytical helix in the idealized geometries and the published
-fiber fields in the patient-specific ventricles \cite{strocchi20,rodero21a}.
+follow an analytical helix in the idealized geometries and the same rule in
+the patient-specific ventricles (\cref{sec:experiments}).
 
 \subsection{Numerical experiments}
 \label{sec:experiments}
@@ -147,13 +154,25 @@ $\Vw/V_0$ (1, 2 and 3), with a wall of uniform thickness and the base plane at
 geometries is inflated to 30\,mmHg with walls A and B and a fixed and a
 sliding base, 36 cases in all. The 3D solutions give the ground truth.
 
-\paragraph{Tier 3: patient-specific ventricles.} The ventricles of
-\todo{n} four-chamber meshes of patients with heart failure \cite{strocchi20}
-and healthy subjects \cite{rodero21a}, truncated at the base, are inflated as
-left ventricles and, for TriSeg, as biventricular models with independent
-pressures in both cavities. The imaged geometry is taken as the unloaded
-reference of both the 3D and the reduced models, which keeps the comparison
-consistent without an inverse unloading step \cite{marx22}.
+\paragraph{Tier 3: patient-specific ventricles.} The cohort combines
+four-chamber meshes from computed tomography of three patients with heart
+failure \cite{strocchi20} and three healthy subjects \cite{rodero21a}, four
+representative biventricular meshes from cardiac magnetic resonance in UK
+Biobank, one for each of four groups of sex, age and body mass index
+\cite{ugurlu25}, and the in vivo heart of Pfaller et al.\ \cite{pfaller19}.
+The ventricles are cut out of each mesh at their interface with the other
+labels (atria, great vessels and valve planes), which becomes the base, and
+their free boundary splits into its connected components: the epicardium and
+the two endocardia. The ventricles are remeshed with gmsh at 3\,mm as
+straight-sided quadratic tetrahedra and receive fibers by the rule of the
+idealized meshes, with the transmural direction between the nearest points
+of the inner and outer surface of the wall. Our rule replaces the published
+fiber fields so that the patients differ from the idealized ventricles in
+shape alone. Each heart is inflated with both cavity pressures, the right
+one a third of the left, with walls A and B and the base fixed. The imaged
+geometry is the unloaded reference of both the 3D and the reduced models,
+which keeps the comparison consistent without an inverse unloading step
+\cite{marx22}.
 
 \paragraph{Tier 4: experiments.} The 3D-printed silicone ventricles of
 Kolawole et al.\ \cite{kolawole23} have a known geometry and a stiffness known
