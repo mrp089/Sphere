@@ -157,7 +157,8 @@ cylinder on a closed cylinder, with wall A and $\Vw/V_0 = 1$, 2 and 3 to
 30\,mmHg, against the exact thick sphere and the thick cylinder.
 
 \paragraph{Tier 2: idealized ventricles.} Truncated ellipsoids of the
-family of Land et al.\ \cite{land15} with an unloaded cavity of 50\,mL span
+family of Land et al.\ \cite{land15} with an unloaded cavity of 50\,mL
+(\cref{fig:geometry}b) span
 the ratio of long to short semi-axis (1.5, 2 and 2.5) and the wall ratio
 $\Vw/V_0$ (1, 2 and 3), with a wall of uniform thickness and the base plane at
 0.3 times the long semi-axis of the cavity above the equator. Each of the nine
@@ -182,7 +183,8 @@ four-chamber meshes from computed tomography of three patients with heart
 failure \cite{strocchi20} and three healthy subjects \cite{rodero21a}, four
 representative biventricular meshes from cardiac magnetic resonance in UK
 Biobank, one for each of four groups of sex, age and body mass index
-\cite{ugurlu25}, and the in vivo heart of Pfaller et al.\ \cite{pfaller19}.
+\cite{ugurlu25}, and the in vivo heart of Pfaller et al.\ \cite{pfaller19}
+(\cref{fig:geometry}c).
 The ventricles are cut out of each mesh at their interface with the other
 labels (atria, great vessels and valve planes), which becomes the base, and
 their free boundary splits into its connected components: the epicardium and
@@ -227,7 +229,7 @@ beyond the nine ventricles, then predict the error of each model in each
 heart. The map extrapolates for most hearts: \R{t3.x.below} of the
 \R{t3.npatients} have a thinner wall relative to their cavity than the
 thinnest idealized ventricle ($\Vw/V_0 = 1$), and \R{t3.aspect.above} are
-longer than the longest (aspect 2.5).
+longer than the longest (aspect 2.5; \cref{fig:geometry}a).
 
 \paragraph{Tier 4: experiments.} The 3D-printed silicone ventricles of
 Kolawole et al.\ \cite{kolawole23} have a known geometry and a stiffness known
@@ -235,7 +237,33 @@ from tensile tests. Passive pressure--volume curves of dog and human
 ventricles with known unloaded volume and wall mass
 \cite{glantz75,klotz06,nikolic88,spotnitz66,mcculloch89,maynewman94}, 70
 curves in all, test the models on real hearts, without an independent
-stiffness.
+stiffness. \Cref{fig:geometry}a places the phantoms, and the published
+hearts whose wall mass is reported, against the idealized ventricles.
+
+\begin{figure}[tbp]
+\centering
+\includegraphics[width=\textwidth]{geometry}
+\caption{Geometries of tiers 2 to 4. (a)~Aspect of the cavity against the
+wall ratio $\Vw/V_0$: the nine idealized ventricles of tier 2 (squares;
+shaded, the range they span), the left ventricle of the idealized
+biventricular heart (diamond), the imaged hearts of tier 3 by source
+\cite{strocchi20,rodero21a,ugurlu25,pfaller19} (circles), the silicone
+phantoms \cite{kolawole23} (triangles) and the published hearts whose wall
+mass is reported (ticks; their aspect is not). For the imaged hearts and the
+phantoms, the aspect is the equivalent aspect, that of the tier-2 spheroid
+with the same cavity length and volume. (b)~Long-axis sections of the nine
+idealized ventricles, all with an unloaded cavity of 50\,mL, and the long-
+and short-axis sections of the biventricular heart. (c)~Long-axis (left) and
+short-axis sections (right) of the imaged hearts. The long-axis plane
+contains the long axis and the centroid of the right endocardium; the
+short-axis plane is normal to the axis at 45\,\% of the apex--base distance
+from the base. Numbers are the case numbers of the published cohorts; the
+UK Biobank (UKB) meshes are the representative models labelled female, age
+58, body mass index 50\,kg\,m$^{-2}$ (F58), female, 80, 18 (F80), male, 54,
+40 (M54) and male, 80, 30 (M80). All sections are drawn to the same scale, base up
+and the right ventricle on the right.}
+\label{fig:geometry}
+\end{figure}
 
 \begin{table}[tbp]
 \centering

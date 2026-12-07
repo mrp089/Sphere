@@ -82,6 +82,267 @@ def save(fig, name):
     return path
 
 
+# --- geometries (methods) ----------------------------------------------------
+
+# imaged hearts by source: legend label and colour (panel a and the gallery)
+HEART_SOURCE = {
+    "strocchi": ("Strocchi et al., heart failure", "#D55E00"),
+    "rodero": ("Rodero et al., healthy", "#0072B2"),
+    "ukb": ("UK Biobank", "#009E73"),
+    "eva": ("Pfaller et al.", "#CC79A7"),
+}
+
+
+def heart_source(h):
+    return "ukb" if h.startswith("ukb") else h.split("_")[0]
+
+
+def heart_label(h):
+    """Short gallery label: source and case number, or for UK Biobank sex
+    and age (body mass index in the caption)."""
+    if h.startswith("ukb"):
+        _, sex, _, age, _, _ = h.split("_")
+        return f"UKB {sex[0].upper()}{age}"
+    if h == "eva":
+        return "Pfaller"
+    src, case = h.split("_")
+    return f"{src.capitalize()} {case}"
+
+
+def read_meta(case):
+    with open(os.path.join(RESULTS, "3d", case, "meta.json")) as f:
+        return json.load(f)
+
+
+def compound_path(loops):
+    """One path of closed loops, each oriented by its nesting depth (outer
+    counter-clockwise, holes clockwise), so that the wall between the loops
+    is filled under any fill rule."""
+    from matplotlib.path import Path
+    verts, codes = [], []
+    paths = [Path(lp) for lp in loops]
+    for i, lp in enumerate(loops):
+        depth = sum(1 for j, p in enumerate(paths) if j != i and p.contains_point(lp[0]))
+        area = 0.5 * np.sum(lp[:, 0] * np.roll(lp[:, 1], -1) - np.roll(lp[:, 0], -1) * lp[:, 1])
+        if (area > 0) != (depth % 2 == 0):
+            lp = lp[::-1]
+        verts += [lp, lp[:1]]
+        codes += [Path.MOVETO] + [Path.LINETO] * (len(lp) - 1) + [Path.CLOSEPOLY]
+    return Path(np.vstack(verts), codes)
+
+
+def draw_section(ax, loops, faces, dx=0.0, dy=0.0, fill="0.86", lw=0.6):
+    """Cut wall: filled between its outlines; the outlines dark, segments
+    on the cut base (face 3) light. faces[i][k] labels the segment from
+    vertex k to k + 1 of loop i."""
+    from matplotlib.collections import LineCollection
+    from matplotlib.patches import PathPatch
+    loops = [np.asarray(lp, float) + (dx, dy) for lp in loops]
+    ax.add_patch(PathPatch(compound_path(loops), facecolor=fill, edgecolor="none", lw=0))
+    for lp, fc in zip(loops, faces):
+        seg = np.stack([lp, np.roll(lp, -1, axis=0)], axis=1)
+        base = np.asarray(fc) == 3
+        for sel, col in ((~base, "0.15"), (base, "0.6")):
+            if sel.any():
+                ax.add_collection(LineCollection(seg[sel], colors=col, lw=lw, capstyle="round"))
+
+
+def ellipsoid_la(sp, n=90):
+    """Long-axis section of a truncated ellipsoidal ventricle in mm, the
+    base plane at t = 0: one loop with face labels (0 epi, 1 endo, 3 base)."""
+    zb = sp["z_b"]
+
+    def side(rs, rl, sign, down):
+        ph = np.linspace(0.0, np.arccos(-zb / rl), n)
+        ph = ph[::-1] if down else ph
+        return np.c_[sign * rs * np.sin(ph), -rl * np.cos(ph) - zb]
+
+    epi = np.vstack([side(sp["rs_o"], sp["rl_o"], 1, True), side(sp["rs_o"], sp["rl_o"], -1, False)[1:]])
+    endo = np.vstack([side(sp["rs_i"], sp["rl_i"], -1, True), side(sp["rs_i"], sp["rl_i"], 1, False)[1:]])
+    face = np.r_[np.zeros(len(epi) - 1), 3, np.ones(len(endo) - 1), 3].astype(int)
+    return [1e3 * np.vstack([epi, endo])], [face]
+
+
+def biv_sections(sp, res=0.1):
+    """Long- and short-axis sections of the idealized biventricular heart in
+    mm, from the implicit surfaces of its construction (fem.meshes.
+    biv_idealized): (s, t) = (towards the right ventricle, along the axis)
+    with the base at t = 0, and (s, t) in the short-axis plane at 45 % of the
+    apex-base distance from the base."""
+    import contourpy
+    zb, c = 1e3 * sp["z_b"], 1e3 * np.asarray(sp["rv_center"])
+    ai, ao = 1e3 * np.asarray(sp["rv_axes"]), 1e3 * (np.asarray(sp["rv_axes"]) + sp["t_rv"])
+    rso, rlo, rsi, rli = (1e3 * sp[k] for k in ("rs_o", "rl_o", "rs_i", "rl_i"))
+
+    def wall(x, y, z):
+        lvo = (x / rso) ** 2 + (y / rso) ** 2 + (z / rlo) ** 2 - 1.0
+        lvi = (x / rsi) ** 2 + (y / rsi) ** 2 + (z / rli) ** 2 - 1.0
+        rvo = ((x - c[0]) / ao[0]) ** 2 + ((y - c[1]) / ao[1]) ** 2 + ((z - c[2]) / ao[2]) ** 2 - 1.0
+        rvi = ((x - c[0]) / ai[0]) ** 2 + ((y - c[1]) / ai[1]) ** 2 + ((z - c[2]) / ai[2]) ** 2 - 1.0
+        return np.maximum.reduce([np.minimum(lvo, rvo), -lvi, -np.maximum(rvi, -lvo), (z - zb) / 10.0])
+
+    out = []
+    x = np.arange(-rso - 2, c[0] + ao[0] + 2, res)
+    z = np.arange(-rlo - 2, zb + 2, res)
+    X, Z = np.meshgrid(x, z)
+    loops = contourpy.contour_generator(X, Z, wall(X, 0.0 * X, Z)).lines(0.0)
+    faces = [np.where((np.abs(lp[:, 1] - zb) < 1e-3) & (np.abs(np.roll(lp[:, 1], -1) - zb) < 1e-3), 3, 0)
+             for lp in loops]
+    out.append(([lp - (0.0, zb) for lp in loops], faces))
+    z0 = zb - 0.45 * (zb + rlo)
+    y = np.arange(-ao[1] - 2, ao[1] + 2, res)
+    X, Y = np.meshgrid(x, y)
+    loops = contourpy.contour_generator(X, Y, wall(X, Y, z0 + 0.0 * X)).lines(0.0)
+    out.append((loops, [np.zeros(len(lp), int) for lp in loops]))
+    return out
+
+
+def heart_sections(z, heart, sec):
+    keys = sorted((k for k in z.files if k.startswith(f"{heart}/{sec}/") and k.endswith("_st")),
+                  key=lambda k: int(k.split("/")[2].split("_")[0]))
+    return [z[k] / 10.0 for k in keys], [z[k.replace("_st", "_face")] for k in keys]
+
+
+def fig_geometry():
+    """The geometries of tiers 2 to 4. a, the cavity shape (aspect, for the
+    imaged hearts and the phantoms that of the tier-2 spheroid with their
+    cavity length and volume) against the wall ratio Vw/V0: the nine
+    idealized ventricles, the left ventricle of the idealized biventricular
+    heart, the imaged hearts, the silicone phantoms and the published hearts
+    with a reported wall mass (aspect unknown); b, long-axis sections of the
+    nine idealized ventricles and both sections of the biventricular heart;
+    c, long- and short-axis sections of the imaged hearts, all to the same
+    scale."""
+    import sys
+    sys.path.insert(0, os.path.join(ROOT, "analysis"))
+    from tier3 import equivalent_aspect
+    path = os.path.join(RESULTS, "tier3", "sections.npz")
+    lv = sorted(glob.glob(os.path.join(RESULTS, "3d", "t2_lv_*_A_fixed")))
+    if not os.path.exists(path) or len(lv) != 9:
+        return None
+    sec = np.load(path)
+    with open(os.path.join(RESULTS, "tier3", "geometry.json")) as f:
+        geo = json.load(f)
+    with open(os.path.join(RESULTS, "tier3", "lv_length.json")) as f:
+        length = json.load(f)
+    hearts = sorted({k.split("/")[0] for k in sec.files})
+    asp = {h: equivalent_aspect(1e-3 * length[h]["L_lv_mm"], geo[h]["V_lv0"]) for h in hearts}
+    xw = {h: geo[h]["Vw_lv"] / geo[h]["V_lv0"] for h in hearts}
+    specs = {(m["spec"]["aspect"], m["spec"]["x"]): m for m in (read_meta(os.path.basename(d)) for d in lv)}
+    biv = read_meta("t2_biv_both_A")["spec"]
+    with open(os.path.join(ROOT, "data", "kolawole23", "geometry.csv")) as f:
+        ph = list(csv.DictReader(f))
+    ph_a = [equivalent_aspect(1e-3 * float(r["H_endo_mm"]), 1e-6 * float(r["V0_LV_chamber_mL"])) for r in ph]
+    ph_x = [float(r["Vw_LV_mL"]) / float(r["V0_LV_chamber_mL"]) for r in ph]
+    with open(os.path.join(ROOT, "data", "published", "geometry.csv")) as f:
+        pub = [r for r in csv.DictReader(f)
+               if "assum" not in r["Vw_source"].lower() and not r["Vw_source"].startswith("not reported")]
+    pub_x = [float(r["Vw_mL"]) / float(r["V0_mL"]) for r in pub]
+
+    s = 0.169 / 25.4                       # inches of print per mm of heart
+    W = FULL
+    gal_cols, cell_w, cell_h = 4, 268.0, 148.0
+    gal_rows = -(-len(hearts) // gal_cols)
+    gal_h = gal_rows * cell_h * s
+    top_h = 2.3
+    H = top_h + gal_h + 0.4
+    fig = plt.figure(figsize=(W, H))
+
+    def axes_in(l, b, w, h):
+        return fig.add_axes([l / W, b / H, w / W, h / H])
+
+    # a: design space
+    a = axes_in(0.5, H - top_h + 0.4, 1.72, top_h - 0.72)
+    a.add_patch(plt.Rectangle((1.0, 1.5), 2.0, 1.0, facecolor="0.93", edgecolor="0.6", lw=0.6, zorder=0))
+    A, X = zip(*specs)
+    a.plot(X, A, "s", ms=4.0, color="black", zorder=3, label="idealized LVs")
+    a.plot([biv["x"]], [biv["aspect"]], "D", ms=8.0, mfc="none", mec="black", mew=0.8, zorder=3,
+           label="idealized BiV (LV)")
+    for src, (lab, col) in HEART_SOURCE.items():
+        hs = [h for h in hearts if heart_source(h) == src]
+        a.plot([xw[h] for h in hs], [asp[h] for h in hs], "o", ms=4.0, mfc=col, mec="white", mew=0.4,
+               zorder=4, label=lab)
+    a.plot(ph_x, ph_a, "^", ms=4.5, color="0.35", zorder=4, label="silicone phantoms")
+    tr = matplotlib.transforms.blended_transform_factory(a.transData, a.transAxes)
+    for xv in pub_x:
+        a.plot([xv, xv], [0.0, 0.05], color="0.35", lw=0.8, transform=tr, zorder=2, solid_capstyle="butt")
+    a.plot([], [], "|", ms=6, mew=0.8, color="0.35", label="published hearts,\naspect unknown")
+    a.set_xscale("log")
+    a.set_xlim(0.45, 10.0)
+    a.set_ylim(1.3, 3.55)
+    a.set_xticks([0.5, 1, 2, 4, 8])
+    a.set_xticklabels(["0.5", "1", "2", "4", "8"])
+    a.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    a.set_xlabel(r"wall ratio $V_w/V_0$")
+    a.set_ylabel("aspect")
+    out = [h for h in hearts if not (min(X) <= xw[h] <= max(X) and min(A) <= asp[h] <= max(A))]
+    a.set_title(f"{len(out)} of {len(hearts)} imaged hearts outside tier 2")
+    a.legend(loc="upper left", bbox_to_anchor=(1.01, 1.03), handlelength=1.0, borderaxespad=0.2, fontsize=7,
+             labelspacing=0.4, handletextpad=0.5)
+    panel_letter(a, "a", dx=-0.3)
+
+    # b: the nine idealized ventricles and the biventricular heart, to scale
+    cw, ch, bivw, head = 82.0, 86.0, 160.0, 34.0
+    ext = (0.0, 3 * cw + bivw, -3 * ch - 4.0, head)
+    bw, bh = (ext[1] - ext[0]) * s, (ext[3] - ext[2]) * s
+    b = axes_in(W - bw - 0.05, H - top_h + 0.06, bw, bh)
+    depth = {}
+    for (aspect, x), m in specs.items():
+        i, j = [2.5, 2.0, 1.5].index(aspect), [1.0, 2.0, 3.0].index(x)
+        loops, faces = ellipsoid_la(m["spec"])
+        draw_section(b, loops, faces, dx=(j + 0.5) * cw, dy=-i * ch - 6.0)
+        depth[aspect] = min(depth.get(aspect, 0.0), loops[0][:, 1].min())
+    for j, x in enumerate([1, 2, 3]):
+        b.text((j + 0.5) * cw, 4.0, f"{x}", ha="center", va="bottom", fontsize=7)
+    b.text(1.5 * cw, 18.0, r"$V_w/V_0$", ha="center", va="bottom", fontsize=7)
+    for i, aspect in enumerate([2.5, 2.0, 1.5]):
+        b.text(-5.0, -i * ch - 6.0 + 0.5 * depth[aspect], f"{aspect:g}", ha="right", va="center", fontsize=7)
+    b.text(-24.0, -1.0 * ch - 6.0 + 0.5 * depth[2.0], "aspect", ha="right", va="center", fontsize=7,
+           rotation=90)
+    (la, fa), (sa, fs) = biv_sections(biv)
+    x0 = 3 * cw + 0.5 * bivw - 8.0
+    draw_section(b, la, fa, dx=x0, dy=-6.0)
+    draw_section(b, sa, fs, dx=x0, dy=-6.0 - 64.0 - 62.0)
+    b.text(x0 + 4.0, 4.0, "BiV", ha="center", va="bottom", fontsize=7)
+    b.plot([x0 - 21.0, x0 + 29.0], [ext[2] + 6.0] * 2, color="black", lw=1.2, solid_capstyle="butt")
+    b.text(x0 + 4.0, ext[2] + 10.0, "50 mm", ha="center", va="bottom", fontsize=7)
+    b.set_xlim(ext[0], ext[1])
+    b.set_ylim(ext[2], ext[3])
+    b.set_aspect("equal")
+    b.axis("off")
+    V0 = np.mean([1e6 * m["V0"] for m in specs.values()])
+    b.set_title(f"Tier 2: {V0:.0f}-mL cavities", pad=2)
+    panel_letter(b, "b", dx=-0.16, dy=1.0)
+
+    # c: the imaged hearts, long axis left and short axis right
+    gw, gh = gal_cols * cell_w, gal_rows * cell_h
+    c = axes_in((W - gw * s) / 2, 0.08, gw * s, gh * s)
+    for k, h in enumerate(hearts):
+        r, q = divmod(k, gal_cols)
+        x0, y0 = q * cell_w, gh - r * cell_h
+        la, fa = heart_sections(sec, h, "la")
+        sa, fs = heart_sections(sec, h, "sa")
+        top = max(lp[:, 1].max() for lp in la)
+        draw_section(c, la, fa, dx=x0 + 66.0, dy=y0 - 22.0 - top)
+        draw_section(c, sa, fs, dx=x0 + 66.0 + 128.0, dy=y0 - 22.0 - top - 48.0)
+        c.text(x0 + 66.0, y0, heart_label(h), ha="center", va="top", fontsize=7,
+               color=HEART_SOURCE[heart_source(h)][1])
+    if len(hearts) % gal_cols:
+        x0, y0 = (gal_cols - 1) * cell_w, gh - (gal_rows - 1) * cell_h
+        c.plot([x0 + 60.0, x0 + 110.0], [y0 - 110.0] * 2, color="black", lw=1.2, solid_capstyle="butt")
+        c.text(x0 + 85.0, y0 - 105.0, "50 mm", ha="center", va="bottom", fontsize=7)
+        for yy, col, lab in ((y0 - 45.0, "0.15", "wall surface"), (y0 - 68.0, "0.6", "cut base")):
+            c.plot([x0 + 60.0, x0 + 85.0], [yy] * 2, color=col, lw=0.8)
+            c.text(x0 + 93.0, yy, lab, ha="left", va="center", fontsize=7)
+    c.set_xlim(0.0, gw)
+    c.set_ylim(0.0, gh)
+    c.set_aspect("equal")
+    c.axis("off")
+    c.set_title(f"Tier 3: {len(hearts)} imaged hearts, long and short axis", pad=6)
+    panel_letter(c, "c", dx=-0.02, dy=1.0)
+    return fig, save(fig, "geometry")
+
+
 # --- tier 1 -----------------------------------------------------------------
 
 def fig_land_p2():
@@ -851,7 +1112,8 @@ def fig_patients(path=None, name="patients"):
 
 
 FIGURES_BY_GROUP = {
-    "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
+    "methods": [fig_geometry],   # the geometries of tiers 2 to 4
+    "tier1":[fig_sphere_verification, fig_land_p2],   # verification against 3D
     "tier2": [fig_lv_forward, fig_lv_inference, fig_biv,  # idealized left ventricles and BiV heart
               lambda: fig_lv_forward(wall="B"), lambda: fig_lv_inference(wall="B")],
     "tier3": [fig_patients],  # patient-specific ventricles
