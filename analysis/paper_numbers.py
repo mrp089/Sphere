@@ -667,6 +667,11 @@ def tier3_patients(geo, path=None):
     num("t3.x.max", max(xw.values()), 2)
     num("t3.rim.min", min(length[h]["rim_spread_mm"] for h in hearts), 0)
     num("t3.rim.max", max(length[h]["rim_spread_mm"] for h in hearts), 0)
+    # where the tier-2 map extrapolates: walls thinner than x = 1, shapes longer than aspect 2.5
+    # (and none shorter than 1.5 or thicker than 3, which the text does not mention)
+    assert min(asp.values()) > 1.5 and max(xw.values()) < 3.0
+    count("t3.x.below", sum(1 for h in hearts if xw[h] < 1.0))
+    count("t3.aspect.above", sum(1 for h in hearts if asp[h] > 2.5))
     rows = read_csv(path or os.path.join(RES, "tier3", "patients.csv"))
     if not rows:
         print("tier 3: no patient runs yet; their numbers are left out")
@@ -759,7 +764,7 @@ def meshes():
 
 def cost():
     """Wall time of the 3D inflations (svMultiPhysics; complete runs only)."""
-    for key, pat in (("t2lv", "t2_lv_*"), ("biv", "t2_biv_*")):
+    for key, pat in (("t2lv", "t2_lv_*"), ("biv", "t2_biv_*"), ("t3", "t3_*")):
         metas = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(RES, "3d", pat, "meta.json")))]
         done = [m for m in metas if m.get("complete") and "t_solve" in m]
         if not done:

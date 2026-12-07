@@ -854,7 +854,7 @@ FIGURES_BY_GROUP = {
     "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
     "tier2": [fig_lv_forward, fig_lv_inference, fig_biv,  # idealized left ventricles and BiV heart
               lambda: fig_lv_forward(wall="B"), lambda: fig_lv_inference(wall="B")],
-    "tier3": [],              # patient-specific ventricles
+    "tier3": [fig_patients],  # patient-specific ventricles
     "tier4": [fig_phantoms, fig_published],  # experiments
 }
 

@@ -604,6 +604,7 @@ t2inf.B.width.full.hi,14,14.072444951761351
 t2inf.B.width.full.lo,7,7.274632495609371
 t2inf.B.width.low.hi,22,21.796254918495283
 t2inf.B.width.low.lo,14,13.708073679734186
+t3.aspect.above,two,2
 t3.aspect.max,2.9,2.9095294219322216
 t3.aspect.min,2.3,2.2636048463023886
 t3.biv.3d.rvload.max,4.2,4.2040334042879435
@@ -689,6 +690,7 @@ t3.npatients,11,11
 t3.npatients.run,zero,0
 t3.rim.max,24,23.583684184950712
 t3.rim.min,13,12.869932802149686
+t3.x.below,10,10
 t3.x.max,1.02,1.0164420665839526
 t3.x.min,0.62,0.6211391589786414
 t4.low.abs.circadapt,9.8,9.809328944637201

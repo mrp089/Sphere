@@ -224,7 +224,10 @@ centroid. The equivalent aspects range from \R{t3.aspect.min} to
 long axis, as the cut base is not plane. The errors of tier 2 with a fixed
 base, interpolated bilinearly in aspect and wall ratio and extended linearly
 beyond the nine ventricles, then predict the error of each model in each
-heart.
+heart. The map extrapolates for most hearts: \R{t3.x.below} of the
+\R{t3.npatients} have a thinner wall relative to their cavity than the
+thinnest idealized ventricle ($\Vw/V_0 = 1$), and \R{t3.aspect.above} are
+longer than the longest (aspect 2.5).
 
 \paragraph{Tier 4: experiments.} The 3D-printed silicone ventricles of
 Kolawole et al.\ \cite{kolawole23} have a known geometry and a stiffness known
