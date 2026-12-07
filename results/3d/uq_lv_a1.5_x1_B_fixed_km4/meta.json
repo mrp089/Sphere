@@ -1,0 +1,82 @@
+{
+ "spec": {
+  "name": "uq_lv_a1.5_x1_B_fixed_km4",
+  "tier": "uq",
+  "kind": "lv_ellipsoid",
+  "rs_i": 0.022293153195000557,
+  "rl_i": 0.03343972979250084,
+  "rs_o": 0.029389887636189535,
+  "rl_o": 0.04053646423368982,
+  "z_b": 0.01003191893775025,
+  "t_wall": 0.00709673444118898,
+  "h": 0.00202763841176828,
+  "material": {
+   "a": 500.0,
+   "b": 2.5198420997897464,
+   "a4f": 1000.0,
+   "b4f": 2.5198420997897464
+  },
+  "wall": "B",
+  "base": "fixed",
+  "alpha": [
+   60.0,
+   -60.0
+  ],
+  "x": 1.0,
+  "aspect": 1.5,
+  "zeta": 0.3,
+  "V0_target": 5e-05,
+  "P_max": 3999.67162245,
+  "n_steps": 80,
+  "T": 20.0,
+  "base_case": "t2_lv_a1.5_x1_B_fixed",
+  "c_factor": 1.0,
+  "k_factor": 0.6299605249474366,
+  "k_n": -4,
+  "ls": {
+   "type": "GMRES",
+   "algebra": "petsc",
+   "preconditioner": "petsc-jacobi",
+   "tol": 0.0001,
+   "max_iter": 500,
+   "krylov": 200,
+   "petsc_options": "\n-ksp_type fgmres\n-ksp_gmres_restart 200\n-ksp_rtol 0.0001\n-ksp_atol 1e-50\n-ksp_max_it 500\n-ksp_converged_reason\n-pc_type fieldsplit\n-pc_fieldsplit_type schur\n-pc_fieldsplit_schur_fact_type upper\n-pc_fieldsplit_schur_precondition selfp\n-fieldsplit_0_ksp_type preonly\n-fieldsplit_0_pc_type hypre\n-fieldsplit_0_pc_hypre_type boomeramg\n-fieldsplit_0_pc_hypre_boomeramg_coarsen_type HMIS\n-fieldsplit_0_pc_hypre_boomeramg_interp_type ext+i\n-fieldsplit_0_pc_hypre_boomeramg_truncfactor 0.3\n-fieldsplit_0_pc_hypre_boomeramg_strong_threshold 0.5\n-fieldsplit_0_pc_hypre_boomeramg_P_max 5\n-fieldsplit_0_pc_hypre_boomeramg_agg_nl 2\n-fieldsplit_1_ksp_type preonly\n-fieldsplit_1_pc_type jacobi\n"
+  }
+ },
+ "V0": 5.0000000000000036e-05,
+ "V0_mesh": 4.9999970495605015e-05,
+ "V_wall_maxchange": 0.00172,
+ "Vw": 4.999999999707575e-05,
+ "Vw_mesh": 5.0000008574436716e-05,
+ "complete": true,
+ "converged": true,
+ "n_cells": 30707,
+ "n_nodes": 49928,
+ "n_results": 80,
+ "newton": {
+  "first_unconverged": null,
+  "ksp_reasons": {
+   "CONVERGED_RTOL": 330
+  },
+  "linear_diverged": 0,
+  "linear_its_max": 77,
+  "linear_its_mean": 47.821,
+  "linear_nan": 0,
+  "linear_solves": 330,
+  "linear_warnings": 0,
+  "max_iterations": 5,
+  "newton_iterations": 330,
+  "nonfinite": 0,
+  "residual_growth": 0,
+  "steps": 80,
+  "unconverged": 0
+ },
+ "newton_recomputed": true,
+ "np": 6,
+ "pv_finite": true,
+ "returncode": 0,
+ "t_mesh": 6.0,
+ "t_solve": 848.2,
+ "timed_out": false,
+ "transfer": "packed on the cluster by hpc/compact.py: V rounded to 0.0001 mL; t_mesh, t_solve to 0.1 s; t, P and P_rv rebuilt from the spec; columns V_wall, apex_endo_z, apex_epi_z of the run's pv.csv not transferred"
+}

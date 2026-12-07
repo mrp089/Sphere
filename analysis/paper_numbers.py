@@ -875,13 +875,22 @@ def solvers():
     # P(V; 2) = 2 P(V; 1): both runs ramp to the same pressure in the same steps, so step 2j of
     # the run with doubled stiffness carries twice the pressure of step j of the reference run and
     # should reach the same volume (no interpolation); relative to the filling
-    c2, ref = read_pv("uq_lv_a2_x2_A_fixed_c2"), read_pv("ptest_lv_a2_x2_A_fixed_pfs4")
-    if c2 is not None and ref is not None and c2[0]["converged"]:
+    # the reference is the run of the same UQ job at the unchanged wall law (k0)
+    c2, ref = read_pv("uq_lv_a2_x2_A_fixed_c2"), read_pv("uq_lv_a2_x2_A_fixed_k0")
+    if c2 is not None and ref is not None and c2[0]["converged"] and ref[0]["converged"]:
         _, V2, P2 = c2
         _, V1, P1 = ref
         j = np.arange(1, (len(P2) - 1) // 2 + 1)
         assert np.allclose(P2[2 * j], 2.0 * P1[j], rtol=1e-9)
         pct("fem.c2.err", np.max(np.abs(V2[2 * j] - V1[j]) / (V1[j] - V1[0])), 2)
+    # the k grid of the UQ study takes its curve at n = 0 from tier 2 (GMRES) and
+    # the others from PETSc runs: the PETSc run at n = 0 against the tier-2 run
+    t2 = read_pv("t2_lv_a2_x2_A_fixed")
+    if ref is not None and t2 is not None and ref[0]["converged"]:
+        _, V1, P1 = ref
+        _, Vt, Pt = t2
+        assert np.allclose(P1, Pt, rtol=1e-9)
+        pct("uq.k0.dV", np.max(np.abs(V1[1:] - Vt[1:]) / (Vt[1:] - Vt[0])), 3)
     # Newton: every run with a report, by solver
     for key, pat in (("petsc", "*"),):
         metas = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(RES, "3d", pat, "meta.json")))]

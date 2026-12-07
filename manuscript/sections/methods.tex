@@ -399,7 +399,9 @@ $(c, k)$ by interpolation in $n$, monotone and cubic in $\ln P$, and we
 evaluate all posteriors on one grid in $(\ln c, n)$ with spacings of 0.005
 and 0.05. A run with doubled stiffnesses reproduces the scaling to
 \R{fem.c2.err}\,\% of the filling volume, the size of the error of the time
-integration (\cref{sec:tier1}). The data come from the runs at $n = -3$ and
+integration (\cref{sec:tier1}). The curve at $n = 0$ is the run of tier 2,
+solved with GMRES, and the other runs use PETSc; a PETSc run at $n = 0$ gives
+the same volumes to \R{uq.k0.dV}\,\% of the filling. The data come from the runs at $n = -3$ and
 $3$ ($k = 0.71$ and $1.41$) with $c = 1$ of the 18 fixed-base ventricles of
 tier 2, in the full design of tier 2 with three noise realizations and with
 its priors. The runs one and two steps stiffer than a test exponent
