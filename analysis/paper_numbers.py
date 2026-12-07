@@ -827,6 +827,73 @@ def cost():
             put(f"cost.speedup.{tag}", x, r"\ensuremath{" + txt + "}")
 
 
+# --- linear solvers of the 3D model -----------------------------------------------
+
+def read_pv(case):
+    """(meta, V, P) of a 3D run in results/3d, or None."""
+    d = os.path.join(RES, "3d", case)
+    if not (os.path.exists(os.path.join(d, "pv.csv")) and os.path.exists(os.path.join(d, "meta.json"))):
+        return None
+    rows = read_csv(os.path.join(d, "pv.csv"))
+    return (json.load(open(os.path.join(d, "meta.json"))), np.array([r["V"] for r in rows]),
+            np.array([r["P"] for r in rows]))
+
+
+def solvers():
+    """PETSc (field split, BoomerAMG, outer tolerance 1e-4) against the GMRES of
+    svMultiPhysics (tolerance 1e-10) on two idealized ventricles, the outer
+    tolerance 1e-6 against 1e-4, the exact scaling P(V; c) = c P(V; 1), and the
+    Newton convergence of every run with a report (results/3d/*/meta.json)."""
+    dvs, ratios = [], []
+    for tag, base in (("a2x2", "t2_lv_a2_x2_A_fixed"), ("x1B", "t2_lv_a2.5_x1_B_fixed")):
+        ref = read_pv(base)
+        pets = {r: read_pv(f"ptest_{base[3:]}_{r}") for r in ("pfs4", "pfs6")}
+        if ref is None or pets["pfs4"] is None:
+            continue
+        m0, V0, P0 = ref
+        for r, run in pets.items():
+            if run is None:
+                continue
+            m, V, P = run
+            assert m["converged"] and np.allclose(P, P0, rtol=1e-9), (base, r)
+            # volume difference at the same pressures, relative to the filling of the reference
+            dv = np.max(np.abs(V[1:] - V0[1:]) / (V0[1:] - V0[0]))
+            pct(f"fem.petsc.dV.{tag}.{r}", dv, 2)
+            if r == "pfs4":
+                dvs.append(dv)
+                # core time of the reference GMRES over that of PETSc
+                ratios.append(m0["t_solve"] * m0["np"] / (m["t_solve"] * m["np"]))
+                num(f"fem.petsc.minutes.{tag}", m["t_solve"] / 60.0, 0)
+                num(f"fem.fsils.hours.{tag}", m0["t_solve"] / 3600.0, 1)
+        if pets["pfs6"] is not None:
+            d46 = np.max(np.abs(pets["pfs4"][1][1:] - pets["pfs6"][1][1:]) / (pets["pfs6"][1][1:] - V0[0]))
+            pct(f"fem.petsc.dV46.{tag}", d46, 3)
+    if dvs:
+        pct("fem.petsc.dV.max", max(dvs), 2)
+        num("fem.petsc.speedup.min", min(ratios), 0)
+        num("fem.petsc.speedup.max", max(ratios), 0)
+    # P(V; 2) = 2 P(V; 1): the volume of the run with doubled stiffness at P against that of the
+    # reference run at P / 2, relative to the filling
+    c2, ref = read_pv("uq_lv_a2_x2_A_fixed_c2"), read_pv("ptest_lv_a2_x2_A_fixed_pfs4")
+    if c2 is not None and ref is not None and c2[0]["converged"]:
+        _, V2, P2 = c2
+        _, V1, P1 = ref
+        v_half = np.interp(P2[1:] / 2.0, P1, V1)
+        pct("fem.c2.err", np.max(np.abs(V2[1:] - v_half) / (v_half - V1[0])), 2)
+    # Newton: every run with a report, by solver
+    for key, pat in (("petsc", "*"),):
+        metas = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(RES, "3d", pat, "meta.json")))]
+        rep = [m for m in metas if "newton" in m and m["spec"].get("ls", {}).get("algebra") == "petsc"]
+        if not rep:
+            continue
+        count(f"fem.{key}.nruns", len(rep))
+        count(f"fem.{key}.unconverged", sum(1 for m in rep if not m["converged"]))
+        num(f"fem.{key}.newton.max", max(m["newton"]["max_iterations"] for m in rep), 0)
+        its = [m["newton"]["linear_its_mean"] for m in rep if m["newton"].get("linear_its_mean")]
+        if its:
+            num(f"fem.{key}.lsits.med", float(np.median(its)), 0)
+
+
 # --- tier 4: experiments ------------------------------------------------------
 
 def tier4():
@@ -987,6 +1054,7 @@ def main():
     tier2_inference()
     meshes()
     cost()
+    solvers()
     tier3()
     tier4()
     write()
