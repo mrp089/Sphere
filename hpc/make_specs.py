@@ -112,6 +112,40 @@ LS_VARIANTS = {
 }
 
 
+# PETSc: FGMRES with a block preconditioner for the velocity-pressure system
+# (Schur complement with the diagonal approximation selfp, Liu and Marsden
+# 2019), BoomerAMG on the velocity block (their settings) and Jacobi on the
+# Schur complement; the outer tolerance coarse, the Newton tolerance unchanged
+PETSC_FIELDSPLIT = """
+-ksp_type fgmres
+-ksp_gmres_restart 200
+-ksp_converged_reason
+-pc_type fieldsplit
+-pc_fieldsplit_type schur
+-pc_fieldsplit_schur_fact_type {fact}
+-pc_fieldsplit_schur_precondition selfp
+-fieldsplit_0_ksp_type preonly
+-fieldsplit_0_pc_type hypre
+-fieldsplit_0_pc_hypre_type boomeramg
+-fieldsplit_0_pc_hypre_boomeramg_coarsen_type HMIS
+-fieldsplit_0_pc_hypre_boomeramg_interp_type ext+i
+-fieldsplit_0_pc_hypre_boomeramg_truncfactor 0.3
+-fieldsplit_0_pc_hypre_boomeramg_strong_threshold 0.5
+-fieldsplit_0_pc_hypre_boomeramg_P_max 5
+-fieldsplit_0_pc_hypre_boomeramg_agg_nl 2
+-fieldsplit_1_ksp_type preonly
+-fieldsplit_1_pc_type jacobi
+"""
+
+
+def petsc_ls(rtol, fact="upper", max_iter=500):
+    return dict(type="GMRES", algebra="petsc", preconditioner="petsc-jacobi", tol=rtol, max_iter=max_iter,
+                krylov=200, petsc_options=PETSC_FIELDSPLIT.format(fact=fact))
+
+
+PETSC_VARIANTS = {"pfs4": petsc_ls(1e-4), "pfs6": petsc_ls(1e-6), "pff4": petsc_ls(1e-4, fact="full")}
+
+
 def uq_tag(n):
     return f"k{'p' if n > 0 else 'm'}{abs(n)}"
 
@@ -167,6 +201,10 @@ def specs():
     for name in ("t3_ukb_female_age_80_bmi_18_A", "t3_rodero_18_A", "t3_eva_A", "t2_lv_a2_x2_A_fixed"):
         for tag, ls in LS_VARIANTS.items():
             out.append(dict(by_name[name], name="lsdiag_" + name.split("_", 1)[1] + "_" + tag, tier="lsdiag", ls=ls))
+    # PETSc solver tests (needs svMultiPhysics built with PETSc)
+    for name in ("t2_lv_a2_x2_A_fixed", "t3_eva_A"):
+        for tag, ls in PETSC_VARIANTS.items():
+            out.append(dict(by_name[name], name="ptest_" + name.split("_", 1)[1] + "_" + tag, tier="ptest", ls=ls))
     return out
 
 

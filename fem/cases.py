@@ -34,6 +34,9 @@ def solver_xml(case):
                     (("ns_gm_max_iter", "NS_GM_max_iterations"), ("ns_cg_max_iter", "NS_CG_max_iterations"),
                      ("ns_gm_tol", "NS_GM_tolerance"), ("ns_cg_tol", "NS_CG_tolerance"),
                      ("abs_tol", "Absolute_tolerance")) if key in ls)
+    # PETSc reads its solver and preconditioner from an options file next to solver.xml
+    config = ("         <Configuration_file> petsc_options.txt </Configuration_file>\n"
+              if ls.get("petsc_options") else "")
     faces = "".join(f'  <Add_face name="{n}">\n      <Face_file_path> mesh/{p} </Face_file_path>\n'
                     f"  </Add_face>\n" for n, p in case["faces"].items())
     faces += "".join(f"  <Fiber_direction_from_file_cells> mesh/{fp} </Fiber_direction_from_file_cells>\n"
@@ -104,7 +107,7 @@ def solver_xml(case):
    <LS type="{ls['type']}" >
       <Linear_algebra type="{ls['algebra']}" >
          <Preconditioner> {ls['preconditioner']} </Preconditioner>
-      </Linear_algebra>
+{config}      </Linear_algebra>
       <Tolerance> {ls['tol']:.3g} </Tolerance>
       <Max_iterations> {ls['max_iter']} </Max_iterations>
       <Krylov_space_dimension> {ls['krylov']} </Krylov_space_dimension>
@@ -118,6 +121,15 @@ def solver_xml(case):
 # GMRES with 300 Krylov vectors: with 100, the restarts stall on the sliding
 # base (the first Newton step of a coarse ventricle needs 5e3 iterations
 # with 300 vectors and does not converge in 1e5 with 100)
+def write_solver(case_dir, case):
+    """solver.xml and, for the PETSc linear algebra, petsc_options.txt."""
+    with open(os.path.join(case_dir, "solver.xml"), "w") as f:
+        f.write(solver_xml(case))
+    if case["ls"].get("petsc_options"):
+        with open(os.path.join(case_dir, "petsc_options.txt"), "w") as f:
+            f.write(case["ls"]["petsc_options"].strip() + "\n")
+
+
 DEFAULT_LS = dict(type="GMRES", algebra="fsils", preconditioner="fsils", tol=1e-10,
                   max_iter=1000, krylov=300)
 
@@ -136,8 +148,7 @@ def write_case(case_dir, mesh, material, fibers, dirichlet, P_max, n_steps=30, T
     case = dict(faces=faces, fiber_files=fiber_files, material=material, n_steps=n_steps,
                 dt=T / n_steps, density=density, dirichlet=dirichlet, newton_tol=newton_tol,
                 ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin or {})
-    with open(os.path.join(case_dir, "solver.xml"), "w") as f:
-        f.write(solver_xml(case))
+    write_solver(case_dir, case)
     return case
 
 
@@ -326,6 +337,5 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
     case = dict(faces=faces, fiber_files=fiber_files, material=material, n_steps=n_steps,
                 dt=T / n_steps, density=density, dirichlet=dirichlet, newton_tol=newton_tol,
                 ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin, pressures=pressures)
-    with open(os.path.join(case_dir, "solver.xml"), "w") as f:
-        f.write(solver_xml(case))
+    write_solver(case_dir, case)
     return case
