@@ -112,13 +112,16 @@ LS_VARIANTS = {
 }
 
 
-# PETSc: FGMRES with a block preconditioner for the velocity-pressure system
+# PETSc (the absolute tolerance that svMultiPhysics passes on would end the
+# linear solves at a small residual long before Newton's relative tolerance,
+# so it is switched off): FGMRES with a block preconditioner for the velocity-pressure system
 # (Schur complement with the diagonal approximation selfp, Liu and Marsden
 # 2019), BoomerAMG on the velocity block (their settings) and Jacobi on the
 # Schur complement; the outer tolerance coarse, the Newton tolerance unchanged
 PETSC_FIELDSPLIT = """
 -ksp_type fgmres
 -ksp_gmres_restart 200
+-ksp_atol 1e-50
 -ksp_converged_reason
 -pc_type fieldsplit
 -pc_fieldsplit_type schur
@@ -181,6 +184,7 @@ def uq_variant(base, name, c=1.0, n=0):
     k = 2.0 ** (n / 6.0)
     out = dict(base, name=name, tier="uq", base_case=base["name"], c_factor=c, k_factor=k, k_n=n,
                material=scaled(base["material"], c, k))
+    out["ls"] = PETSC_VARIANTS["pfs4"]   # every UQ run with the PETSc solver
     if n in UQ_EXTEND:
         p, steps = UQ_EXTEND[n]
         f = p * MMHG / base["P_max"]
@@ -218,7 +222,8 @@ def specs():
     # tier 3: patient-specific ventricles
     for heart in PATIENTS:
         for wall in ("A", "B"):
-            out.append(patient(f"t3_{heart}_{wall}", heart, wall))
+            # FSILS's GMRES stalls or diverges on the imaged hearts: PETSc
+            out.append(dict(patient(f"t3_{heart}_{wall}", heart, wall), ls=PETSC_VARIANTS["pfs4"]))
     # UQ study: the fixed-base ventricles and the hearts with scaled exponents, and the c check
     for b in [s for s in out if s["name"].startswith("t2_lv_") and s["base"] == "fixed"]:
         for n in UQ_N_LV:
@@ -236,7 +241,7 @@ def specs():
         for tag, ls in LS_VARIANTS.items():
             out.append(dict(by_name[name], name="lsdiag_" + name.split("_", 1)[1] + "_" + tag, tier="lsdiag", ls=ls))
     # PETSc solver tests (needs svMultiPhysics built with PETSc)
-    for name in ("t2_lv_a2_x2_A_fixed", "t3_eva_A"):
+    for name in ("t2_lv_a2_x2_A_fixed", "t2_lv_a2.5_x1_B_fixed", "t3_eva_A"):
         for tag, ls in PETSC_VARIANTS.items():
             out.append(dict(by_name[name], name="ptest_" + name.split("_", 1)[1] + "_" + tag, tier="ptest", ls=ls))
     return out
