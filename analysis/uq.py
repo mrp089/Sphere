@@ -82,7 +82,7 @@ def read_curve(case_dir):
 class Surface:
     """Pressure P(V; c = 1, n) and its slope from curves on a grid of n: monotone
     cubic in V along each curve, and in n (of log P and log dP/dV) across the
-    curves that reach V. Where V lies beyond the curves of the larger n (stiffer
+    curves that reach V. Beyond the largest n whose curve reaches V (stiffer
     walls stop at lower volumes), the surface is undefined (nan)."""
 
     def __init__(self, ns, curves):
@@ -112,7 +112,9 @@ class Surface:
             if len(nn) < 2:
                 continue
             nn = np.array(nn)
-            # only the contiguous run of grid curves that reach v (from the softest)
+            # the grid curves that reach v; one that stops short of it (a run that
+            # ends at the largest data pressure, as the truths do) is bridged by
+            # its neighbours, beyond the last curve that reaches v P is undefined
             inside = (n_fine >= nn[0]) & (n_fine <= nn[-1])
             P[inside, j] = np.exp(PchipInterpolator(nn, lp)(n_fine[inside]))
             D[inside, j] = np.exp(PchipInterpolator(nn, ld)(n_fine[inside]))

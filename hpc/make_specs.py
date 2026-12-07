@@ -13,7 +13,9 @@ UQ study (one 3D run calibrates a reduced model): the fixed-base ventricles
 of tier 2 and the imaged hearts again with the wall law's exponents scaled by
 k = 2^(n/6) (names ..._km<n> and ..._kp<n>), two runs with the
 stiffnesses doubled (..._c2) that check P(V; c) = c P(V; 1), and two with
-the wall law unchanged (..._k0) that check that the code reproduces tier 2.
+the wall law unchanged (..._k0) that check that the code reproduces tier 2;
+once analysis/uq_check.py has drawn them (results/uq/check_draws.csv), the
+runs uqchk_* that check the 3D posterior of the UQ study.
 """
 import json
 import os
@@ -263,6 +265,17 @@ def specs():
     for b in [s for s in out if s["name"].startswith("t3_")]:
         for n in UQ_N_HEART:
             out.append(uq_variant(b, b["name"].replace("t3_", "uq_t3_") + "_" + uq_tag(n), n=n))
+    # check of the exact 3D posterior by direct runs (analysis/uq_check.py): the
+    # example ventricle at the exponents drawn from its grid posterior, once drawn
+    draws = os.path.join(HERE, "..", "results", "uq", "check_draws.csv")
+    if os.path.exists(draws):
+        import csv
+        b = next(s for s in out if s["name"] == "t2_lv_a2_x2_A_fixed")
+        with open(draws) as f:
+            for r in csv.DictReader(f):
+                c = uq_variant(b, r["name"], n=float(r["n"]))
+                c.update(tier="uqchk", P_max=float(r["P_max_mmHg"]) * MMHG, n_steps=int(r["n_steps"]))
+                out.append(c)
     # linear solver tests (the default GMRES of fem/cases.py stalls on the imaged hearts)
     by_name = {s["name"]: s for s in out}
     for name in ("t3_ukb_female_age_80_bmi_18_A", "t3_rodero_18_A", "t3_eva_A", "t2_lv_a2_x2_A_fixed"):
