@@ -260,7 +260,8 @@ passive mechanics they inherit the kinematics of the models above.
 \subsection{Properties and grouping}
 
 \Cref{tab:models} groups the models by their physical basis, shape, treatment
-of the wall thickness, constitutive representation and degrees of freedom.
+of the wall thickness, constitutive representation and degrees of freedom,
+and \cref{fig:roms} draws their kinematics.
 Two parameters fix the geometry of all spherical models and of the cylinders
 with an in-plane isotropic wall: the unloaded cavity volume $V_0$ and the wall
 volume $\Vw$. At small strain, each model has a chamber stiffness
@@ -278,6 +279,31 @@ The CircAdapt sphere errs to the soft side: at $x = 2$ it is
 fiber stress makes it \R{ss.uniform.soft}\,\% softer and the polynomial strain
 approximation \R{ss.poly.stiff}\,\% stiffer. A left ventricle has
 $x \approx 2$, where the thin sphere is twice as stiff as the thick sphere.
+
+\begin{figure}[tbp]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/roms.tex}}
+\caption{The compared reduced-order models, the geometric quantities that
+define them and their degrees of freedom (blue). The spheres (a)--(d) are cut
+through the center, with the unloaded surfaces dashed and the deformed wall
+shaded, all for $\Vw/V_0 = 2$. (a)~The thin sphere puts a membrane of
+reference thickness $t_0$ at the cavity; (b)~the thick sphere integrates the
+energy over all shells $r(R)$ of the incompressible wall; (c)~the one-fiber
+model evaluates it at the one shell that encloses the cavity and a third of
+the wall; (d)~the CircAdapt sphere at the midwall, which halves the wall
+volume, with its area $A_m$, curvature $C_m$ and thickness parameter $z$.
+(e)~The thin cylinder is a closed tube of membrane that inflates and extends,
+with the energy averaged over the helix angles $\pm\alpha$; (f)~the thick
+cylinder resolves the radial, circumferential and axial displacements through
+the wall, $\rho$, $\varphi$ and $\eta$, with a twist $\beta$, an axial strain
+$\varepsilon$ and a helix angle $\alpha(R)$ that varies through the wall.
+(g)~TriSeg joins the left free wall (LW), the septum (SW) and the right free
+wall (RW), spherical caps with the CircAdapt wall, at a junction circle of
+radius $y_m$; for given cavity volumes, the septal midwall volume $V_{m,SW}$
+and $y_m$ balance the wall tensions at the junction. (h)~The exponential
+EDPVR relates pressure and volume directly.}
+\label{fig:roms}
+\end{figure}
 
 \begin{table}[tbp]
 \centering
