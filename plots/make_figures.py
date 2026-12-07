@@ -1111,6 +1111,167 @@ def fig_patients(path=None, name="patients"):
     return fig, save(fig, name)
 
 
+# --- UQ study ------------------------------------------------------------------
+
+CORR_LABEL = {"none": "uncorrected", "c": "stiffness scale $s_c$", "vw": "effective wall volume",
+              "ck": "scales $s_c$, $s_k$"}
+
+
+def read_uq(folder=None):
+    folder = folder or os.path.join(RESULTS, "uq")
+    path = os.path.join(folder, "posteriors.csv")
+    if not os.path.exists(path):
+        return None, folder
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in ("truth", "q025", "median", "q975", "median_3d", "q025_3d", "q975_3d", "hellinger_marg",
+                  "hellinger_3d", "edge_density"):
+            r[k] = float(r[k])
+        r["covers"] = r["covers"] == "True"
+        r["n_true"], r["rep"] = int(r["n_true"]), int(r["rep"])
+    return rows, folder
+
+
+def fig_uq(folder=None, example="t2_lv_a2_x2_A_fixed", n_true=3, name="uq"):
+    """UQ study. a, b: posteriors of the exponent factor k of one idealized
+    ventricle from noisy data of its 3D model at k = 2^(n_true/6), c = 1:
+    3D (grey) against the reduced models uncorrected (a) and corrected by the
+    3D run at k = 1 with the scales s_c and s_k (b); c: 95 % credible regions
+    of (c, k) of the corrected models and 3D; d: posterior median of k over
+    the truth for all ventricles, test exponents and noise realizations, by
+    model and correction; e: Hellinger distance of the posterior of k to that
+    of the 3D model."""
+    rows, folder = read_uq(folder)
+    if not rows:
+        return None
+    gpath = os.path.join(folder, f"grids_{example}.npz")
+    if not os.path.exists(gpath):
+        return None
+    g = np.load(gpath)
+    ng, logc = g["n_grid"], g["logc"]
+    kk, cc = 2.0 ** (ng / 6.0), np.exp(logc)
+    fig = plt.figure(figsize=(FULL, 5.4))
+    gs = fig.add_gridspec(2, 3, height_ratios=[1, 1.15], hspace=0.62, wspace=0.42)
+    a, b, c = (fig.add_subplot(gs[0, i]) for i in range(3))
+    d, e = fig.add_subplot(gs[1, :2]), fig.add_subplot(gs[1, 2])
+    key3 = f"{n_true}/full/3D/none"
+    w3 = g[key3]
+    k_true = 2.0 ** (n_true / 6.0)
+
+    def marg_k(w):
+        m = w.sum(axis=1)
+        return m / np.trapezoid(m, np.log(kk))
+
+    for ax, corr, title in ((a, "none", "Uncorrected"), (b, "ck", "Corrected by one 3D run")):
+        ax.fill_between(kk, marg_k(w3), color="0.85", lw=0, zorder=1)
+        ax.plot(kk, marg_k(w3), color="black", lw=1.4, zorder=3, label="3D finite elements")
+        for m in ROM_ORDER:
+            key = f"{n_true}/full/{m}/{corr}"
+            if key in g.files:
+                st = MODEL_STYLE[m]
+                ax.plot(kk, marg_k(g[key]), color=st["color"], ls=st["ls"], lw=st["lw"], zorder=2,
+                        label=st["label"])
+        ax.axvline(k_true, color="0.3", lw=0.8, ls=":", zorder=0)
+        ax.set_xscale("log")
+        ax.set_xlim(0.45, 2.3)
+        ax.set_xticks([0.5, 0.71, 1, 1.41, 2])
+        ax.set_xticklabels(["0.5", "0.71", "1", "1.41", "2"])
+        ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+        ax.set_yticks([])
+        ax.spines["left"].set_visible(False)
+        ax.set_xlabel("exponent factor $k$")
+        ax.set_title(title)
+    a.text(k_true, a.get_ylim()[1], " truth", ha="left", va="top", fontsize=7, color="0.3")
+    panel_letter(a, "a", dx=-0.08)
+    panel_letter(b, "b", dx=-0.08)
+    # c: 95 % credible regions in (c, k)
+
+    def level95(w):
+        v = np.sort(w.ravel())[::-1]
+        return v[np.searchsorted(np.cumsum(v), 0.95)]
+
+    c.contour(cc, kk, w3, levels=[level95(w3)], colors="black", linewidths=1.4)
+    for m in ROM_ORDER:
+        key = f"{n_true}/full/{m}/ck"
+        if key in g.files:
+            c.contour(cc, kk, g[key], levels=[level95(g[key])], colors=[MODEL_STYLE[m]["color"]],
+                      linewidths=1.0, linestyles=["-"])
+    c.plot([1.0], [k_true], "+", color="0.2", ms=7, mew=1.2)
+    # zoom to the union of the plotted regions, with room around it
+    inside = w3 >= level95(w3)
+    for m in ROM_ORDER:
+        key = f"{n_true}/full/{m}/ck"
+        if key in g.files:
+            inside |= g[key] >= level95(g[key])
+    ik, ic = np.nonzero(inside)
+    lo_c, hi_c = np.log(cc[ic.min()]), np.log(cc[ic.max()])
+    lo_k, hi_k = np.log(kk[ik.min()]), np.log(kk[ik.max()])
+    pc, pk = 0.25 * (hi_c - lo_c), 0.25 * (hi_k - lo_k)
+    c.set_xscale("log")
+    c.set_yscale("log")
+    c.set_xlim(np.exp(lo_c - pc), np.exp(hi_c + pc))
+    c.set_ylim(np.exp(lo_k - pk), np.exp(hi_k + pk))
+    for axis in (c.xaxis, c.yaxis):
+        axis.set_major_locator(matplotlib.ticker.LogLocator(base=10, subs=(1.0, 1.5, 2.0, 3.0, 5.0, 7.0)))
+        axis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
+        axis.set_minor_locator(matplotlib.ticker.NullLocator())
+    c.set_xlabel("stiffness factor $c$")
+    c.set_ylabel("exponent factor $k$")
+    c.set_title("95% regions, corrected")
+    panel_letter(c, "c", dx=-0.32)
+    # d: median of k over the truth, by model and correction (all ventricles, truths and realizations)
+    corrs = ("none", "c", "vw", "ck")
+    marker = {"none": "o", "c": "s", "vw": "^", "ck": "D"}
+    sel = [r for r in rows if r["param"] == "k" and r["design"] == "full"]
+    models = ["3D"] + list(ROM_ORDER)
+    y = np.arange(len(models))[::-1].astype(float)
+    rng = np.random.default_rng(1)
+    for yi, m in zip(y, models):
+        for j, corr in enumerate(corrs if m != "3D" else ("none",)):
+            v = [100.0 * (r["median"] / r["truth"] - 1.0) for r in sel if r["model"] == m and r["correction"] == corr]
+            if not v:
+                continue
+            dy = 0.0 if m == "3D" else 0.18 * (j - 1.5)
+            col = "black" if m == "3D" else MODEL_STYLE[m]["color"]
+            d.plot(v, yi + dy + rng.uniform(-0.03, 0.03, len(v)), marker[corr], ms=2.4, color=col,
+                   mfc=col if corr == "ck" else "white", mew=0.6, alpha=0.8, zorder=3)
+    d.axvline(0.0, color="black", lw=0.8)
+    d.set_yticks(y)
+    d.set_yticklabels(["3D finite elements"] + [MODEL_STYLE[m]["label"] for m in ROM_ORDER])
+    d.tick_params(axis="y", length=0)
+    d.spines["left"].set_visible(False)
+    d.set_xlabel("posterior median of $k$ / truth $-$ 1 (%)")
+    d.set_title(f"All ventricles, {len({r['n_true'] for r in sel})} test exponents")
+    hs = [d.plot([], [], marker[k], ms=3, color="0.3", mfc="0.3" if k == "ck" else "white")[0] for k in corrs]
+    d.legend(hs, [CORR_LABEL[k] for k in corrs], loc="upper center", bbox_to_anchor=(0.5, -0.22), ncol=4,
+             handletextpad=0.3, columnspacing=1.2)
+    panel_letter(d, "d", dx=-0.27)
+    # e: Hellinger distance of the posterior of k to the 3D posterior
+    for yi, m in zip(y[1:], ROM_ORDER):
+        for j, corr in enumerate(corrs):
+            v = [r["hellinger_marg"] for r in sel if r["model"] == m and r["correction"] == corr]
+            if v:
+                col = MODEL_STYLE[m]["color"]
+                e.plot([np.median(v)], [yi + 0.18 * (j - 1.5)], marker[corr], ms=3.2, color=col,
+                       mfc=col if corr == "ck" else "white", mew=0.7, zorder=3)
+                e.plot([min(v), max(v)], [yi + 0.18 * (j - 1.5)] * 2, color=col, lw=0.6, alpha=0.6, zorder=2)
+    e.set_xlim(0.0, 1.0)
+    e.set_yticks(y[1:])
+    e.set_yticklabels([])
+    e.set_ylim(d.get_ylim())
+    e.tick_params(axis="y", length=0)
+    e.spines["left"].set_visible(False)
+    e.set_xlabel("Hellinger distance to 3D")
+    e.set_title("Posterior of $k$ vs. 3D")
+    panel_letter(e, "e", dx=-0.1)
+    handles, labels = b.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=7, bbox_to_anchor=(0.5, 1.0), handlelength=2.0,
+               columnspacing=1.0)
+    fig.subplots_adjust(left=0.14, right=0.98, top=0.86, bottom=0.17)
+    return fig, save(fig, name)
+
+
 FIGURES_BY_GROUP = {
     "methods": [fig_geometry],   # the geometries of tiers 2 to 4
     "tier1":[fig_sphere_verification, fig_land_p2],   # verification against 3D
@@ -1118,6 +1279,7 @@ FIGURES_BY_GROUP = {
               lambda: fig_lv_forward(wall="B"), lambda: fig_lv_inference(wall="B")],
     "tier3": [fig_patients],  # patient-specific ventricles
     "tier4": [fig_phantoms, fig_published],  # experiments
+    "uq": [fig_uq],  # one 3D run corrects the reduced models for cheap posteriors
 }
 
 
