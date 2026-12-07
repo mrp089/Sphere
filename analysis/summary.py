@@ -54,6 +54,18 @@ def covered(r):
     return str(r.get("covers")) in ("True", "1.0", "1")
 
 
+_V0 = {}
+
+
+def unloaded(case):
+    """Unloaded cavity volume of a 3D case in mL."""
+    if case not in _V0:
+        import json
+        with open(os.path.join(ROOT, "results", "3d", case, "meta.json")) as f:
+            _V0[case] = 1e6 * json.load(f)["V0"]
+    return _V0[case]
+
+
 def tier2(rows):
     """One row per model: calibrated c (median and interquartile range over
     ventricles and noise realizations) and its coverage for each design, the
@@ -76,7 +88,9 @@ def tier2(rows):
             o[f"c_{design}_q75"] = q([r["median"] for r in cr], 0.75)
             o[f"c_{design}_coverage"] = (np.mean([covered(r) for r in cr]) if cr else np.nan)
             tr = [r for r in tasks if r["model"] == m and r["pset"] == ps and r["design"] == design]
-            err = [100 * (r["V30_pred_median_mL"] / r["V30_3D_mL"] - 1) for r in tr]
+            # error of the filling volume V30 - V0, as in the forward comparisons
+            err = [100 * ((r["V30_pred_median_mL"] - unloaded(r["case"]))
+                          / (r["V30_3D_mL"] - unloaded(r["case"])) - 1) for r in tr]
             o[f"V30_{design}_err_median"] = q(err, 0.5)
             o[f"V30_{design}_abs_err_max"] = q(np.abs(err), 1.0)
             o[f"V30_{design}_coverage"] = (np.mean([r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"]
@@ -178,6 +192,9 @@ def tier4_phantoms():
         for m in MODELS[1:]:
             V = T.predict_volume((m, cv["V0"], cv["Vw"], cv["material"], ("c",), 61), {"c": 0.0},
                                  cv["V0"], V_top, P_top)
+            # predict_volume returns nan when the solver fails (or is missing): stop instead of
+            # writing a table of nan
+            assert np.isfinite(V), (cv["name"], m)
             o[f"{m}_filling_ratio"] = (V - cv["V0"]) / (V_top - cv["V0"])
         out.append(o)
     return out
@@ -200,7 +217,7 @@ def fmt(x, nd=2):
 def tex_tier2(rows):
     lines = [r"\begin{tabular}{@{}l r r r r r r@{}}", r"\toprule",
              r"& \multicolumn{2}{c}{$c$, data to 30\,mmHg} & \multicolumn{2}{c}{$c$, data to 15\,mmHg} "
-             r"& \multicolumn{2}{c}{$V_{30}$ from data to 15\,mmHg} \\",
+             r"& \multicolumn{2}{c}{$V_{30} - V_0$ from data to 15\,mmHg} \\",
              r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}",
              r"Model & median & covered & median & covered & error (\%) & covered \\", r"\midrule"]
     for o in rows:

@@ -110,6 +110,90 @@ nine geometries. The single-beat EDPVR, anchored at the 3D volume at
 \R{t2.A.klotz.max30}\,\% and at 10\,mmHg within \R{t2.A.klotz.max10}\,\%.
 \todo{wall B: three cases still running.}
 
+\paragraph{Calibration.} Calibrated to noisy data of the same ventricles,
+each mechanistic model turns its forward error into an error of the
+stiffness factor (\cref{fig:lvinference}a). The models that fill too little
+without calibration settle on a softer wall and those that fill too much on
+a stiffer one. With the data from 5 to 30\,mmHg, the median of $c$ over the
+\R{t2inf.A.ncases} ventricles and \R{t2inf.A.nreps} noise realizations is
+\R{t2inf.A.c.thinsphere.full.med} for the thin sphere,
+\R{t2inf.A.c.thincylinder.full.med} for the thin cylinder,
+\R{t2inf.A.c.onefiber.full.med} for the one-fiber model,
+\R{t2inf.A.c.thickcylinder.full.med} for the thick cylinder and
+\R{t2inf.A.c.circadapt.full.med} for the CircAdapt sphere. The median of
+\R{t2inf.A.c.thicksphere.full.med} for the thick sphere lies between
+\R{t2inf.A.c.thicksphere.fixed.med} with a fixed base and
+\R{t2inf.A.c.thicksphere.sliding.med} with a sliding one. Over the
+\R{t2inf.A.amp.n} pairs of ventricle and model, a straight line through
+$\ln c$ against $\ln(1 + e)$, with $c$ the median over the realizations and
+$e$ the error of the uncalibrated filling
+volume at 30\,mmHg, has a slope of \R{t2inf.A.amp.slope} (correlation
+coefficient \R{t2inf.A.amp.r}; \R{t2inf.A.amp.lo} for the CircAdapt sphere to
+\R{t2inf.A.amp.hi} for the thin sphere): in this strain-stiffening wall, the
+stiffness factor errs \R{t2inf.A.amp.slope} times as much as the filling
+volume, in logarithmic terms. The posteriors do not reveal these errors.
+Their 95\,\% credible intervals of $c$ are \R{t2inf.A.width.full.lo} to
+\R{t2inf.A.width.full.hi}\,\% of the median wide with the data up to
+30\,mmHg and \R{t2inf.A.width.low.lo} to \R{t2inf.A.width.low.hi}\,\% with the
+data up to 15\,mmHg, a width set by the noise of the data, and contain the
+true value in at most \R{t2inf.A.c.cov.max}\,\% of the tasks:
+\R{t2inf.A.c.onefiber.full.cov} of \R{t2inf.A.c.full.n} for the one-fiber
+model and the CircAdapt sphere, \R{t2inf.A.c.thincylinder.full.cov} for the
+thin cylinder and none for the other three models. The data up to 15\,mmHg
+give stiffness factors close to those of the full design for the thin and
+thick spheres (\R{t2inf.A.c.thinsphere.low.med} and
+\R{t2inf.A.c.thicksphere.low.med}) and lower ones for the one-fiber model
+(\R{t2inf.A.c.onefiber.low.med}) and the CircAdapt sphere
+(\R{t2inf.A.c.circadapt.low.med}), whose curves stiffen at a different rate
+than the 3D curve. Calibrating the exponent factor $k$ as well widens the
+intervals of $c$ to \R{t2inf.A.width.ck.c.lo}--\R{t2inf.A.width.ck.c.hi}\,\%
+and those of $k$ to \R{t2inf.A.width.ck.k.lo}--\R{t2inf.A.width.ck.k.hi}\,\%.
+The factors of the thick sphere then scatter around the truth (medians
+$c = \R{t2inf.A.ck.thicksphere.c.med}$ and $k = \R{t2inf.A.ck.thicksphere.k.med}$
+over both bases), but both lie inside their intervals in only
+\R{t2inf.A.ck.thicksphere.both} of the \R{t2inf.A.c.full.n} tasks, and the
+one-point models trade the error of the stiffness for one of the exponent,
+with $k = \R{t2inf.A.ck.onefiber.k.med}$ for the one-fiber model and
+\R{t2inf.A.ck.circadapt.k.med} for the CircAdapt sphere.
+
+\paragraph{Prediction and evidence.} Calibrated on the data up to 15\,mmHg,
+the models predict the filling volume at 30\,mmHg with median errors of
+\R{t2inf.A.V30.thinsphere.med}\,\% (thin sphere),
+\R{t2inf.A.V30.thincylinder.med}\,\% (thin cylinder),
+\R{t2inf.A.V30.thicksphere.med}\,\% (thick sphere),
+\R{t2inf.A.V30.thickcylinder.med}\,\% (thick cylinder),
+\R{t2inf.A.V30.onefiber.med}\,\% (one-fiber model),
+\R{t2inf.A.V30.circadapt.med}\,\% (CircAdapt sphere) and
+\R{t2inf.A.V30.edpvr.med}\,\% (exponential EDPVR), and at most
+\R{t2inf.A.V30.circadapt.maxabs}\,\% (\cref{fig:lvinference}b). For the thin
+and thick models the calibrated prediction errs less than the uncalibrated
+model of \cref{fig:lvforward} in every task, while the one-fiber model and
+the CircAdapt sphere err less in \R{t2inf.A.V30better.onefiber} and
+\R{t2inf.A.V30better.circadapt} of the \R{t2inf.A.V30.n} tasks: a stiffness
+fitted at low pressure carries their wrong rate of stiffening to 30\,mmHg.
+The predictive intervals of the one-parameter fits contain the 3D volume in \R{t2inf.A.V30.circadapt.cov}
+(CircAdapt sphere) to \R{t2inf.A.V30.thicksphere.cov} (thick sphere) of the
+\R{t2inf.A.V30.n} tasks. Those of the exponential EDPVR, with two parameters,
+contain it in \R{t2inf.A.V30.edpvr.cov}, and those of the mechanistic models
+in \R{t2inf.A.V30ck.cov.lo} to \R{t2inf.A.V30ck.cov.hi} once their exponent is
+calibrated too, with median errors
+of \R{t2inf.A.V30ck.med.lo} to \R{t2inf.A.V30ck.med.hi}\,\% and at most
+\R{t2inf.A.V30ck.maxabs}\,\%. The evidence ranks the models by the shape of
+their calibrated curves, not by the accuracy of their stiffness
+(\cref{fig:lvinference}c). With a fixed base, the thin cylinder, calibrated to
+$c = \R{t2inf.A.c.thincylinder.fixed.med}$, has the highest evidence in
+\R{t2inf.A.best.thincylinder.fixed} of the \R{t2inf.A.best.nbase} tasks; with
+a sliding base, the thick sphere, at $c = \R{t2inf.A.c.thicksphere.sliding.med}$,
+in \R{t2inf.A.best.thicksphere.sliding}. The exponential EDPVR never has the
+highest evidence, and the best model leads the second by a median of only
+\R{t2inf.A.best.margin} in $\ln Z$. The evidence does flag a curve of the wrong
+shape: calibrating the exponent factor as well raises $\ln Z$ by a median of
+\R{t2inf.A.dz.circadapt} for the CircAdapt sphere, \R{t2inf.A.dz.onefiber} for
+the one-fiber model and \R{t2inf.A.dz.thinsphere} for the thin sphere,
+although the true exponent factor is one, and changes it by
+\R{t2inf.A.dz.thicksphere} to \R{t2inf.A.dz.thickcylinder} for the thin
+cylinder and the thick models.
+
 \paragraph{Biventricular heart.} In 3D the right ventricle changes the
 filling of the left one little. Loaded alone, the left cavity of the
 biventricular heart fills within \R{t3.biv.3d.rvwall.max}\,\% of the isolated
@@ -161,6 +245,25 @@ fixed base above, sliding base below each row, shaded by wall ratio; bars
 mark the medians. The single-beat EDPVR is anchored at the 3D volume at
 20\,mmHg.}
 \label{fig:lvforward}
+\end{figure}
+
+\begin{figure}[tb]
+\centering
+\includegraphics[width=\textwidth]{lv_inference}
+\caption{Tier 2, calibration to noisy 3D data (wall A; \R{t2inf.A.ncases}
+ventricles, \R{t2inf.A.nreps} noise realizations each). (a)~Posterior median
+of the stiffness factor $c$ (truth 1) from the data at 5 to 30\,mmHg (open)
+and at 5 to 15\,mmHg (filled); the column gives the number of tasks in which
+the 95\,\% credible interval from the data to 30\,mmHg contains the truth.
+(b)~Error of the posterior predictive filling volume at 30\,mmHg, calibrated
+on the data up to 15\,mmHg, relative to the 3D filling volume; the column
+gives the number of tasks in which the 95\,\% predictive interval contains
+the 3D volume. (c)~Log evidence of each fit to the data up to 30\,mmHg below
+the highest of the seven models for the same ventricle and realization; the
+column gives the number of tasks in which each model has the highest
+evidence. Mechanistic models calibrated in $c$ alone, the exponential EDPVR
+in its two parameters; bars mark the medians.}
+\label{fig:lvinference}
 \end{figure}
 
 \begin{figure}[tb]
@@ -316,6 +419,24 @@ One 3D inflation to 30\,mmHg took a median of \R{cost.3d.t2lv.med}\,h
 (\R{cost.3d.t2lv.min} to \R{cost.3d.t2lv.max}\,h) for the idealized left
 ventricles on \R{cost.3d.t2lv.np} MPI processes and
 \R{cost.3d.biv.min}--\R{cost.3d.biv.max}\,h for the biventricular heart on
-\R{cost.3d.biv.np}. \todo{Wall time per pressure--volume curve of each reduced
-model on the same nodes; number of model evaluations and wall time per
-posterior, from the tier-2 inference.}
+\R{cost.3d.biv.np}. In the calibrations of tier 2, one evaluation of the
+likelihood runs the quasi-static inflation of a reduced model in
+svZeroDSolver over 61 time steps, through its Python interface, in one
+process per task on the same cluster. Its median wall time was
+\R{t2inf.A.ms.circadapt}\,ms for the CircAdapt sphere,
+\R{t2inf.A.ms.onefiber}\,ms for the one-fiber model,
+\R{t2inf.A.ms.thinsphere}\,ms for the thin sphere,
+\R{t2inf.A.ms.thincylinder}\,ms for the thin cylinder,
+\R{t2inf.A.ms.thicksphere}\,ms for the thick sphere and
+\R{t2inf.A.ms.thickcylinder}\,ms for the thick cylinder; the exponential
+EDPVR, evaluated in closed form, took \R{t2inf.A.ms.edpvr}\,ms. A reduced
+model thus computes a pressure--volume curve \R{cost.speedup.lo} to
+\R{cost.speedup.hi} times faster than the 3D model of the idealized
+ventricles. A posterior took \R{t2inf.A.evals.lo} to \R{t2inf.A.evals.hi}
+evaluations and a median wall time of \R{t2inf.A.sec.edpvr}\,s (exponential
+EDPVR), \R{t2inf.A.sec.circadapt}\,s (CircAdapt sphere),
+\R{t2inf.A.sec.onefiber}\,s (one-fiber model), \R{t2inf.A.sec.thinsphere}\,s
+(thin sphere), \R{t2inf.A.sec.thincylinder}\,s (thin cylinder),
+\R{t2inf.A.sec.thicksphere}\,s (thick sphere) and
+\R{t2inf.A.sec.thickcylinder}\,s (thick cylinder). No posterior failed to
+predict the volume at 30\,mmHg.

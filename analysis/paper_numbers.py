@@ -32,6 +32,8 @@ VALUES = {}   # key -> (text, unrounded value)
 def put(key, value, text):
     if re.search(r"[^A-Za-z0-9.\-]", key):
         raise ValueError(key)
+    if not np.isfinite(float(value)):   # a nan in the text means a failed or missing computation
+        raise ValueError(f"{key} = {value}")
     VALUES[key] = (text, value)
 
 
@@ -220,11 +222,27 @@ def tier2_forward():
 
 def tier2_inference():
     """Calibration of the reduced models to noisy 3D data (results/tier2/
-    inference.csv; one row per task and parameter)."""
+    inference.csv; one row per task and parameter). Volume errors are errors
+    of the filling volume V - V0, as in the forward comparisons."""
     rows = read_csv(os.path.join(RES, "tier2", "inference.csv"))
     if not rows:
         return
+    fwd = read_csv(os.path.join(RES, "tier2", "forward.csv")) or []
     models = ("edpvr",) + MECH
+    covers = lambda r: str(r["covers"]) in ("True", "1", "1.0")  # noqa: E731
+    v0 = {}
+
+    def V0(case):
+        if case not in v0:
+            v0[case] = 1e6 * json.load(open(os.path.join(RES, "3d", case, "meta.json")))["V0"]
+        return v0[case]
+
+    def fill_err(r):
+        return (r["V30_pred_median_mL"] - V0(r["case"])) / (r["V30_3D_mL"] - V0(r["case"])) - 1.0
+
+    def inside(r):
+        return r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"]
+
     for wall in ("A", "B"):
         w = [r for r in rows if r["wall"] == wall]
         cases = sorted({r["case"] for r in w})
@@ -239,16 +257,18 @@ def tier2_inference():
         count(f"t2inf.{wall}.ntasks", len(tasks))
         reps = sorted({k[4] for k in tasks})
         count(f"t2inf.{wall}.nreps", len(reps))
-        cov_frac = []
+        cov_frac, width = [], {"full": [], "low": []}
         for m in MECH:
             tag = m.replace("_", "")
             for design in ("full", "low"):
                 sel = [r for r in w if r["model"] == m and r["pset"] == "c" and r["design"] == design
                        and r["param"] == "c"]
                 num(f"t2inf.{wall}.c.{tag}.{design}.med", float(np.median([r["median"] for r in sel])), 2)
-                n_in = sum(1 for r in sel if str(r["covers"]) in ("True", "1", "1.0"))
+                n_in = sum(1 for r in sel if covers(r))
                 count(f"t2inf.{wall}.c.{tag}.{design}.cov", n_in)
                 count(f"t2inf.{wall}.c.{design}.n", len(sel))
+                # width of the 95 % interval relative to the posterior median
+                width[design].append(float(np.median([(r["q975"] - r["q025"]) / r["median"] for r in sel])))
                 if design == "full":
                     cov_frac.append(n_in / len(sel))
                     for base in ("fixed", "sliding"):
@@ -258,28 +278,134 @@ def tier2_inference():
             for k in ("c", "k"):
                 v = [r for r in ck if r["param"] == k]
                 num(f"t2inf.{wall}.ck.{tag}.{k}.med", float(np.median([r["median"] for r in v])), 2)
-                count(f"t2inf.{wall}.ck.{tag}.{k}.cov", sum(1 for r in v if str(r["covers"]) in ("True", "1", "1.0")))
+                count(f"t2inf.{wall}.ck.{tag}.{k}.cov", sum(1 for r in v if covers(r)))
+                width.setdefault(f"ck.{k}", []).append(
+                    float(np.median([(r["q975"] - r["q025"]) / r["median"] for r in v])))
+            both = {}
+            for r in ck:
+                both.setdefault((r["case"], int(r["rep"])), []).append(covers(r))
+            count(f"t2inf.{wall}.ck.{tag}.both", sum(1 for v in both.values() if len(v) == 2 and all(v)))
         pct(f"t2inf.{wall}.c.cov.max", max(cov_frac), 0)
+        for key, v in width.items():
+            pct(f"t2inf.{wall}.width.{key}.lo", min(v), 0)
+            pct(f"t2inf.{wall}.width.{key}.hi", max(v), 0)
+        # the calibrated stiffness against the error of the uncalibrated model:
+        # ln c (full design, median of the realizations) = s ln(1 + e), with e the
+        # error of the filling volume at 30 mmHg in the forward comparison
+        e = {(r["case"], r["model"]): r["err_dV"] for r in fwd
+             if r["wall"] == wall and r["P_mmHg"] == 30.0 and r["model"] in MECH}
+        xs, ys, slopes = [], [], []
+        for m in MECH:
+            xm, ym = [], []
+            for case in cases:
+                v = [r["median"] for r in w if r["case"] == case and r["model"] == m and r["pset"] == "c"
+                     and r["design"] == "full" and r["param"] == "c"]
+                if (case, m) in e and v:
+                    xm.append(np.log1p(e[(case, m)]))
+                    ym.append(np.log(np.median(v)))
+            if len(xm) > 2:
+                slopes.append(np.polyfit(xm, ym, 1)[0])
+            xs += xm
+            ys += ym
+        if len(xs) == len(cases) * len(MECH):
+            num(f"t2inf.{wall}.amp.slope", float(np.polyfit(xs, ys, 1)[0]), 1)
+            num(f"t2inf.{wall}.amp.r", float(np.corrcoef(xs, ys)[0, 1]), 2)
+            num(f"t2inf.{wall}.amp.lo", min(slopes), 1)
+            num(f"t2inf.{wall}.amp.hi", max(slopes), 1)
+            count(f"t2inf.{wall}.amp.n", len(xs))
         # volume at 30 mmHg predicted from the data up to 15 mmHg (one-parameter fits; EDPVR: A, beta)
         for m in models:
             tag = m.replace("_", "")
             ps = "ab" if m == "edpvr" else "c"
             t = [r for k, r in tasks.items() if k[1] == m and k[2] == ps and k[3] == "low"]
-            err = [r["V30_pred_median_mL"] / r["V30_3D_mL"] - 1.0 for r in t]
+            err = [fill_err(r) for r in t]
             pct(f"t2inf.{wall}.V30.{tag}.med", float(np.median(err)), 1, True)
-            pct(f"t2inf.{wall}.V30.{tag}.maxabs", max(abs(e) for e in err), 1)
-            count(f"t2inf.{wall}.V30.{tag}.cov",
-                  sum(1 for r in t if r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"]))
+            pct(f"t2inf.{wall}.V30.{tag}.maxabs", max(abs(x) for x in err), 1)
+            count(f"t2inf.{wall}.V30.{tag}.cov", sum(1 for r in t if inside(r)))
             count(f"t2inf.{wall}.V30.n", len(t))
+        # tasks in which the calibrated prediction errs less than the uncalibrated model
+        better = {}
+        for m in MECH:
+            t = [r for k, r in tasks.items() if k[1] == m and k[2] == "c" and k[3] == "low"]
+            n = sum(1 for r in t if (r["case"], m) in e and abs(fill_err(r)) < abs(e[(r["case"], m)]))
+            better[m] = n
+            count(f"t2inf.{wall}.V30better.{m.replace('_', '')}", n)
+        # the same from the two-parameter fits (c, k): ranges over the mechanistic models
+        med, mx, cv = [], [], []
+        for m in MECH:
+            t = [r for k, r in tasks.items() if k[1] == m and k[2] == "ck" and k[3] == "low"]
+            err = [fill_err(r) for r in t]
+            med.append(float(np.median(err)))
+            mx.append(max(abs(x) for x in err))
+            cv.append(sum(1 for r in t if inside(r)))
+        pct(f"t2inf.{wall}.V30ck.med.lo", min(med), 1, True)
+        pct(f"t2inf.{wall}.V30ck.med.hi", max(med), 1, True)
+        pct(f"t2inf.{wall}.V30ck.maxabs", max(mx), 1)
+        count(f"t2inf.{wall}.V30ck.cov.lo", min(cv))
+        count(f"t2inf.{wall}.V30ck.cov.hi", max(cv))
         # evidence of the full-design fits (one parameter; EDPVR two)
         full = {k: r for k, r in tasks.items() if k[3] == "full" and k[2] in ("c", "ab")}
-        best = {}
+        best, second = {}, {}
         for k, r in full.items():
-            best[(k[0], k[4])] = max(best.get((k[0], k[4]), -np.inf), r["logZ"])
+            best.setdefault((k[0], k[4]), []).append((r["logZ"], k[1]))
+        for key in best:
+            z = sorted(best[key], reverse=True)
+            second[key] = z[0][0] - z[1][0]
+            best[key] = z[0]
         for m in models:
-            count(f"t2inf.{wall}.best.{m.replace('_', '')}",
-                  sum(1 for k, r in full.items() if k[1] == m and r["logZ"] == best[(k[0], k[4])]))
+            count(f"t2inf.{wall}.best.{m.replace('_', '')}", sum(1 for v in best.values() if v[1] == m))
+            for base in ("fixed", "sliding"):
+                count(f"t2inf.{wall}.best.{m.replace('_', '')}.{base}",
+                      sum(1 for (case, _), v in best.items() if v[1] == m and case.endswith("_" + base)))
         count(f"t2inf.{wall}.best.n", len(best))
+        if len(e) == len(cases) * len(MECH):
+            fbest = {case: min(MECH, key=lambda m: abs(e[(case, m)])) for case in cases}
+            count(f"t2inf.{wall}.best.agree", sum(1 for (case, _), v in best.items() if v[1] == fbest[case]))
+        count(f"t2inf.{wall}.best.nbase", len(best) // 2)
+        num(f"t2inf.{wall}.best.margin", float(np.median(list(second.values()))), 1)
+        # Bayes factor of the exponent factor k: ln Z(c, k) - ln Z(c), full design
+        for m in MECH:
+            dz = [tasks[(k[0], m, "ck", "full", k[4])]["logZ"] - r["logZ"] for k, r in full.items() if k[1] == m]
+            num(f"t2inf.{wall}.dz.{m.replace('_', '')}", float(np.median(dz)), 1)
+        if wall == "A":
+            # claims in words in the results (wall A)
+            assert all(better[m] == len(cases) * len(reps) for m in
+                       ("thin_sphere", "thin_cylinder", "thick_sphere", "thick_cylinder"))
+            assert better["one_fiber"] < len(cases) * len(reps) and better["circadapt"] < len(cases) * len(reps)
+            vc = {m: VALUES[f"t2inf.A.V30.{m.replace('_', '')}.cov"][1] for m in MECH}
+            assert min(vc, key=vc.get) == "circadapt" and max(vc, key=vc.get) == "thick_sphere"
+            cc = {m: VALUES[f"t2inf.A.c.{m.replace('_', '')}.full.cov"][1] for m in MECH}
+            assert cc["one_fiber"] == cc["circadapt"] == max(cc.values()) and cc["thin_cylinder"] == 1
+            assert cc["thin_sphere"] == cc["thick_sphere"] == cc["thick_cylinder"] == 0
+            dz = {m: VALUES[f"t2inf.A.dz.{m.replace('_', '')}"][1] for m in MECH}
+            assert dz["thick_sphere"] <= dz["thin_cylinder"] <= dz["thick_cylinder"] < dz["thin_sphere"] \
+                < dz["one_fiber"] < dz["circadapt"]
+            assert VALUES["t2inf.A.best.edpvr"][1] == 0
+            assert VALUES["t2inf.A.best.thincylinder.sliding"][1] == 0
+            sl = dict(zip(MECH, slopes))
+            assert min(sl, key=sl.get) == "circadapt" and max(sl, key=sl.get) == "thin_sphere"
+            # extremes of the calibrated stiffness over models and bases (discussion)
+            cb = {(m, b): VALUES[f"t2inf.A.c.{m.replace('_', '')}.{b}.med"][1] for m in MECH
+                  for b in ("fixed", "sliding")}
+            assert min(cb, key=cb.get) == ("thin_sphere", "sliding")
+            assert max(cb, key=cb.get) == ("circadapt", "fixed")
+            # the low design moves c of the thin and thick spheres by less than a tenth, and lowers
+            # that of the one-point models by more
+            lf = {m: VALUES[f"t2inf.A.c.{m.replace('_', '')}.low.med"][1]
+                  / VALUES[f"t2inf.A.c.{m.replace('_', '')}.full.med"][1] for m in MECH}
+            assert all(abs(lf[m] - 1.0) < 0.1 for m in ("thin_sphere", "thick_sphere"))
+            assert all(lf[m] < 0.9 for m in ("one_fiber", "circadapt"))
+            # smallest and largest median error of the extrapolated filling (discussion)
+            va = {m: abs(VALUES[f"t2inf.A.V30.{m.replace('_', '')}.med"][1]) for m in MECH}
+            assert min(va, key=va.get) == "thick_sphere" and max(va, key=va.get) == "circadapt"
+            # discussion: one-parameter predictive intervals miss the 3D volume in most tasks; the thick
+            # sphere's evidence does not favor k; cheapest and dearest mechanistic curve
+            assert max(vc.values()) < len(cases) * len(reps) / 2
+            assert dz["thick_sphere"] < 0.0
+            for m in MECH:   # the calibrated stiffness lies on the side of one that the forward error predicts
+                med = {b: VALUES[f"t2inf.A.c.{m.replace('_', '')}.{b}.med"][1] for b in ("fixed", "sliding")}
+                fw = {b: np.median([e[(cs, m)] for cs in cases if cs.endswith("_" + b)]) for b in med}
+                assert all(np.sign(np.log(med[b])) == np.sign(fw[b]) for b in med), m
         # cost: wall time per model evaluation and per posterior (one process per task)
         for m in models:
             t = [r for k, r in tasks.items() if k[1] == m]
@@ -289,7 +415,14 @@ def tier2_inference():
             num(f"t2inf.{wall}.sec.{m.replace('_', '')}", sec, 1 if sec < 10 else 0)
             put(f"t2inf.{wall}.evals.{m.replace('_', '')}", float(np.median([r["n_evals"] for r in t])),
                 f"{int(round(float(np.median([r['n_evals'] for r in t])))):,}".replace(",", r"\,"))
+        ev = [r["n_evals"] for r in tasks.values()]
+        put(f"t2inf.{wall}.evals.lo", min(ev), f"{int(min(ev)):,}".replace(",", r"\,"))
+        put(f"t2inf.{wall}.evals.hi", max(ev), f"{int(max(ev)):,}".replace(",", r"\,"))
         count(f"t2inf.{wall}.predfail", sum(int(r["pred_fail"]) for r in tasks.values()))
+        if wall == "A":
+            msd = {m: VALUES[f"t2inf.A.ms.{m.replace('_', '')}"][1] for m in MECH}
+            assert min(msd, key=msd.get) == "circadapt" and max(msd, key=msd.get) == "thick_cylinder"
+            assert VALUES["t2inf.A.predfail"][1] == 0
 
 
 # --- tier 3: biventricular hearts ---------------------------------------------
@@ -431,6 +564,17 @@ def cost():
         num(f"cost.3d.{key}.max", max(t), 1)
         put(f"cost.3d.{key}.np", n, str(n))
         count(f"cost.3d.{key}.n", len(done))
+    # wall time of a 3D inflation (median, idealized ventricles) over that of one reduced-model curve
+    # in the tier-2 calibration (median per evaluation, slowest and fastest mechanistic model)
+    ms = [VALUES[f"t2inf.A.ms.{m.replace('_', '')}"][1] for m in MECH if f"t2inf.A.ms.{m.replace('_', '')}" in VALUES]
+    if ms and "cost.3d.t2lv.med" in VALUES:
+        t3d = 3600.0 * VALUES["cost.3d.t2lv.med"][1]
+        for tag, x in (("lo", t3d / (1e-3 * max(ms))), ("hi", t3d / (1e-3 * min(ms)))):
+            e10 = int(np.floor(np.log10(x)))
+            mant = rnd(x / 10 ** e10, 0)
+            if mant == "10":
+                mant, e10 = "1", e10 + 1
+            put(f"cost.speedup.{tag}", x, r"\ensuremath{" + mant + r"\times10^{" + str(e10) + "}}")
 
 
 # --- tier 4: experiments ------------------------------------------------------

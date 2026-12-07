@@ -78,8 +78,17 @@ interaction predicted by TriSeg on an imaged heart should be read with this
 range in mind. \todo{Patients of tier 3.}
 
 \paragraph{What a calibrated stiffness means.} Because the forward errors are
-systematic, calibration moves them into the material parameters. The
-phantoms show the size of the shift. The inverse finite element analysis of
+systematic, calibration moves them into the material parameters, and with
+a strain-stiffening wall it enlarges them. On the idealized ventricles, where
+the wall law of the 3D model is the truth, the stiffness factor errs
+\R{t2inf.A.amp.slope} times as much as the uncalibrated filling volume in
+logarithmic terms, and its medians range from
+\R{t2inf.A.c.thinsphere.sliding.med} (thin sphere, sliding base) to
+\R{t2inf.A.c.circadapt.fixed.med} (CircAdapt sphere, fixed base)
+(\cref{sec:tier2}). The credible intervals reflect the noise of the data and
+not this error, so they contain the truth in at most
+\R{t2inf.A.c.cov.max}\,\% of the tasks. The phantoms show the size of the
+shift in experiments. The inverse finite element analysis of
 Kolawole et al.\ \cite{kolawole23} recovers the tensile stiffness of the
 silicone within \R{t4.ph.invfe.dev}\,\%, whereas the reduced models return
 \R{t4.ph.c.all.min} to \R{t4.ph.c.all.max}\,\% of it, and none of their
@@ -114,21 +123,46 @@ filling volume, against \R{t4.low.edpvr.err}\,\% for the EDPVR. The thick
 models and the one-fiber model extrapolate better than the thin ones, with
 median absolute errors of \R{t4.low.abs.thickcylinder} to
 \R{t4.low.abs.onefiber}\,\% against \R{t4.low.abs.thincylinder} and
-\R{t4.low.abs.thinsphere}\,\%. \todo{Tier 2 inference: the calibrated
-stiffness of each model on the idealized ventricles, its posterior width,
-and the error of the calibrated models at pressures above the data.}
+\R{t4.low.abs.thinsphere}\,\%. The idealized ventricles, with little
+noise and a known truth, show the same trade. With the stiffness factor
+alone, the calibrated models extrapolate from 15 to 30\,mmHg with median
+errors of \R{t2inf.A.V30.thicksphere.med}\,\% (thick sphere) to
+\R{t2inf.A.V30.circadapt.med}\,\% (CircAdapt sphere) of the filling volume,
+and their predictive intervals miss the 3D volume in most tasks; with the
+exponent calibrated as well, the intervals of every mechanistic model
+contain it in \R{t2inf.A.V30ck.cov.lo} to \R{t2inf.A.V30ck.cov.hi} of the
+\R{t2inf.A.V30.n} tasks, also for the thick sphere, whose evidence does not
+favor the second parameter (\cref{sec:tier2}). A prediction beyond the
+calibrated range therefore needs the second parameter for its uncertainty,
+whether or not the evidence asks for it.
 
 \paragraph{Model evidence and forward accuracy.} The evidence ranks the models
 by how well they fit a curve, not by whether their parameters mean what they
 should. On the published curves it does not separate the models, while the
 idealized ventricles and the phantoms separate them clearly by forward
-accuracy and by the stiffness they infer. A model choice based on the fit to
-a single pressure--volume curve therefore says little about the model's
-value for predicting a different state. \todo{Check against tier 2
-inference.}
+accuracy and by the stiffness they infer. The idealized ventricles, where every
+model's error is known, confirm this. The model with the highest evidence is
+the one with the smallest uncalibrated error in only
+\R{t2inf.A.best.agree} of the \R{t2inf.A.best.n} tasks, leads the second by a
+median of \R{t2inf.A.best.margin} in $\ln Z$, and is often a model whose
+stiffness is far from the truth, such as the thin cylinder with a fixed base
+at $c = \R{t2inf.A.c.thincylinder.fixed.med}$. What the evidence does detect is
+a curve of the wrong shape: it favors calibrating the exponent factor, whose
+true value is one, by a median of \R{t2inf.A.dz.circadapt} in $\ln Z$ for the
+CircAdapt sphere and \R{t2inf.A.dz.onefiber} for the one-fiber model.
+A model choice based on the fit to a single pressure--volume curve therefore
+says little about the model's value for predicting a different state.
 
-\paragraph{Cost.} \todo{Wall time per pressure--volume curve and per
-posterior, from the tier 2 inference runs.}
+\paragraph{Cost.} A mechanistic reduced model computes a pressure--volume
+curve in svZeroDSolver in \R{t2inf.A.ms.circadapt} to
+\R{t2inf.A.ms.thickcylinder}\,ms, \R{cost.speedup.lo}
+to \R{cost.speedup.hi} times faster than the 3D model, and a posterior from
+some thousands of evaluations in seconds to minutes (\cref{sec:cost}).
+Bayesian calibration of the 3D model would take that many inflations of
+hours each, and is out of reach without a surrogate. Among the reduced
+models, the price of the thick wall is modest for the sphere,
+\R{t2inf.A.ms.thicksphere}\,ms per curve, and larger for the cylinder, whose
+posterior takes \R{t2inf.A.sec.thickcylinder}\,s.
 
 \paragraph{Limitations.} This paper covers passive mechanics only. The 3D
 models of tiers 2 and 3 share the simplifications of the reduced models in

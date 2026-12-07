@@ -317,9 +317,14 @@ def read_tier2_inference():
         return None
     with open(path) as f:
         rows = list(csv.DictReader(f))
+    V0 = {}
     for r in rows:
         for k in T2_NUM:
             r[k] = float(r[k]) if r.get(k) not in (None, "", "nan") else np.nan
+        if r["case"] not in V0:
+            with open(os.path.join(RESULTS, "3d", r["case"], "meta.json")) as f:
+                V0[r["case"]] = 1e6 * json.load(f)["V0"]
+        r["V0_mL"] = V0[r["case"]]
     return rows
 
 
@@ -327,8 +332,8 @@ def fig_lv_inference(wall="A"):
     """Tier 2, calibration to synthetic 3D data. a, calibrated stiffness
     factor c (posterior median; truth 1) from the full (open) and low
     (filled) designs, with the coverage of the truth by the 95 % interval;
-    b, error of the posterior predictive volume at 30 mmHg from the low
-    design, with its coverage; c, log evidence of the one-parameter fits
+    b, error of the posterior predictive filling volume at 30 mmHg from the
+    low design, with its coverage; c, log evidence of the one-parameter fits
     below the best model of each ventricle and noise realization."""
     rows = read_tier2_inference()
     if not rows:
@@ -355,10 +360,11 @@ def fig_lv_inference(wall="A"):
                          max(ypos.values()))
     a.axvline(1.0, color="black", lw=0.8)
     a.set_xscale("log")
-    from matplotlib.ticker import FixedLocator, NullLocator, ScalarFormatter
-    a.xaxis.set_major_locator(FixedLocator([0.25, 0.5, 1.0, 2.0, 4.0]))
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
+    a.xaxis.set_major_locator(FixedLocator([0.125, 0.25, 0.5, 1.0, 2.0, 4.0]))
     a.xaxis.set_minor_locator(NullLocator())
-    a.xaxis.set_major_formatter(ScalarFormatter())
+    a.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}" if v >= 1 else f"1/{round(1 / v)}"))
+    a.set_xlim(0.09, 4.0)
     a.set_xlabel("calibrated stiffness factor $c$")
     a.set_title("Calibrated stiffness", pad=12)
     a.plot([], [], "o", ms=2.6, mec="0.3", mfc="white", label="data 5 to 30 mmHg")
@@ -373,14 +379,15 @@ def fig_lv_inference(wall="A"):
             if r["model"] == m and r["pset"] == ps and r["design"] == "low":
                 sel.setdefault((r["case"], r["rep"]), r)
         sel = list(sel.values())
-        err = [100 * (r["V30_pred_median_mL"] / r["V30_3D_mL"] - 1.0) for r in sel]
+        err = [100 * ((r["V30_pred_median_mL"] - r["V0_mL"]) / (r["V30_3D_mL"] - r["V0_mL"]) - 1.0)
+               for r in sel]
         strip(b, ypos[m], err, col, True, rng)
         inside = [r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"] for r in sel]
         if inside:
             count_column(b, ypos[m], f"{sum(inside)}/{len(inside)}", col,
                          "covered" if m == T4_MODELS[0] else None, max(ypos.values()))
     b.axvline(0.0, color="black", lw=0.8)
-    b.set_xlabel("error of predicted $V_{30}$ (%)")
+    b.set_xlabel("error of predicted filling volume (%)")
     b.set_title("$V_{30}$ from data to 15 mmHg", pad=12)
     panel_letter(b, "b", dx=-0.08)
     # c: evidence of the one-parameter fits (EDPVR: two parameters)
@@ -400,7 +407,7 @@ def fig_lv_inference(wall="A"):
                      max(ypos.values()))
     c.set_xscale("symlog", linthresh=1.0)
     c.set_xlim(left=0.0)
-    c.set_xlabel("ln evidence below the best model")
+    c.set_xlabel(r"$\ln Z$ below the best model")
     c.set_title("Model evidence", pad=12)
     panel_letter(c, "c", dx=-0.08)
     handles, labels = a.get_legend_handles_labels()
