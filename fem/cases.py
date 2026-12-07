@@ -64,7 +64,7 @@ def solver_xml(case):
         f'   <Add_BC name="{face}" >\n      <Type> Neu </Type>\n'
         "      <Time_dependence> Unsteady </Time_dependence>\n"
         f"      <Temporal_values_file_path> {dat} </Temporal_values_file_path>\n"
-        "      <Ramp_function> true </Ramp_function>\n"
+        f"      <Ramp_function> {'true' if case.get('ramp', 'linear') == 'linear' else 'false'} </Ramp_function>\n"
         "      <Follower_pressure_load> true </Follower_pressure_load>\n   </Add_BC>\n"
         for face, dat in case.get("pressures", {"endo": "endo_pressure.dat"}).items())
     ls = case["ls"]
@@ -141,6 +141,39 @@ def write_solver(case_dir, case):
 
 DEFAULT_LS = dict(type="GMRES", algebra="fsils", preconditioner="fsils", tol=1e-10,
                   max_iter=1000, krylov=300)
+
+
+def pressure_curve(T, P, ramp="linear", n=2001, beyond=0.01):
+    """Temporal values file (text) of svMultiPhysics for a pressure that rises
+    from 0 at t = 0 to P at t = T.
+
+    linear: two points, read with <Ramp_function> true.
+    smooth: P r(t / Td) / r(T / Td) with r(s) = s - sin(2 pi s) / (2 pi), read as
+    a Fourier series: svMultiPhysics represents data by their linear trend plus
+    Fourier modes, and r is its trend plus one mode, so two coefficients
+    reproduce it (up to the piecewise-linear sampling of n points). The data
+    run to Td = (1 + beyond) T because svMultiPhysics wraps the time of a
+    Fourier series periodically, which would apply the value at t = 0 at the
+    final step if the data ended at T. The ramp starts like 6.6 P (t/T)^3, so
+    the first load steps are tiny, rises twice as fast as the linear ramp at
+    T / 2 and ends almost flat; fem.post.applied_values gives the pressures that
+    svMultiPhysics applies."""
+    if ramp == "linear":
+        return f"2 1\n0.0 0.0\n{T:.17g} {P:.17g}\n"
+    if ramp != "smooth":
+        raise ValueError(ramp)
+
+    def r(x):
+        return x - np.sin(2.0 * np.pi * x) / (2.0 * np.pi)
+    Td = (1.0 + beyond) * T
+    x = np.linspace(0.0, 1.0, n)
+    # svMultiPhysics takes the Fourier coefficients of the piecewise-linear
+    # interpolant of the samples, which damps a sine sampled at spacing h by
+    # (sin(pi h) / (pi h))^2: the samples carry the sine amplified by its inverse
+    damp = np.sinc(1.0 / (n - 1)) ** 2
+    v = P * (x - np.sin(2.0 * np.pi * x) / (2.0 * np.pi * damp)) / r(T / Td)
+    v[0] = 0.0
+    return f"{n} 2\n" + "".join(f"{Td * a:.17g} {b:.17g}\n" for a, b in zip(x, v))
 
 
 def write_case(case_dir, mesh, material, fibers, dirichlet, P_max, n_steps=30, T=30.0,
@@ -338,7 +371,8 @@ def write_phantom_case(case_dir, mesh, material, P_lv, P_rv, dirichlet, n_steps=
 
 
 def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60.0, -60.0),
-                   n_steps=80, T=20.0, k_base=1e3, density=1.0, newton_tol=1e-7, ls=None, fibers=None):
+                   n_steps=80, T=20.0, k_base=1e3, density=1.0, newton_tol=1e-7, ls=None, fibers=None,
+                   ramp="linear"):
     """Passive inflation of a biventricular mesh with linear pressure ramps to
     P_lv on lv_endo and P_rv on rv_endo; base fixed or sliding (as in
     write_lv_case). fibers: {fiber, sheet} per element, by default those of
@@ -353,7 +387,7 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
     for face, P in (("lv_endo", P_lv), ("rv_endo", P_rv)):
         dat = f"{face}_pressure.dat"
         with open(os.path.join(case_dir, dat), "w") as f:
-            f.write(f"2 1\n0.0 0.0\n{T:.17g} {P:.17g}\n")
+            f.write(pressure_curve(T, P, ramp))
         pressures[face] = dat
     robin = {}
     if base == "fixed":
@@ -366,6 +400,7 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
         raise ValueError(base)
     case = dict(faces=faces, fiber_files=fiber_files, material=material, n_steps=n_steps,
                 dt=T / n_steps, density=density, dirichlet=dirichlet, newton_tol=newton_tol,
-                ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin, pressures=pressures)
+                ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin, pressures=pressures,
+                ramp=ramp)
     write_solver(case_dir, case)
     return case

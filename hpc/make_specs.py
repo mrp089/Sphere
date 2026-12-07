@@ -79,10 +79,15 @@ PATIENTS = ("rodero_05", "rodero_12", "rodero_18", "strocchi_10", "strocchi_11",
 
 def patient(name, heart, wall, n_steps=80):
     """Both cavities loaded (P_rv = P_lv / 3 up to 30 mmHg in the LV), base
-    fixed where the ventricles met the rest of the heart."""
+    fixed where the ventricles met the rest of the heart (the rings at the
+    valves). The pressures rise along the smooth ramp of fem.cases.pressure_curve:
+    with the linear ramp, the first step (0.4 mmHg) already deforms the unstressed,
+    soft wall so much (17 mm on the free wall of the right ventricle after one
+    Newton iteration, eva) that Newton's method diverges; the smooth ramp starts
+    with steps of hundredths of a pascal."""
     return dict(name=name, tier=3, kind="biv_patient", mesh=heart + ".npz", heart=heart,
                 material=WALLS[wall], wall=wall, base="fixed", load="both", P_lv_max=P_MAX,
-                P_rv_max=P_MAX / 3.0, P_max=P_MAX, n_steps=n_steps, T=20.0)
+                P_rv_max=P_MAX / 3.0, P_max=P_MAX, n_steps=n_steps, T=20.0, ramp="smooth")
 
 
 # silicone phantoms of Kolawole et al. (2023): folder of each in the data archive
@@ -264,7 +269,7 @@ def specs():
         for tag, ls in LS_VARIANTS.items():
             out.append(dict(by_name[name], name="lsdiag_" + name.split("_", 1)[1] + "_" + tag, tier="lsdiag", ls=ls))
     # PETSc solver tests (needs svMultiPhysics built with PETSc)
-    for name in ("t2_lv_a2_x2_A_fixed", "t2_lv_a2.5_x1_B_fixed", "t3_eva_A"):
+    for name in ("t2_lv_a2_x2_A_fixed", "t2_lv_a2.5_x1_B_fixed", "t3_eva_A", "t2_biv_both_A"):
         for tag, ls in PETSC_VARIANTS.items():
             out.append(dict(by_name[name], name="ptest_" + name.split("_", 1)[1] + "_" + tag, tier="ptest", ls=ls))
     return out

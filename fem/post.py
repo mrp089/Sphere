@@ -181,3 +181,37 @@ def capped_volumes(case_dir, face_paths):
         d = read_vtu_arrays(f, ("Displacement",))
         vols.append(capped_volume(d["points"] + d["Displacement"], tri, loops))
     return v0, np.array(vols)
+
+
+def applied_values(dat_path, times, ramp):
+    """Values of a temporal values file at the given times, as svMultiPhysics
+    evaluates them (FourierInterpolation, ac0769c): the linear trend between the
+    first and last points plus, unless ramp, Fourier modes of the detrended
+    piecewise-linear data, with the time clamped to the data (ramp) or wrapped
+    periodically (no ramp)."""
+    with open(dat_path) as f:
+        n_pts, n_modes = (int(v) for v in f.readline().split())
+        data = np.array([[float(v) for v in line.split()] for line in f if line.strip()])
+    t, v = data[:n_pts, 0], data[:n_pts, 1]
+    t0, T = t[0], t[-1] - t[0]
+    v0, slope = v[0], (v[-1] - v[0]) / T
+    ts = t - t0
+    vs = v - (v0 + slope * ts)
+    M = 1 if ramp else n_modes
+    re, im = np.zeros(M), np.zeros(M)
+    for n in range(M):
+        if n == 0:
+            re[0] = np.sum(0.5 * np.diff(ts) * (vs[1:] + vs[:-1])) / T
+        else:
+            ko, kn = 2.0 * np.pi * n * ts[:-1] / T, 2.0 * np.pi * n * ts[1:] / T
+            sl = np.diff(vs) / np.diff(ts)
+            re[n] = 0.5 * T * np.sum(sl * (np.cos(kn) - np.cos(ko))) / (np.pi ** 2 * n * n)
+            im[n] = -0.5 * T * np.sum(sl * (np.sin(kn) - np.sin(ko))) / (np.pi ** 2 * n * n)
+    tt = np.asarray(times, float) - t0
+    tt = np.clip(tt, 0.0, T) if ramp else np.fmod(tt, T)
+    out = v0 + slope * tt
+    if not ramp:
+        for n in range(M):
+            K = 2.0 * np.pi * n / T * tt
+            out = out + re[n] * np.cos(K) - im[n] * np.sin(K)
+    return out

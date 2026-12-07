@@ -352,5 +352,12 @@
   "uq_lv_a2.5_x2_A_fixed_kp6",
   "uq_lv_a2_x2_A_fixed_km4",
   "uq_lv_a2_x2_A_fixed_kp2"
+ ],
+ "heart_test": [
+  "t3_eva_A",
+  "t3_rodero_05_A",
+  "t3_ukb_female_age_80_bmi_18_A",
+  "t3_strocchi_10_B",
+  "ptest_biv_both_A_pfs4"
  ]
 }

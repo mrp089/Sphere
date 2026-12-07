@@ -43,7 +43,7 @@ from cases import sphere_fibers, write_biv_case, write_case, write_lv_case  # no
 from meshes import (biv_geometry, biv_idealized, biv_measures, lv_ellipsoid, lv_volumes,  # noqa: E402
                     sphere_octant)
 from patient import biv_measures_patient, load as load_patient  # noqa: E402
-from post import capped_volumes, cavity_volumes, result_files  # noqa: E402
+from post import applied_values, capped_volumes, cavity_volumes, result_files  # noqa: E402
 from svmp_io import read_vtu_arrays  # noqa: E402
 
 
@@ -77,14 +77,14 @@ def build(spec, case_dir, data=None):
         mesh = biv_idealized(g, spec["h"], order=spec.get("order", 2))
         write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
                        base=spec.get("base", "fixed"), alpha=tuple(spec.get("alpha", (60.0, -60.0))),
-                       k_base=spec.get("k_base", 1e3), **kw)
+                       k_base=spec.get("k_base", 1e3), ramp=spec.get("ramp", "linear"), **kw)
         b = biv_measures_patient(mesh)
         info = dict(factor=1.0, origin=(0.0, 0.0, g["z_b"]), V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b,
                     biv_ellipsoidal=biv_measures(mesh), endo="lv_endo", P_max=spec["P_lv_max"])
     elif spec["kind"] == "biv_patient":
         mesh = load_patient(os.path.join(data or os.environ.get("PATIENT_DATA", "."), spec["mesh"]))
         write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
-                       base=spec.get("base", "fixed"), fibers=mesh, **kw)
+                       base=spec.get("base", "fixed"), fibers=mesh, ramp=spec.get("ramp", "linear"), **kw)
         b = mesh["measures"]
         info = dict(factor=1.0, origin=None, V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b, endo="lv_endo",
                     P_max=spec["P_lv_max"], capped=True)
@@ -270,10 +270,15 @@ def main():
             w0, W = e0 - lv0 - rv0, E - VL - VR
         meta.update(V0_mesh=lv0, V0_rv_mesh=rv0, Vw_mesh=w0)
         rows.append(dict(step=0, t=0.0, P=0.0, V=lv0, P_rv=0.0, V_rv=rv0, V_wall=w0))
+        # the pressures that svMultiPhysics applied at each step (linear or smooth ramp)
+        tk = np.cumsum(np.full(len(VL), T / n_steps))
+        lin = spec.get("ramp", "linear") == "linear"
+        PL = applied_values(os.path.join(case_dir, "lv_endo_pressure.dat"), tk, lin)
+        PR = applied_values(os.path.join(case_dir, "rv_endo_pressure.dat"), tk, lin)
+        meta["ramp"] = spec.get("ramp", "linear")
         for k in range(len(VL)):
-            t = (k + 1) * T / n_steps
-            rows.append(dict(step=k + 1, t=t, P=spec["P_lv_max"] * t / T, V=VL[k],
-                             P_rv=spec["P_rv_max"] * t / T, V_rv=VR[k], V_wall=W[k]))
+            rows.append(dict(step=k + 1, t=float(tk[k]), P=float(PL[k]), V=VL[k],
+                             P_rv=float(PR[k]), V_rv=VR[k], V_wall=W[k]))
         with open(os.path.join(case_dir, "pv.csv"), "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
