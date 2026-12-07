@@ -92,6 +92,22 @@ def patient(name, heart, wall, n_steps=80):
                 P_rv_max=P_MAX / 3.0, P_max=P_MAX, n_steps=n_steps, T=20.0, ramp="smooth")
 
 
+# cohort of published hearts (all public imaged hearts and a sample of the UK
+# Biobank group means; hpc/prepare_cohort.py writes data/cohort3/hearts.json
+# once the meshes are prepared): the protocol of tier 3 with three loads
+COHORT_LOADS = {"both": (1.0, 1.0 / 3.0), "lv": (1.0, 0.0), "rv": (0.0, 1.0 / 3.0)}
+
+
+def cohort(name, heart, wall, load, n_steps=80):
+    """A heart of the published cohort with the protocol of tier 3 (rings at the
+    valves fixed, the imaged geometry unstressed, smooth ramp): both cavities
+    (P_rv = P_lv / 3 up to 30 mmHg in the LV), the LV alone (P_rv = 0) or the RV
+    alone (to 10 mmHg, as in the loading of both)."""
+    f_lv, f_rv = COHORT_LOADS[load]
+    return dict(patient(name, heart, wall, n_steps), tier="c3", load=load, P_lv_max=f_lv * P_MAX,
+                P_rv_max=f_rv * P_MAX, P_max=max(f_lv, f_rv) * P_MAX)
+
+
 # silicone phantoms of Kolawole et al. (2023): folder of each in the data archive
 PHANTOMS = {"Mg1_s1": "TR13122v2_20%184", "Mg1_s2": "TR13122v2_25%184", "Mg1_s3": "TR13122v2_30%184",
             "Mg2_s1": "TR13121v3_20%184"}
@@ -251,6 +267,13 @@ def specs():
         for wall in ("A", "B"):
             # FSILS's GMRES stalls or diverges on the imaged hearts: PETSc
             out.append(dict(patient(f"t3_{heart}_{wall}", heart, wall), ls=PETSC_VARIANTS["pfs4"]))
+    # cohort of published hearts, once prepared
+    hearts = os.path.join(HERE, "..", "data", "cohort3", "hearts.json")
+    if os.path.exists(hearts):
+        for heart in json.load(open(hearts))["hearts"]:
+            for wall in ("A", "B"):
+                for load in COHORT_LOADS:
+                    out.append(dict(cohort(f"c3_{heart}_{wall}_{load}", heart, wall, load), ls=PETSC_VARIANTS["pfs4"]))
     # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
     for label in PHANTOMS:
         out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))
