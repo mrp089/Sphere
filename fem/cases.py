@@ -29,6 +29,11 @@ def solver_xml(case):
                  + "".join(f"      <{t}> {v:.17g} </{t}>\n" for t, v in ho.items())
                  + "   </Constitutive_model>\n")
     E = 2.0 * mu * (1.0 + nu)
+    ls = case["ls"]
+    ns_ls = "".join(f"      <{tag}> {ls[key]:.3g} </{tag}>\n" for key, tag in
+                    (("ns_gm_max_iter", "NS_GM_max_iterations"), ("ns_cg_max_iter", "NS_CG_max_iterations"),
+                     ("ns_gm_tol", "NS_GM_tolerance"), ("ns_cg_tol", "NS_CG_tolerance"),
+                     ("abs_tol", "Absolute_tolerance")) if key in ls)
     faces = "".join(f'  <Add_face name="{n}">\n      <Face_file_path> mesh/{p} </Face_file_path>\n'
                     f"  </Add_face>\n" for n, p in case["faces"].items())
     faces += "".join(f"  <Fiber_direction_from_file_cells> mesh/{fp} </Fiber_direction_from_file_cells>\n"
@@ -103,7 +108,7 @@ def solver_xml(case):
       <Tolerance> {ls['tol']:.3g} </Tolerance>
       <Max_iterations> {ls['max_iter']} </Max_iterations>
       <Krylov_space_dimension> {ls['krylov']} </Krylov_space_dimension>
-   </LS>
+{ns_ls}   </LS>
 
 {endo}{bcs}</Add_equation>
 </svMultiPhysicsFile>

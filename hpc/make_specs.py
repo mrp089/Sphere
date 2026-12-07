@@ -103,6 +103,15 @@ UQ_N_LV = (-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6)   # idealized: k from 0.5 t
 UQ_N_HEART = (2, 3, 4, 5)                              # imaged hearts: k from 1.26 to 1.78
 
 
+# linear solvers under test: GMRES with a looser tolerance, and the bi-partitioned
+# (NS) solver of FSILS for the velocity-pressure system
+LS_VARIANTS = {
+    "g6": dict(tol=1e-6),
+    "ns": dict(type="NS", tol=1e-6, max_iter=100, krylov=100, ns_gm_max_iter=20, ns_cg_max_iter=500,
+               ns_gm_tol=1e-4, ns_cg_tol=1e-4),
+}
+
+
 def uq_tag(n):
     return f"k{'p' if n > 0 else 'm'}{abs(n)}"
 
@@ -153,6 +162,11 @@ def specs():
     for b in [s for s in out if s["name"].startswith("t3_")]:
         for n in UQ_N_HEART:
             out.append(uq_variant(b, b["name"].replace("t3_", "uq_t3_") + "_" + uq_tag(n), n=n))
+    # linear solver tests (the default GMRES of fem/cases.py stalls on the imaged hearts)
+    by_name = {s["name"]: s for s in out}
+    for name in ("t3_ukb_female_age_80_bmi_18_A", "t3_rodero_18_A", "t3_eva_A", "t2_lv_a2_x2_A_fixed"):
+        for tag, ls in LS_VARIANTS.items():
+            out.append(dict(by_name[name], name="lsdiag_" + name.split("_", 1)[1] + "_" + tag, tier="lsdiag", ls=ls))
     return out
 
 

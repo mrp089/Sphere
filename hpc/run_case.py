@@ -50,6 +50,9 @@ def build(spec, case_dir, data=None):
     """Mesh and svMultiPhysics input; returns (mesh, info for post-processing)."""
     kw = dict(n_steps=spec.get("n_steps", 80), T=spec.get("T", 20.0),
               newton_tol=spec.get("newton_tol", 1e-7))
+    if "ls" in spec:   # linear solver settings other than the default of fem/cases.py
+        from cases import DEFAULT_LS
+        kw["ls"] = dict(DEFAULT_LS, **spec["ls"])
     if spec["kind"] == "sphere_octant":
         mesh = sphere_octant(spec["Ri"], spec["Re"], spec["h"], order=spec.get("order", 2))
         dirichlet = {"x0": "(1, 0, 0)", "y0": "(0, 1, 0)", "z0": "(0, 0, 1)"}
