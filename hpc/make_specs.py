@@ -166,11 +166,29 @@ def uq_tag(n):
     return f"k{'p' if n > 0 else 'm'}{abs(n)}"
 
 
+# The exact 3D posterior needs P(V; 1, k) at the data volumes of every k in
+# its bulk. Data from the truths k = 2^(-3/6) and 2^(3/6) (at c = 1, to
+# 30 mmHg) reach volumes that the runs one and two steps stiffer than the truth
+# (n = -2, -1 and 4, 5) reach only beyond 30 mmHg (about 45 to 56 and 56 to
+# 88 mmHg by the corrected thick sphere): those runs go further, with more
+# steps. Every pressure of the spec is scaled alike (the right ventricle keeps
+# a third of the left).
+UQ_EXTEND = {-2: (70.0, 120), -1: (110.0, 120), 4: (70.0, 120), 5: (110.0, 120)}   # mmHg, load steps
+
+
 def uq_variant(base, name, c=1.0, n=0):
     """A copy of the spec base with the wall law scaled by c and k = 2^(n/6)."""
     k = 2.0 ** (n / 6.0)
-    return dict(base, name=name, tier="uq", base_case=base["name"], c_factor=c, k_factor=k, k_n=n,
-                material=scaled(base["material"], c, k))
+    out = dict(base, name=name, tier="uq", base_case=base["name"], c_factor=c, k_factor=k, k_n=n,
+               material=scaled(base["material"], c, k))
+    if n in UQ_EXTEND:
+        p, steps = UQ_EXTEND[n]
+        f = p * MMHG / base["P_max"]
+        for key in ("P_max", "P_lv_max", "P_rv_max"):
+            if key in base:
+                out[key] = base[key] * f
+        out["n_steps"] = steps
+    return out
 
 
 def specs():
