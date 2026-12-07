@@ -1,4 +1,28 @@
 \section{Conclusions}
 \label{sec:conclusions}
 
-\todo{Summary of the benchmark and its main quantitative findings.}
+We compared eight reduced-order models of passive ventricular filling,
+written as kinematic restrictions of one variational principle with one wall
+law, against exact solutions, 3D finite element solutions of idealized
+ventricles and an idealized biventricular heart, and experiments. Their
+errors have two sources. The representation of the wall makes the thin
+models too stiff and the one-point models too compliant, by up to
+\R{t1.own.maxabs}\,\% of the filling volume on the geometries they assume,
+and the shape and base of the ventricle add an error that the thick models,
+exact on their own geometry, carry alone: with the true wall law, none of
+the models predicts the filling of all idealized ventricles within 10\,\%.
+
+These errors are systematic, and calibration does not remove them. It moves
+them into the material parameters, enlarged by a factor of
+\R{t2inf.A.amp.slope} in logarithmic terms, behind credible intervals that
+reflect the noise of the data and rarely contain the true stiffness. A
+calibrated reduced model is therefore a good interpolator of the curve it was
+fitted to and, with a second material parameter, a fair extrapolator with
+honest uncertainty, but its stiffness belongs to the model and the geometry,
+not to the tissue; the evidence of a fit does not tell which model is the
+most accurate. In the biventricular heart, the closure of the cut base,
+which the measured anatomy does not fix, decides how far the septum of
+TriSeg moves. Models, scripts and data are open, so that any new reduced
+model can be measured on the same tiers.
+
+\todo{Tier 3: the patient-specific hearts; wall B (fibers).}

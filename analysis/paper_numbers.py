@@ -134,6 +134,13 @@ def tier1():
             if r["x"] in (1.0, 2.0, 3.0) and r["model"] in ("thin_sphere", "one_fiber", "circadapt", "thin_cylinder"):
                 pct(f"t1.own.{r['model'].replace('_', '')}.x{int(r['x'])}", r["err_dV"], 0, True)
         pct("t1.own.thicksphere.maxabs", max(abs(r["err_dV"]) for r in own if r["model"] == "thick_sphere"), 3)
+        sel = [r for r in own if r["x"] in (1.0, 2.0, 3.0)
+               and r["model"] in ("thin_sphere", "one_fiber", "circadapt", "thin_cylinder")]
+        pct("t1.own.maxabs", max(abs(r["err_dV"]) for r in sel), 0)
+        # the wall error grows with the wall ratio for every model that has one (abstract, text)
+        for m in ("thin_sphere", "one_fiber", "circadapt", "thin_cylinder"):
+            e = [abs(r["err_dV"]) for r in sorted(sel, key=lambda r: r["x"]) if r["model"] == m]
+            assert e == sorted(e), m
 
 
 # --- materials (methods) -------------------------------------------------------

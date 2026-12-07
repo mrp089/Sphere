@@ -1,8 +1,77 @@
 \section{Practical recommendations}
 \label{sec:recommendations}
 
-\todo{Rules for users of the reduced models, each tied to a number of
-\cref{sec:results}: which model to choose for which question and wall ratio;
-how to obtain $V_0$ and $\Vw$; what a pressure--volume curve can and cannot
-identify; how to transfer parameters between models and from 3D models; the
-expected error of each model in forward and inverse use.}
+The results of \cref{sec:results} translate into rules for users of the
+reduced models. They hold for passive filling with the exponential walls
+tested here.
+
+\begin{enumerate}
+\item Give a mechanistic model the unloaded cavity volume and the wall volume
+of the ventricle, measured rather than fitted. A pressure--volume curve does
+not determine the wall volume \cite{chapelle23}, and with the wall volume
+fixed, the representation of the wall decides much of the error.
+
+\item For a forward prediction with known wall properties, use a thick model.
+The thin models are too stiff, by \R{t1.own.thinsphere.x2}\,\% (thin sphere)
+and \R{t1.own.thincylinder.x2}\,\% (thin cylinder) of the filling volume on
+their own geometry at $\Vw/V_0 = 2$, and the one-point models too compliant,
+by \R{t1.own.onefiber.x2}\,\% (one-fiber) and \R{t1.own.circadapt.x2}\,\%
+(CircAdapt sphere), increasingly so for thicker walls. The thick sphere and
+cylinder are exact on their own geometry and leave only the error of the
+shape and the base. Even so, no model predicts the filling of all
+\R{t2.A.ncases} idealized ventricles within 10\,\%; the thick sphere, the
+best by this measure, misses one by \R{t2.A.minmaxabs}\,\%, and the base
+condition of the 3D reference moves the median errors by \R{t2.A.slide.lo}
+to \R{t2.A.slide.hi} percentage points.
+
+\item Do not read a calibrated stiffness as a property of the tissue.
+Calibration moves the forward error into the stiffness factor and enlarges
+it: on the idealized ventricles the factor errs \R{t2inf.A.amp.slope} times
+as much as the uncalibrated filling volume in logarithmic terms, and on the
+phantoms the reduced models return \R{t4.ph.c.all.min} to
+\R{t4.ph.c.all.max}\,\% of the tensile stiffness. Compare stiffness values
+only within one model, and convert between models with the ratio of their
+stiffness factors, which varies by at most \R{t4.ratio.dev.max}\,\% around
+its median over the \R{t4.pub.n} published curves.
+
+\item Do not take the width of a posterior from a reduced model at face
+value. With the stiffness factor alone, the 95\,\% credible intervals reflect
+the noise of the data, not the error of the model, and contain the true
+stiffness in at most \R{t2inf.A.c.cov.max}\,\% of the idealized ventricles
+and in none of the \R{t4.ph.nfits} fits to the phantoms. To predict the
+filling beyond the calibrated pressures, calibrate the exponent factor as
+well: the 95\,\% predictive intervals of every mechanistic model then contain
+the 3D volume in \R{t2inf.A.V30ck.cov.lo} to \R{t2inf.A.V30ck.cov.hi} of the
+\R{t2inf.A.V30.n} tasks.
+
+\item Do not choose a model by its evidence on a single curve. The evidence
+follows the shape of the calibrated curve: on the idealized ventricles the
+model with the highest evidence is the one with the smallest uncalibrated
+error in \R{t2inf.A.best.agree} of \R{t2inf.A.best.n} tasks, and a
+one-parameter fit has the highest evidence on \R{t4.pub.onebest} of the
+\R{t4.pub.n} published curves. A large Bayes factor in favor of an exponent
+factor, however, flags kinematics that misrepresent the wall, as for the
+CircAdapt sphere (\R{t2inf.A.dz.circadapt} in $\ln Z$) and the one-fiber model
+(\R{t2inf.A.dz.onefiber}).
+
+\item Use the single-beat EDPVR where one point of the curve is measured and
+neither the wall nor the geometry changes. Anchored at the 3D volume at
+20\,mmHg, it reproduces the filling between 10 and 30\,mmHg within
+\R{t2.A.klotz.max1030}\,\%, but it carries no information on wall properties
+or shape.
+
+\item In TriSeg, close the cut base with CircAdapt's non-contractile area and
+treat the septal motion as uncertain. With this closure the error of the left
+filling is \R{t3.biv.lv.dead.min} to \R{t3.biv.lv.dead.max}\,\%, while the
+septum moves only \R{t3.biv.shift.dead.min}--\R{t3.biv.shift.dead.max} times
+as far as in 3D; without non-contractile area the left filling errs by
+\R{t3.biv.lv.nodead.min} to \R{t3.biv.lv.nodead.max}\,\%.
+
+\item Do not choose a model for its speed. Every mechanistic model computes a
+pressure--volume curve \R{cost.speedup.lo} to \R{cost.speedup.hi} times faster
+than the 3D model, and the slowest, the thick cylinder, completes a posterior
+in \R{t2inf.A.sec.thickcylinder}\,s.
+\end{enumerate}
+
+\todo{Tier 3: whether the errors of tier 2 carry over to the imaged hearts;
+wall B (fibers).}

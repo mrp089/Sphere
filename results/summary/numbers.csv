@@ -53,6 +53,7 @@ t1.land.ref.n,nine,9
 t1.own.circadapt.x1,\ensuremath{+11},11.208341819451187
 t1.own.circadapt.x2,\ensuremath{+27},26.56698721474039
 t1.own.circadapt.x3,\ensuremath{+42},42.14659466539697
+t1.own.maxabs,42,42.14659466539697
 t1.own.onefiber.x1,\ensuremath{+1},0.6939215585297208
 t1.own.onefiber.x2,\ensuremath{+13},12.656268691846542
 t1.own.onefiber.x3,\ensuremath{+27},27.042076928177742

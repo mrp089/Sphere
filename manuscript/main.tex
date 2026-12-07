@@ -62,7 +62,23 @@ truth, \R{t3.npatients} imaged biventricular hearts, and experiments with
 known geometry, including 3D-printed phantoms of known stiffness. For each tier we measure the error of forward predictions with the
 true parameters and of inverse problems solved with Bayesian sequential Monte
 Carlo, which gives posterior bias, coverage and model evidence.
-\todo{headline numbers}. From these results we derive quantitative rules for
+On the geometries they assume, the thin models are too stiff and the
+one-point models too compliant, by up to \R{t1.own.maxabs}\,\% of the filling
+volume, and given the true wall law and the cavity and wall volumes, no model
+predicts the filling of all \R{t2.A.ncases} idealized ventricles within
+10\,\%. Calibration moves these errors into the material parameters and
+enlarges them: the stiffness factor errs \R{t2inf.A.amp.slope} times as much
+as the uncalibrated filling volume in logarithmic terms, its 95\,\% credible
+intervals contain the truth in at most \R{t2inf.A.c.cov.max}\,\% of the
+idealized ventricles, and on the phantoms the models return
+\R{t4.ph.c.all.min} to \R{t4.ph.c.all.max}\,\% of the tensile stiffness.
+With the exponent calibrated as well, the 95\,\% predictive intervals beyond
+the calibrated pressures contain the 3D volume in \R{t2inf.A.V30ck.cov.lo} to
+\R{t2inf.A.V30ck.cov.hi} of \R{t2inf.A.V30.n} cases, while the model evidence
+picks the model with the smallest uncalibrated error in only
+\R{t2inf.A.best.agree} of \R{t2inf.A.best.n}. In the biventricular heart, the closure of the cut base decides the
+septal motion of TriSeg. \todo{patients (tier 3)}. From these results we
+derive quantitative rules for
 choosing a model, mapping a geometry to its parameters, and interpreting the
 parameters it returns.
 \end{abstract}
