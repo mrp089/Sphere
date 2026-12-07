@@ -1,0 +1,11 @@
+code,ndof,z_endo_mm,z_epi_mm,in_range
+Cardioid,2.2e5,-26.721,-28.331,1
+CardioMechanics,2.2e5,-26.616,-28.290,1
+CARP,2.9e5,-26.408,-28.205,1
+ElecMech,4.5e4,-26.585,-28.256,1
+glasgowHeart-IBFE,1.4e4,-26.803,-28.613,1
+Hopkins-MESCAL,3.5e3,-26.619,-28.341,1
+MOOSE-EWE,1.4e4,-26.488,-28.122,1
+OpenCMISS,3.7e4,-26.651,-28.305,1
+Simula-FEniCS,3.5e3,-26.618,-28.277,1
+LifeV,3.5e4,-26.026,-27.815,0

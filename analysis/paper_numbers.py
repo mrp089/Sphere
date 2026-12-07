@@ -114,6 +114,16 @@ def tier1():
     pct("t1.land.h14", abs(d3["t1_land_p2_h1.4"]["V_10kPa_mL"] / ref["V_10kPa_mL"] - 1.0), 2)
     num("t1.land.apexendo", ref["apex_endo_z_mm"], 2)
     num("t1.land.apexepi", ref["apex_epi_z_mm"], 2)
+    # the finest solutions of the codes of Land et al., read from their Fig. 6 (data/land15)
+    codes = [r for r in read_csv(os.path.join(ROOT, "data", "land15", "fig6_apex.csv")) if r["in_range"] == 1]
+    count("t1.land.ref.n", len(codes))
+    for side, key in (("endo", "z_endo_mm"), ("epi", "z_epi_mm")):
+        v = [r[key] for r in codes]
+        num(f"t1.land.ref.{side}.med", float(np.median(v)), 2)
+        num(f"t1.land.ref.{side}.lo", min(v), 1)
+        num(f"t1.land.ref.{side}.hi", max(v), 1)
+        assert min(v) <= ref[f"apex_{side}_z_mm"] <= max(v), side
+        num(f"t1.land.ref.{side}.dev", abs(ref[f"apex_{side}_z_mm"] - float(np.median(v))), 2)
     for r in land:
         if r["model"] in MECH:
             pct(f"t1.land.err.{r['model'].replace('_', '')}", r["V_10kPa_mL"] / ref["V_10kPa_mL"] - 1.0, 0, True)
