@@ -763,8 +763,11 @@ def meshes():
 # --- cost ---------------------------------------------------------------------
 
 def cost():
-    """Wall time of the 3D inflations (svMultiPhysics; complete runs only)."""
-    for key, pat in (("t2lv", "t2_lv_*"), ("biv", "t2_biv_*"), ("t3", "t3_*")):
+    """Wall time of the 3D inflations (svMultiPhysics; complete runs only): tiers
+    1 and 2 with the GMRES of svMultiPhysics, the imaged hearts and the UQ runs
+    of the idealized ventricles with PETSc (ten runs of six processes sharing a
+    node of 64 cores)."""
+    for key, pat in (("t2lv", "t2_lv_*"), ("biv", "t2_biv_*")):
         metas = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(RES, "3d", pat, "meta.json")))]
         done = [m for m in metas if m.get("complete") and "t_solve" in m]
         if not done:
@@ -785,6 +788,22 @@ def cost():
             assert all(m["spec"]["name"].endswith("_x1_B_sliding") for m in slow), [m["spec"]["name"] for m in slow]
             num("cost.3d.t2lv.slow.min", min(m["t_solve"] for m in slow) / 3600.0, 1)
             num("cost.3d.t2lv.rest.max", max(m["t_solve"] for m in rest) / 3600.0, 1)
+    # PETSc, in minutes: the imaged hearts (tier 3) and the idealized ventricles of the UQ
+    # grid loaded in 80 steps to 30 mmHg (the runs with more steps and higher pressures left out)
+    for key, pat in (("t3", "t3_*"), ("uqlv", "uq_lv_*")):
+        metas = [json.load(open(p)) for p in sorted(glob.glob(os.path.join(RES, "3d", pat, "meta.json")))]
+        done = [m for m in metas if m.get("converged") and "t_solve" in m
+                and m["spec"].get("ls", {}).get("algebra") == "petsc" and m["spec"].get("n_steps", 80) == 80]
+        if not done:
+            continue
+        nps = {m["np"] for m in done}
+        assert len(nps) == 1, (key, nps)
+        t = [m["t_solve"] / 60.0 for m in done]
+        num(f"cost.3d.{key}.minutes.med", float(np.median(t)), 0)
+        num(f"cost.3d.{key}.minutes.min", min(t), 0)
+        num(f"cost.3d.{key}.minutes.max", max(t), 0)
+        put(f"cost.3d.{key}.np", nps.pop(), str(next(iter({m["np"] for m in done}))))
+        count(f"cost.3d.{key}.n", len(done))
     # reduced models timed on one core of one processor (analysis/cost_rom.py, results/cost)
     rom = read_csv(os.path.join(RES, "cost", "rom_9655.csv"))
     ms = []
@@ -816,15 +835,19 @@ def cost():
             pct("cost.rom.9575f.hi", max(save), 0)
     # wall time of a 3D inflation (median, idealized ventricles) over that of one reduced-model curve
     # (one core; slowest and fastest mechanistic model)
-    if ms and "cost.3d.t2lv.med" in VALUES:
-        t3d = 3600.0 * VALUES["cost.3d.t2lv.med"][1]
+    # with GMRES (tier 2) and with PETSc (the idealized ventricles of the UQ grid)
+    for pre, key, scale in (("cost.speedup", "cost.3d.t2lv.med", 3600.0),
+                            ("cost.speedup.petsc", "cost.3d.uqlv.minutes.med", 60.0)):
+        if not (ms and key in VALUES):
+            continue
+        t3d = scale * VALUES[key][1]
         for tag, x in (("lo", t3d / (1e-3 * max(ms))), ("hi", t3d / (1e-3 * min(ms)))):
             e10 = int(np.floor(np.log10(x)))
             mant = rnd(x / 10 ** e10, 0)
             if mant == "10":
                 mant, e10 = "1", e10 + 1
             txt = (r"10^{" + str(e10) + "}") if mant == "1" else (mant + r"\times10^{" + str(e10) + "}")
-            put(f"cost.speedup.{tag}", x, r"\ensuremath{" + txt + "}")
+            put(f"{pre}.{tag}", x, r"\ensuremath{" + txt + "}")
 
 
 # --- linear solvers of the 3D model -----------------------------------------------

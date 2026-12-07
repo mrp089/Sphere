@@ -465,7 +465,13 @@ One 3D inflation to 30\,mmHg took a median of \R{cost.3d.t2lv.med}\,h
 walls with a sliding base and wall B) for the idealized left ventricles on
 \R{cost.3d.t2lv.np} MPI processes and
 \R{cost.3d.biv.min}--\R{cost.3d.biv.max}\,h for the biventricular heart on
-\R{cost.3d.biv.np}. In the calibrations of tier 2, one evaluation of the
+\R{cost.3d.biv.np}, all with the GMRES method of svMultiPhysics. With the
+PETSc solver, an inflation of an idealized ventricle of the uncertainty study
+took a median of \R{cost.3d.uqlv.minutes.med}\,min
+(\R{cost.3d.uqlv.minutes.min} to \R{cost.3d.uqlv.minutes.max}\,min, over
+\R{cost.3d.uqlv.n} runs) and one of an imaged heart
+\R{cost.3d.t3.minutes.min} to \R{cost.3d.t3.minutes.max}\,min, each on
+\R{cost.3d.uqlv.np} processes, with ten runs sharing a node of 64 cores. In the calibrations of tier 2, one evaluation of the
 likelihood runs the quasi-static inflation of a reduced model in
 svZeroDSolver over 61 time steps, through its Python interface. Timed
 \R{cost.rom.ntimed} times on one core of an AMD EPYC 9655 processor for the
@@ -481,7 +487,9 @@ of the faster AMD EPYC 9575F the mechanistic curves took
 \R{cost.rom.9575f.lo} to \R{cost.rom.9575f.hi}\,\% less time. In wall
 time, a reduced model on one core thus computes a pressure--volume curve
 about \R{cost.speedup.lo} to \R{cost.speedup.hi} times faster than the 3D model of
-the idealized ventricles on its \R{cost.3d.t2lv.np} processes. On the same
+the idealized ventricles with GMRES on its \R{cost.3d.t2lv.np} processes, and
+\R{cost.speedup.petsc.lo} to \R{cost.speedup.petsc.hi} times faster than with
+PETSc. On the same
 core, a posterior from the data up to 30\,mmHg took \R{cost.rom.edpvr.post}\,s
 (exponential EDPVR), \R{cost.rom.circadapt.post}\,s (CircAdapt sphere),
 \R{cost.rom.onefiber.post}\,s (one-fiber model), \R{cost.rom.thinsphere.post}\,s
