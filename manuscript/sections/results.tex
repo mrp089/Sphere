@@ -425,22 +425,26 @@ ventricles on \R{cost.3d.t2lv.np} MPI processes and
 \R{cost.3d.biv.min}--\R{cost.3d.biv.max}\,h for the biventricular heart on
 \R{cost.3d.biv.np}. In the calibrations of tier 2, one evaluation of the
 likelihood runs the quasi-static inflation of a reduced model in
-svZeroDSolver over 61 time steps, through its Python interface, in one
-process per task on the same cluster. Its median wall time was
-\R{t2inf.A.ms.circadapt}\,ms for the CircAdapt sphere,
-\R{t2inf.A.ms.onefiber}\,ms for the one-fiber model,
-\R{t2inf.A.ms.thinsphere}\,ms for the thin sphere,
-\R{t2inf.A.ms.thincylinder}\,ms for the thin cylinder,
-\R{t2inf.A.ms.thicksphere}\,ms for the thick sphere and
-\R{t2inf.A.ms.thickcylinder}\,ms for the thick cylinder; the exponential
-EDPVR, evaluated in closed form, took \R{t2inf.A.ms.edpvr}\,ms. A reduced
-model thus computes a pressure--volume curve \R{cost.speedup.lo} to
-\R{cost.speedup.hi} times faster than the 3D model of the idealized
-ventricles. A posterior took \R{t2inf.A.evals.lo} to \R{t2inf.A.evals.hi}
-evaluations and a median wall time of \R{t2inf.A.sec.edpvr}\,s (exponential
-EDPVR), \R{t2inf.A.sec.circadapt}\,s (CircAdapt sphere),
-\R{t2inf.A.sec.onefiber}\,s (one-fiber model), \R{t2inf.A.sec.thinsphere}\,s
-(thin sphere), \R{t2inf.A.sec.thincylinder}\,s (thin cylinder),
-\R{t2inf.A.sec.thicksphere}\,s (thick sphere) and
-\R{t2inf.A.sec.thickcylinder}\,s (thick cylinder). No posterior failed to
-predict the volume at 30\,mmHg.
+svZeroDSolver over 61 time steps, through its Python interface. Timed
+\R{cost.rom.ntimed} times on one core of an AMD EPYC 9655 processor for the
+ventricle of \cref{fig:lvforward}a, one curve took a median of
+\R{cost.rom.circadapt.curve}\,ms for the CircAdapt sphere,
+\R{cost.rom.onefiber.curve}\,ms for the one-fiber model,
+\R{cost.rom.thinsphere.curve}\,ms for the thin sphere,
+\R{cost.rom.thincylinder.curve}\,ms for the thin cylinder,
+\R{cost.rom.thicksphere.curve}\,ms for the thick sphere and
+\R{cost.rom.thickcylinder.curve}\,ms for the thick cylinder; the exponential
+EDPVR, evaluated in closed form, took \R{cost.rom.edpvr.curve}\,ms. On a core
+of the faster AMD EPYC 9575F the mechanistic curves took
+\R{cost.rom.9575f.lo} to \R{cost.rom.9575f.hi}\,\% less time. In wall
+time, a reduced model on one core thus computes a pressure--volume curve
+about \R{cost.speedup.lo} to \R{cost.speedup.hi} times faster than the 3D model of
+the idealized ventricles on its \R{cost.3d.t2lv.np} processes. On the same
+core, a posterior from the data up to 30\,mmHg took \R{cost.rom.edpvr.post}\,s
+(exponential EDPVR), \R{cost.rom.circadapt.post}\,s (CircAdapt sphere),
+\R{cost.rom.onefiber.post}\,s (one-fiber model), \R{cost.rom.thinsphere.post}\,s
+(thin sphere), \R{cost.rom.thincylinder.post}\,s (thin cylinder),
+\R{cost.rom.thicksphere.post}\,s (thick sphere) and
+\R{cost.rom.thickcylinder.post}\,s (thick cylinder). Over all calibrations of
+tier 2, a posterior took \R{t2inf.A.evals.lo} to \R{t2inf.A.evals.hi}
+evaluations, and none failed to predict the volume at 30\,mmHg.

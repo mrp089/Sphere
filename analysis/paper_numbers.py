@@ -581,9 +581,37 @@ def cost():
         num(f"cost.3d.{key}.max", max(t), 1)
         put(f"cost.3d.{key}.np", n, str(n))
         count(f"cost.3d.{key}.n", len(done))
+    # reduced models timed on one core of one processor (analysis/cost_rom.py, results/cost)
+    rom = read_csv(os.path.join(RES, "cost", "rom_9655.csv"))
+    ms = []
+    if rom:
+        cpus = {r["cpu"] for r in rom}
+        assert len(cpus) == 1, cpus
+        cpu = cpus.pop()
+        assert cpu.startswith("AMD EPYC 9655"), cpu
+        count("cost.rom.ntimed", rom[0]["n_timed"])
+        for r in rom:
+            tag = r["model"].replace("_", "")
+            ms_c = r["ms_curve"]
+            num(f"cost.rom.{tag}.curve", ms_c, 3 if ms_c < 0.1 else (2 if ms_c < 1 else 1))
+            num(f"cost.rom.{tag}.loglik", r["ms_loglik"], 2 if r["ms_loglik"] < 1 else 1)
+            sec = r["posterior_s"]
+            num(f"cost.rom.{tag}.post", sec, 1 if sec < 10 else 0)
+            put(f"cost.rom.{tag}.evals", r["posterior_evals"], f"{int(r['posterior_evals']):,}".replace(",", r"\,"))
+            if r["model"] in MECH:
+                ms.append(ms_c)
+        cm = {r["model"]: r["ms_curve"] for r in rom if r["model"] in MECH}
+        assert min(cm, key=cm.get) == "circadapt" and max(cm, key=cm.get) == "thick_cylinder"
+        # the same runs on the faster AMD EPYC 9575F: time saved per curve, range over the mechanistic models
+        other = read_csv(os.path.join(RES, "cost", "rom_9575f.csv"))
+        if other:
+            assert all(r["cpu"].startswith("AMD EPYC 9575F") for r in other)
+            save = [1.0 - r["ms_curve"] / cm[r["model"]] for r in other if r["model"] in MECH]
+            assert len(save) == len(MECH) and min(save) > 0.0
+            pct("cost.rom.9575f.lo", min(save), 0)
+            pct("cost.rom.9575f.hi", max(save), 0)
     # wall time of a 3D inflation (median, idealized ventricles) over that of one reduced-model curve
-    # in the tier-2 calibration (median per evaluation, slowest and fastest mechanistic model)
-    ms = [VALUES[f"t2inf.A.ms.{m.replace('_', '')}"][1] for m in MECH if f"t2inf.A.ms.{m.replace('_', '')}" in VALUES]
+    # (one core; slowest and fastest mechanistic model)
     if ms and "cost.3d.t2lv.med" in VALUES:
         t3d = 3600.0 * VALUES["cost.3d.t2lv.med"][1]
         for tag, x in (("lo", t3d / (1e-3 * max(ms))), ("hi", t3d / (1e-3 * min(ms)))):
@@ -591,7 +619,8 @@ def cost():
             mant = rnd(x / 10 ** e10, 0)
             if mant == "10":
                 mant, e10 = "1", e10 + 1
-            put(f"cost.speedup.{tag}", x, r"\ensuremath{" + mant + r"\times10^{" + str(e10) + "}}")
+            txt = (r"10^{" + str(e10) + "}") if mant == "1" else (mant + r"\times10^{" + str(e10) + "}")
+            put(f"cost.speedup.{tag}", x, r"\ensuremath{" + txt + "}")
 
 
 # --- tier 4: experiments ------------------------------------------------------

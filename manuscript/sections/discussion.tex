@@ -154,15 +154,15 @@ A model choice based on the fit to a single pressure--volume curve therefore
 says little about the model's value for predicting a different state.
 
 \paragraph{Cost.} A mechanistic reduced model computes a pressure--volume
-curve in svZeroDSolver in \R{t2inf.A.ms.circadapt} to
-\R{t2inf.A.ms.thickcylinder}\,ms, \R{cost.speedup.lo}
+curve in svZeroDSolver in \R{cost.rom.circadapt.curve} to
+\R{cost.rom.thickcylinder.curve}\,ms on one core, about \R{cost.speedup.lo}
 to \R{cost.speedup.hi} times faster than the 3D model, and a posterior from
 some thousands of evaluations in seconds to minutes (\cref{sec:cost}).
 Bayesian calibration of the 3D model would take that many inflations of
 hours each, and is out of reach without a surrogate. Among the reduced
 models, the price of the thick wall is modest for the sphere,
-\R{t2inf.A.ms.thicksphere}\,ms per curve, and larger for the cylinder, whose
-posterior takes \R{t2inf.A.sec.thickcylinder}\,s.
+\R{cost.rom.thicksphere.curve}\,ms per curve, and larger for the cylinder,
+whose posterior takes \R{cost.rom.thickcylinder.post}\,s.
 
 \paragraph{Limitations.} This paper covers passive mechanics only. The 3D
 models of tiers 2 and 3 share the simplifications of the reduced models in
