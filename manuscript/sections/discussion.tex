@@ -57,7 +57,7 @@ error.
 
 The single-beat EDPVR does not compete on the same terms. Anchored at the 3D
 volume at 20\,mmHg, it reproduces the 3D filling volume within
-\R{t2.A.klotz.max1030}\,\% between 10 and 30\,mmHg. Both walls give a
+\R{t2.AB.klotz.max1030}\,\% between 10 and 30\,mmHg with either wall. Both walls give a
 sphere close to the normalized human curve on which it is built
 (\cref{sec:materials}), and the anchor carries the information about geometry and stiffness that the
 mechanistic models have to derive. It cannot predict the response to a
@@ -92,12 +92,13 @@ systematic, calibration moves them into the material parameters, and with
 a strain-stiffening wall it enlarges them. On the idealized ventricles, where
 the wall law of the 3D model is the truth, the stiffness factor errs
 \R{t2inf.A.amp.slope} times as much as the uncalibrated filling volume in
-logarithmic terms, and its medians range from
+logarithmic terms (\R{t2inf.B.amp.slope} with the fibers of wall B), and its
+medians range from
 \R{t2inf.A.c.thinsphere.sliding.med} (thin sphere, sliding base) to
 \R{t2inf.A.c.circadapt.fixed.med} (CircAdapt sphere, fixed base)
 (\cref{sec:tier2}). The credible intervals reflect the noise of the data and
 not this error, so they contain the truth in at most
-\R{t2inf.A.c.cov.max}\,\% of the tasks. The phantoms show the size of the
+\R{t2inf.A.c.cov.max}\,\% of the tasks with wall A and in none with wall B. The phantoms show the size of the
 shift in experiments. The inverse finite element analysis of
 Kolawole et al.\ \cite{kolawole23} recovers the tensile stiffness of the
 silicone within \R{t4.ph.invfe.dev}\,\%, whereas the reduced models return
@@ -153,7 +154,8 @@ idealized ventricles and the phantoms separate them clearly by forward
 accuracy and by the stiffness they infer. The idealized ventricles, where every
 model's error is known, confirm this. The model with the highest evidence is
 the one with the smallest uncalibrated error in only
-\R{t2inf.A.best.agree} of the \R{t2inf.A.best.n} tasks, leads the second by a
+\R{t2inf.A.best.agree} of the \R{t2inf.A.best.n} tasks with wall A and
+\R{t2inf.B.best.agree} of \R{t2inf.B.best.n} with wall B, leads the second by a
 median of \R{t2inf.A.best.margin} in $\ln Z$, and is often a model whose
 stiffness is far from the truth, such as the thin cylinder with a fixed base
 at $c = \R{t2inf.A.c.thincylinder.fixed.med}$. What the evidence does detect is

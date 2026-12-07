@@ -33,8 +33,13 @@ with the volumes and the errors
                                               whose filling is small)
 results/tier3/triseg_reference.csv with the TriSeg reference composites of
 every heart (misfit of the measured midwall areas, wall thickness, dead
-areas), and results/tier3/triseg_curves.csv with the TriSeg volumes at every
-1 mmHg of LV pressure (the RV pressure in the ratio of the case).
+areas), results/tier3/triseg_curves.csv with the TriSeg volumes at every
+1 mmHg of LV pressure (the RV pressure in the ratio of the case), and
+results/tier3/patients.csv with, for every imaged heart and wall, the
+equivalent aspect (the truncated spheroid of tier 2 with the cavity length of
+results/tier3/lv_length.json and the cavity volume), the wall ratio, and per
+model the error at 30 mmHg against 3D and the error of the tier-2 map at
+that aspect and wall ratio (fixed base, same wall).
 """
 import csv
 import glob
@@ -167,6 +172,64 @@ def case_rows(d):
     return rows, refs, curves
 
 
+ASPECT_LEVEL = 0.3          # tier 2: the base plane 0.3 long semi-axes above the equator of the cavity
+
+
+def equivalent_aspect(L_lv, V0):
+    """Aspect a/b of the truncated prolate spheroid of tier 2 (base 0.3 a above
+    the equator, cavity length 1.3 a) with the cavity length L_lv and volume V0."""
+    a = L_lv / (1.0 + ASPECT_LEVEL)
+    b = np.sqrt(V0 / (np.pi * a * (1.0 + ASPECT_LEVEL - (1.0 + ASPECT_LEVEL ** 3) / 3.0)))
+    return a / b
+
+
+def tier2_map(wall, model):
+    """Error of the LV filling volume at 30 mmHg of one model over the nine
+    idealized ventricles of tier 2 with a fixed base, as a function of
+    (aspect, wall ratio): bilinear, extended linearly beyond the grid."""
+    from scipy.interpolate import RegularGridInterpolator
+    with open(os.path.join(ROOT, "results", "tier2", "forward.csv")) as f:
+        t2 = [r for r in csv.DictReader(f) if r["wall"] == wall and r["base"] == "fixed" and r["model"] == model
+              and float(r["P_mmHg"]) == 30.0]
+    A, X = (1.5, 2.0, 2.5), (1.0, 2.0, 3.0)
+    e = {(float(r["aspect"]), float(r["x"])): float(r["err_dV"]) for r in t2}
+    grid = np.array([[e[(a, x)] for x in X] for a in A])
+    return RegularGridInterpolator((A, X), grid, method="linear", bounds_error=False, fill_value=None)
+
+
+def patients_table(rows):
+    """results/tier3/patients.csv: per imaged heart and wall, its equivalent
+    aspect and wall ratio, the highest LV pressure of the 3D run, and per LV
+    model the error of the LV filling volume at 30 mmHg against 3D (both
+    cavities loaded) and the error that the tier-2 map predicts there."""
+    with open(GEOMETRY) as f:
+        geo = json.load(f)
+    with open(os.path.join(OUT, "lv_length.json")) as f:
+        length = json.load(f)
+    out = []
+    pmax = {}
+    for r in rows:
+        if r["heart"] != "idealized" and r["cavity"] == "lv":
+            k = (r["heart"], r["wall"])
+            pmax[k] = max(pmax.get(k, 0.0), r["P_mmHg"])
+    maps = {}
+    for (heart, wall), p in sorted(pmax.items()):
+        g = geo[heart]
+        asp = equivalent_aspect(1e-3 * length[heart]["L_lv_mm"], g["V_lv0"])
+        x = g["Vw_lv"] / g["V_lv0"]
+        for m in list(MECHANISTIC) + ["klotz", "triseg", "triseg_nodead", "triseg_open"]:
+            e = [r["err_dV"] for r in rows if r["heart"] == heart and r["wall"] == wall and r["model"] == m
+                 and r["cavity"] == "lv" and r["load"] == "both" and r["P_mmHg"] == 30.0]
+            if m in MECHANISTIC:
+                maps.setdefault((wall, m), tier2_map(wall, m))
+                pred = float(maps[(wall, m)]([[asp, x]])[0])
+            else:
+                pred = np.nan
+            out.append(dict(heart=heart, wall=wall, aspect_eq=asp, x=x, P_max_mmHg=p, model=m,
+                            err_dV=e[0] if e else np.nan, err_dV_t2map=pred))
+    return out
+
+
 def main():
     rows, refs, curves = [], [], []
     for d in sorted(glob.glob(os.path.join(RES3D, "t3_*")) + glob.glob(os.path.join(RES3D, "t2_biv_*"))):
@@ -179,12 +242,16 @@ def main():
         print("no biventricular 3D results")
         return
     os.makedirs(OUT, exist_ok=True)
-    for name, data in (("forward.csv", rows), ("triseg_reference.csv", refs), ("triseg_curves.csv", curves)):
+    pat = patients_table(rows)
+    for name, data in (("forward.csv", rows), ("triseg_reference.csv", refs), ("triseg_curves.csv", curves),
+                       ("patients.csv", pat)):
+        if not data:
+            continue
         with open(os.path.join(OUT, name), "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(data[0]))
             w.writeheader()
             w.writerows(data)
-    print(len(rows), "rows,", len(refs), "cases")
+    print(len(rows), "rows,", len(refs), "cases,", len({(r["heart"], r["wall"]) for r in pat}), "patient runs")
 
 
 if __name__ == "__main__":

@@ -212,7 +212,19 @@ shape alone. Each heart is inflated with both cavity pressures, the right
 one a third of the left, with walls A and B and the base fixed. The imaged
 geometry is the unloaded reference of both the 3D and the reduced models,
 which keeps the comparison consistent without an inverse unloading step
-\cite{marx22}.
+\cite{marx22}. To place each heart in the family of tier 2, we give it an
+equivalent aspect, that of the truncated spheroid of tier 2 (base plane
+0.3 long semi-axes above the equator) with the cavity volume of the heart
+and its cavity length, the depth of the left ventricular cavity below the
+centroid of its endocardial rim along the long axis, which runs from the
+apex, the epicardial node farthest from the centroid of the base, to that
+centroid. The equivalent aspects range from \R{t3.aspect.min} to
+\R{t3.aspect.max} and the wall ratios $\Vw/V_0$ from \R{t3.x.min} to
+\R{t3.x.max}; the rims span \R{t3.rim.min} to \R{t3.rim.max}\,mm along the
+long axis, as the cut base is not plane. The errors of tier 2 with a fixed
+base, interpolated bilinearly in aspect and wall ratio and extended linearly
+beyond the nine ventricles, then predict the error of each model in each
+heart.
 
 \paragraph{Tier 4: experiments.} The 3D-printed silicone ventricles of
 Kolawole et al.\ \cite{kolawole23} have a known geometry and a stiffness known

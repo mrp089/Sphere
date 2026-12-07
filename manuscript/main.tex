@@ -53,43 +53,35 @@ A benchmark against three-dimensional finite element models and experiments}
 \begin{abstract}
 \noindent
 Reduced-order models of the cardiac chambers relate cavity pressure to cavity
-volume through a handful of geometric and material parameters. They drive
-closed-loop circulation models, digital twins and parameter estimation, yet how
-closely they reproduce a three-dimensional (3D) ventricle has rarely been
-measured. We compare eight of them on passive mechanics: the exponential
-end-diastolic pressure--volume relation as a phenomenological baseline, the
-thin-walled sphere of Caruel et al., the one-fiber model of Arts et al. and
-the CircAdapt sphere that descends from it, the exact thick-walled sphere, a
-thin-walled and the thick-walled cylinder of Genet et al., and the three-wall
-TriSeg model for biventricular interaction. All mechanistic models are written as kinematic
-restrictions of the same variational principle and share one constitutive law,
-so their differences are purely kinematic and geometric; all are implemented in
-the open-source svZeroDSolver. We test them in four tiers: verification on
-the geometries they assume, a family of idealized left ventricles and an
-idealized biventricular heart with 3D finite element solutions as ground
-truth, \R{t3.npatients} imaged biventricular hearts, and experiments with
-known geometry, including 3D-printed phantoms of known stiffness. For each tier we measure the error of forward predictions with the
-true parameters and of inverse problems solved with Bayesian sequential Monte
-Carlo, which gives posterior bias, coverage and model evidence.
-On the geometries they assume, the thin models are too stiff and the
-one-point models too compliant, by up to \R{t1.own.maxabs}\,\% of the filling
-volume, and given the true wall law and the cavity and wall volumes, no model
-predicts the filling of all \R{t2.A.ncases} idealized ventricles within
-10\,\%. Calibration moves these errors into the material parameters and
-enlarges them: the stiffness factor errs \R{t2inf.A.amp.slope} times as much
-as the uncalibrated filling volume in logarithmic terms, its 95\,\% credible
-intervals contain the truth in at most \R{t2inf.A.c.cov.max}\,\% of the
-idealized ventricles, and on the phantoms the models return
+volume through a few geometric and material parameters. They drive
+closed-loop circulation models, digital twins and parameter estimation, yet
+how closely they reproduce a three-dimensional (3D) ventricle has rarely been
+measured. We compare eight models of passive filling: the exponential
+end-diastolic pressure--volume relation, the thin-walled sphere, the
+one-fiber model, the CircAdapt sphere, the thick-walled sphere, a thin- and a
+thick-walled cylinder, and the three-wall TriSeg model. The mechanistic models
+are kinematic restrictions of one variational principle with one wall law,
+implemented in the open-source svZeroDSolver. Four tiers test them: the
+geometries they assume, idealized left ventricles and a biventricular heart
+with 3D finite element solutions as ground truth, \R{t3.npatients} imaged
+hearts, and experiments that include 3D-printed phantoms of known stiffness.
+Given the true wall law and the cavity and wall volumes, no model predicts
+the filling of all idealized ventricles within 10\,\%. Bayesian calibration
+moves these errors into the material parameters and enlarges them: the
+stiffness factor errs \R{t2inf.AB.amp.lo} to \R{t2inf.AB.amp.hi} times as
+much as the uncalibrated filling volume in logarithmic terms, its 95\,\%
+credible intervals contain the truth in at most \R{t2inf.AB.c.cov.max}\,\% of
+the idealized cases, and on the phantoms the models return
 \R{t4.ph.c.all.min} to \R{t4.ph.c.all.max}\,\% of the tensile stiffness.
-With the exponent calibrated as well, the 95\,\% predictive intervals beyond
-the calibrated pressures contain the 3D volume in \R{t2inf.A.V30ck.cov.lo} to
-\R{t2inf.A.V30ck.cov.hi} of \R{t2inf.A.V30.n} cases, while the model evidence
+With the exponent calibrated as well, the predictive intervals beyond the
+calibrated pressures contain the 3D volume in \R{t2inf.AB.V30ck.cov.lo} to
+\R{t2inf.AB.V30ck.cov.hi} of \R{t2inf.A.V30.n} cases, while the model evidence
 picks the model with the smallest uncalibrated error in only
-\R{t2inf.A.best.agree} of \R{t2inf.A.best.n}. In the biventricular heart, the closure of the cut base decides the
-septal motion of TriSeg. \todo{patients (tier 3)}. From these results we
-derive quantitative rules for
-choosing a model, mapping a geometry to its parameters, and interpreting the
-parameters it returns.
+\R{t2inf.AB.best.agree} of \R{t2inf.AB.best.n}. In the biventricular heart,
+the closure of the cut base decides the septal motion of TriSeg.
+\todo{patients (tier 3)}. From these results we derive rules for choosing a
+model, mapping a geometry to its parameters and interpreting the parameters
+it returns.
 \end{abstract}
 
 \noindent\textbf{Keywords:} reduced-order model; cardiac mechanics; lumped

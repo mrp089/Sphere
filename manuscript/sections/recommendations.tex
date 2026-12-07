@@ -19,14 +19,17 @@ by \R{t1.own.onefiber.x2}\,\% (one-fiber) and \R{t1.own.circadapt.x2}\,\%
 (CircAdapt sphere), increasingly so for thicker walls. The thick sphere and
 cylinder are exact on their own geometry and leave only the error of the
 shape and the base. Even so, no model predicts the filling of all
-\R{t2.A.ncases} idealized ventricles within 10\,\%; the thick sphere, the
-best by this measure, misses one by \R{t2.A.minmaxabs}\,\%, and the base
+\R{t2.A.ncases} idealized ventricles within 10\,\% with either wall; the
+thick sphere, the best by this measure, misses one by \R{t2.A.minmaxabs}\,\%
+(\R{t2.B.minmaxabs}\,\% with fibers), and the errors of the cylinders,
+unlike those of the spheres, depend on the direction of the fibers. The base
 condition of the 3D reference moves the median errors by \R{t2.A.slide.lo}
 to \R{t2.A.slide.hi} percentage points.
 
 \item Do not read a calibrated stiffness as a property of the tissue.
 Calibration moves the forward error into the stiffness factor and enlarges
-it: on the idealized ventricles the factor errs \R{t2inf.A.amp.slope} times
+it: on the idealized ventricles the factor errs \R{t2inf.AB.amp.lo} to
+\R{t2inf.AB.amp.hi} times
 as much as the uncalibrated filling volume in logarithmic terms, and on the
 phantoms the reduced models return \R{t4.ph.c.all.min} to
 \R{t4.ph.c.all.max}\,\% of the tensile stiffness. Compare stiffness values
@@ -37,17 +40,17 @@ its median over the \R{t4.pub.n} published curves.
 \item Do not take the width of a posterior from a reduced model at face
 value. With the stiffness factor alone, the 95\,\% credible intervals reflect
 the noise of the data, not the error of the model, and contain the true
-stiffness in at most \R{t2inf.A.c.cov.max}\,\% of the idealized ventricles
+stiffness in at most \R{t2inf.AB.c.cov.max}\,\% of the idealized cases
 and in none of the \R{t4.ph.nfits} fits to the phantoms. To predict the
 filling beyond the calibrated pressures, calibrate the exponent factor as
 well: the 95\,\% predictive intervals of every mechanistic model then contain
-the 3D volume in \R{t2inf.A.V30ck.cov.lo} to \R{t2inf.A.V30ck.cov.hi} of the
-\R{t2inf.A.V30.n} tasks.
+the 3D volume in \R{t2inf.AB.V30ck.cov.lo} to \R{t2inf.AB.V30ck.cov.hi} of the
+\R{t2inf.A.V30.n} tasks of each wall.
 
 \item Do not choose a model by its evidence on a single curve. The evidence
 follows the shape of the calibrated curve: on the idealized ventricles the
 model with the highest evidence is the one with the smallest uncalibrated
-error in \R{t2inf.A.best.agree} of \R{t2inf.A.best.n} tasks, and a
+error in \R{t2inf.AB.best.agree} of \R{t2inf.AB.best.n} tasks, and a
 one-parameter fit has the highest evidence on \R{t4.pub.onebest} of the
 \R{t4.pub.n} published curves. A large Bayes factor in favor of an exponent
 factor, however, flags kinematics that misrepresent the wall, as for the
@@ -57,7 +60,7 @@ CircAdapt sphere (\R{t2inf.A.dz.circadapt} in $\ln Z$) and the one-fiber model
 \item Use the single-beat EDPVR where one point of the curve is measured and
 neither the wall nor the geometry changes. Anchored at the 3D volume at
 20\,mmHg, it reproduces the filling between 10 and 30\,mmHg within
-\R{t2.A.klotz.max1030}\,\%, but it carries no information on wall properties
+\R{t2.AB.klotz.max1030}\,\%, but it carries no information on wall properties
 or shape.
 
 \item In TriSeg, close the cut base with CircAdapt's non-contractile area and
@@ -73,5 +76,4 @@ than the 3D model, and the slowest, the thick cylinder, completes a posterior
 in \R{cost.rom.thickcylinder.post}\,s on one core.
 \end{enumerate}
 
-\todo{Tier 3: whether the errors of tier 2 carry over to the imaged hearts;
-wall B (fibers).}
+\todo{Tier 3: whether the errors of tier 2 carry over to the imaged hearts.}

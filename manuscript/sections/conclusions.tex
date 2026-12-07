@@ -11,10 +11,13 @@ models too stiff and the one-point models too compliant, by up to
 and the shape and base of the ventricle add an error that the thick models,
 exact on their own geometry, carry alone: with the true wall law, none of
 the models predicts the filling of all idealized ventricles within 10\,\%.
+With fibers in the wall, their direction adds an error to the cylinders,
+which the spheres do not see.
 
 These errors are systematic, and calibration does not remove them. It moves
 them into the material parameters, enlarged by a factor of
-\R{t2inf.A.amp.slope} in logarithmic terms, behind credible intervals that
+\R{t2inf.AB.amp.lo} to \R{t2inf.AB.amp.hi} in logarithmic terms, behind
+credible intervals that
 reflect the noise of the data and rarely contain the true stiffness. A
 calibrated reduced model is therefore a good interpolator of the curve it was
 fitted to and, with a second material parameter, a fair extrapolator with
@@ -25,4 +28,4 @@ which the measured anatomy does not fix, decides how far the septum of
 TriSeg moves. Models, scripts and data are open, so that any new reduced
 model can be measured on the same tiers.
 
-\todo{Tier 3: the patient-specific hearts; wall B (fibers).}
+\todo{Tier 3: the patient-specific hearts.}

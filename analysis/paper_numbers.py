@@ -46,7 +46,8 @@ def put(key, value, text):
 def rnd(x, nd):
     """x rounded half away from zero to nd decimals, as text."""
     q = Decimal(1).scaleb(-nd)
-    return str(Decimal(repr(float(x))).quantize(q, rounding=ROUND_HALF_UP))
+    d = Decimal(repr(float(x))).quantize(q, rounding=ROUND_HALF_UP)
+    return str(abs(d) if d == 0 else d)      # no "-0" for a small negative number
 
 
 def num(key, x, nd=1):
@@ -302,6 +303,11 @@ def tier2_forward():
         pct("t2.AB.thickcylinder.dmax", d["thick_cylinder"], 0)
         assert max(d[m] for m in ("thin_sphere", "one_fiber", "circadapt", "thick_sphere")) \
             < min(d["thin_cylinder"], d["thick_cylinder"])
+        # the abstract: with either wall, no model fills all ventricles within 10 %
+        mm = min(VALUES["t2.A.minmaxabs"][1], VALUES["t2.B.minmaxabs"][1])
+        assert mm > 10.0
+        pct("t2.AB.minmaxabs", mm / 100.0, 0)
+        pct("t2.AB.klotz.max1030", max(VALUES["t2.A.klotz.max1030"][1], VALUES["t2.B.klotz.max1030"][1]) / 100.0, 1)
 
 
 # --- tier 2: calibration ----------------------------------------------------------
@@ -540,6 +546,16 @@ def tier2_inference():
         put("t2inf.AB.evals.hi", max(ev), f"{int(max(ev)):,}".replace(",", r"\,"))
         count("t2inf.AB.ntasks", sum(len(t) for t in DONE.values()))
         assert sum(int(r["pred_fail"]) for t in DONE.values() for r in t) == 0
+        # the abstract and the conclusions, over both walls
+        v = lambda key: [VALUES[key.format(w)][1] for w in ("A", "B")]  # noqa: E731
+        num("t2inf.AB.amp.lo", min(v("t2inf.{}.amp.slope")), 1)
+        num("t2inf.AB.amp.hi", max(v("t2inf.{}.amp.slope")), 1)
+        pct("t2inf.AB.c.cov.max", max(v("t2inf.{}.c.cov.max")) / 100.0, 0)
+        count("t2inf.AB.V30ck.cov.lo", min(v("t2inf.{}.V30ck.cov.lo")))
+        count("t2inf.AB.V30ck.cov.hi", max(v("t2inf.{}.V30ck.cov.hi")))
+        assert DRAFT or len(set(v("t2inf.{}.V30.n"))) == 1      # the same number of tasks with both walls
+        count("t2inf.AB.best.agree", sum(v("t2inf.{}.best.agree")))
+        count("t2inf.AB.best.n", sum(v("t2inf.{}.best.n")))
 
 
 # --- tier 3: biventricular hearts ---------------------------------------------
@@ -630,6 +646,68 @@ def tier3():
     cells = [geo[k]["n_cells"] for k in geo if k != "idealized"]
     put("t3.cells.min", min(cells), f"{round(min(cells), -3):,}".replace(",", r"\,"))
     put("t3.cells.max", max(cells), f"{round(max(cells), -3):,}".replace(",", r"\,"))
+    tier3_patients(geo)
+
+
+def tier3_patients(geo, path=None):
+    """The imaged hearts: their equivalent aspect and wall ratio (from the
+    meshes) and, once their 3D runs are in, the errors at 30 mmHg against 3D
+    and against the tier-2 map (results/tier3/patients.csv)."""
+    import sys as _s
+    _s.path.insert(0, os.path.join(ROOT, "analysis"))
+    from tier3 import equivalent_aspect
+    length = json.load(open(os.path.join(RES, "tier3", "lv_length.json")))
+    hearts = sorted(k for k in geo if k != "idealized")
+    asp = {h: equivalent_aspect(1e-3 * length[h]["L_lv_mm"], geo[h]["V_lv0"]) for h in hearts}
+    xw = {h: geo[h]["Vw_lv"] / geo[h]["V_lv0"] for h in hearts}
+    num("t3.aspect.min", min(asp.values()), 1)
+    num("t3.aspect.max", max(asp.values()), 1)
+    num("t3.x.min", min(xw.values()), 2)
+    num("t3.x.max", max(xw.values()), 2)
+    num("t3.rim.min", min(length[h]["rim_spread_mm"] for h in hearts), 0)
+    num("t3.rim.max", max(length[h]["rim_spread_mm"] for h in hearts), 0)
+    rows = read_csv(path or os.path.join(RES, "tier3", "patients.csv"))
+    if not rows:
+        print("tier 3: no patient runs yet; their numbers are left out")
+        return
+    fwd = read_csv(os.path.join(RES, "tier3", "forward.csv"))
+    for wall in ("A", "B"):
+        w = [r for r in rows if r["wall"] == wall]
+        done = sorted({r["heart"] for r in w if r["P_max_mmHg"] >= 30.0 - 1e-9})
+        count(f"t3.pat.{wall}.n", len(done))
+        if not done:
+            continue
+        e = {(r["heart"], r["model"]): r["err_dV"] for r in w if r["heart"] in done}
+        p = {(r["heart"], r["model"]): r["err_dV_t2map"] for r in w if r["heart"] in done}
+        for m in MECH + ("klotz", "triseg", "triseg_nodead", "triseg_open"):
+            v = [e[(h, m)] for h in done if np.isfinite(e.get((h, m), np.nan))]
+            if not v:
+                continue
+            tag = m.replace("_", "")
+            pct(f"t3.pat.{wall}.med.{tag}", float(np.median(v)), 0, True)
+            pct(f"t3.pat.{wall}.min.{tag}", min(v), 0, True)
+            pct(f"t3.pat.{wall}.max.{tag}", max(v), 0, True)
+            if m in MECH:   # the tier-2 map against 3D, in percentage points
+                d = [e[(h, m)] - p[(h, m)] for h in done]
+                num(f"t3.pat.{wall}.map.{tag}.med", 100.0 * float(np.median(d)), 0)
+                num(f"t3.pat.{wall}.map.{tag}.maxabs", 100.0 * max(abs(x) for x in d), 0)
+        d = [e[(h, m)] - p[(h, m)] for h in done for m in MECH]
+        num(f"t3.pat.{wall}.map.maxabs", 100.0 * max(abs(x) for x in d), 0)
+        pct(f"t3.pat.{wall}.klotz.maxabs", max(abs(e[(h, "klotz")]) for h in done), 1)
+        # the order of the models of one shape and the best model by its error, heart by heart
+        count(f"t3.pat.{wall}.order.sphere", sum(e[(h, "thin_sphere")] < e[(h, "thick_sphere")] < e[(h, "one_fiber")]
+                                                  < e[(h, "circadapt")] for h in done))
+        count(f"t3.pat.{wall}.order.cylinder", sum(e[(h, "thin_cylinder")] < e[(h, "thick_cylinder")] for h in done))
+        best = [min(MECH, key=lambda m: abs(e[(h, m)])) for h in done]
+        for m in MECH:
+            count(f"t3.pat.{wall}.best.{m.replace('_', '')}", best.count(m))
+        # TriSeg: the RV filling with the three closures
+        for m in ("triseg", "triseg_nodead", "triseg_open"):
+            v = [r["err_dV"] for r in fwd if r["heart"] in done and r["wall"] == wall and r["model"] == m
+                 and r["cavity"] == "rv" and r["load"] == "both" and r["P_mmHg"] == 30.0]
+            if v:
+                pct(f"t3.pat.{wall}.rv.{m.replace('_', '')}.min", min(v), 0, True)
+                pct(f"t3.pat.{wall}.rv.{m.replace('_', '')}.max", max(v), 0, True)
 
 
 # --- meshes (methods) -----------------------------------------------------------

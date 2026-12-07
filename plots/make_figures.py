@@ -742,6 +742,114 @@ def fig_biv(wall="A"):
     return fig, save(fig, "biv")
 
 
+def read_patients(path=None):
+    path = path or os.path.join(RESULTS, "tier3", "patients.csv")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k in ("aspect_eq", "x", "P_max_mmHg", "err_dV", "err_dV_t2map"):
+            r[k] = float(r[k]) if r[k] not in ("", "nan") else np.nan
+    return rows
+
+
+def fig_patients(path=None, name="patients"):
+    """Tier 3, imaged hearts with both cavities loaded (P_RV = P_LV / 3) and a
+    fixed base. a, error of the LV filling volume at 30 mmHg of every model in
+    every heart, wall A above and wall B below each row, against the range of
+    the nine idealized ventricles of tier 2 with a fixed base (grey bars); b,
+    the same errors of the six LV models against the error that the tier-2
+    map predicts at the equivalent aspect and wall ratio of each heart; c, RV
+    filling error of TriSeg with the three closures of the cut base."""
+    rows = read_patients(path)
+    if not rows:
+        return None
+    t3 = read_tier3() or {}
+    t2 = [r for r in (read_forward() or []) if r["base"] == "fixed" and r["P_mmHg"] == 30.0]
+    hearts = sorted({r["heart"] for r in rows})
+    fig = plt.figure(figsize=(FULL, 3.5))
+    gs = fig.add_gridspec(1, 3, width_ratios=[1.3, 1.0, 0.8], wspace=0.75)
+    a, b, c = (fig.add_subplot(gs[0, i]) for i in range(3))
+    off = {"A": 0.17, "B": -0.17}
+    # a: LV filling error per model and heart
+    models = ["triseg"] + ROM_ORDER + ["klotz"]
+    y = np.arange(len(models))[::-1].astype(float)
+    rng = np.random.default_rng(3)
+    for yi, m in zip(y, models):
+        col = MODEL_STYLE[m]["color"]
+        for wall, dy in off.items():
+            band = [100 * r["err_dV"] for r in t2 if r["model"] == m and r["wall"] == wall]
+            if band:
+                a.plot([min(band), max(band)], [yi + dy] * 2, color="0.85", lw=5.0, solid_capstyle="butt",
+                       zorder=1)
+            v = [100 * r["err_dV"] for r in rows if r["model"] == m and r["wall"] == wall and np.isfinite(r["err_dV"])]
+            if v:
+                a.plot(v, yi + dy + rng.uniform(-0.07, 0.07, len(v)), "o", ms=3.0, mec=col, mew=0.8,
+                       mfc="white" if wall == "A" else col, zorder=3)
+                a.plot([np.median(v)] * 2, [yi + dy - 0.12, yi + dy + 0.12], color=col, lw=2.0, zorder=4)
+    a.axvline(0.0, color="black", lw=0.8)
+    a.set_yticks(y)
+    a.set_yticklabels([MODEL_STYLE[m]["label"] for m in models])
+    a.tick_params(axis="y", length=0)
+    a.spines["left"].set_visible(False)
+    a.set_ylim(-0.6, len(models) - 0.4)
+    a.set_xlabel("error of the LV filling volume at 30 mmHg (%)")
+    n = {w: len({r["heart"] for r in rows if r["wall"] == w and np.isfinite(r["err_dV"])}) for w in off}
+    a.set_title(f"{len(hearts)} imaged hearts")
+    panel_letter(a, "a", dx=-0.62)
+    # b: against the tier-2 map
+    lim = []
+    for m in ROM_ORDER:
+        st = MODEL_STYLE[m]
+        for wall in off:
+            sel = [r for r in rows if r["model"] == m and r["wall"] == wall and np.isfinite(r["err_dV"])]
+            xs, ys = [100 * r["err_dV_t2map"] for r in sel], [100 * r["err_dV"] for r in sel]
+            b.plot(xs, ys, "o", ms=3.0, mec=st["color"], mew=0.8, mfc="white" if wall == "A" else st["color"],
+                   zorder=3)
+            lim += xs + ys
+    if lim:
+        lo, hi = min(lim), max(lim)
+        pad = 0.05 * (hi - lo)
+        b.plot([lo - pad, hi + pad], [lo - pad, hi + pad], color="black", lw=0.8, zorder=1)
+        b.set_xlim(lo - pad, hi + pad)
+        b.set_ylim(lo - pad, hi + pad)
+    b.set_box_aspect(1.0)
+    b.set_xlabel("tier-2 map (%)")
+    b.set_ylabel("3D (%)")
+    b.set_title("LV models")
+    panel_letter(b, "b", dx=-0.3)
+    # c: RV filling of TriSeg
+    fwd = [r for r in t3.get("forward", []) if r["heart"] in hearts and r["cavity"] == "rv" and r["load"] == "both"
+           and r["P_mmHg"] == 30.0]
+    yc = np.arange(len(TRISEG))[::-1].astype(float)
+    for yi, m in zip(yc, TRISEG):
+        col = MODEL_STYLE[m]["color"]
+        for wall, dy in off.items():
+            v = [100 * r["err_dV"] for r in fwd if r["model"] == m and r["wall"] == wall and np.isfinite(r["err_dV"])]
+            if v:
+                c.plot(v, yi + dy + rng.uniform(-0.07, 0.07, len(v)), "o", ms=3.0, mec=col, mew=0.8,
+                       mfc="white" if wall == "A" else col, zorder=3)
+                c.plot([np.median(v)] * 2, [yi + dy - 0.12, yi + dy + 0.12], color=col, lw=2.0, zorder=4)
+    c.axvline(0.0, color="black", lw=0.8)
+    c.set_yticks(yc)
+    c.set_yticklabels([{"triseg": "dead area", "triseg_open": "openings",
+                        "triseg_nodead": "none"}[m] for m in TRISEG])
+    c.tick_params(axis="y", length=0)
+    c.spines["left"].set_visible(False)
+    c.set_ylim(-0.6, len(TRISEG) - 0.4)
+    c.set_xlabel("error of the RV filling (%)")
+    c.set_title("TriSeg, RV")
+    c.text(-0.05, 1.0, "closure", transform=c.transAxes, ha="right", va="bottom", fontsize=7, color="0.3")
+    panel_letter(c, "c", dx=-0.75)
+    h = [a.plot([], [], "o", ms=3.0, mfc="white", mec="0.3")[0], a.plot([], [], "o", ms=3.0, color="0.3")[0],
+         a.plot([], [], color="0.85", lw=5.0)[0]]
+    fig.legend(h, [f"wall A ({n['A']} hearts)", f"wall B ({n['B']} hearts)",
+                   "tier 2, fixed base (range)"], loc="lower center", ncol=3, bbox_to_anchor=(0.5, 0.0))
+    fig.subplots_adjust(left=0.13, right=0.98, top=0.9, bottom=0.25)
+    return fig, save(fig, name)
+
+
 FIGURES_BY_GROUP = {
     "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
     "tier2": [fig_lv_forward, fig_lv_inference, fig_biv,  # idealized left ventricles and BiV heart
