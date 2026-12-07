@@ -19,9 +19,13 @@ Each reduced model is corrected with the single 3D run at the reference
 and then calibrated, like the uncorrected model, to noisy data from the 3D
 runs at the test exponents k = 2^(-3/6) and 2^(3/6) (n = -3, 3; c = 1), with
 the noise and the priors of tier 2 (analysis/inference_tier2.py). All
-posteriors are evaluated on the same grid in (log c, n).
+posteriors are evaluated on the same grid in (log c, n). The imaged hearts of
+tier 3 have runs at n = 2, ..., 5 (UQ_N_HEART) besides their tier-3 run and
+the test exponent n = 3 only; their reduced models take the cavity volume of
+the left ventricle and the volume of its wall with the septum, as in tier 3,
+and their 3D posterior is cut at n = 0, which the edge density reports.
 
-    python analysis/uq.py [--cases 't2_lv_*_fixed'] [--reps 3]
+    python analysis/uq.py [--cases 't2_lv_*_fixed,t3_*'] [--reps 3]
 
 Writes results/uq/corrections.csv (the fitted corrections), results/uq/
 posteriors.csv (one row per case, test truth, design, realization, model,
@@ -50,6 +54,7 @@ from inference_tier2 import DESIGNS, MMHG, PRIORS, SIGMA_P, SIGMA_V  # noqa: E40
 MODELS = ("thin_sphere", "one_fiber", "circadapt", "thick_sphere", "thin_cylinder", "thick_cylinder")
 CORRECTIONS = ("none", "c", "vw", "ck")
 N_TRUE = (-3, 3)                      # test exponents k = 2^(n/6), c = 1
+N_TRUE_HEART = (3,)                   # imaged hearts
 N_GRID = np.round(np.arange(-6.0, 6.0 + 1e-9, 0.05), 2)   # posterior grid in n
 LOGC = np.linspace(np.log(0.1), np.log(10.0), 921)         # and in log c (0.005 apart)
 N_ROM = np.arange(-7.0, 7.0 + 1e-9, 0.25)                  # reduced-model curves, then interpolated in n
@@ -238,14 +243,18 @@ def hellinger(w1, w2):
     return float(np.sqrt(max(0.0, 1.0 - np.sum(np.sqrt(w1 * w2)))))
 
 
+def uq_name(base):
+    return base.replace("t2_lv_", "uq_lv_") if base.startswith("t2_lv_") else base.replace("t3_", "uq_t3_")
+
+
 def grid_runs(base):
-    """3D runs of the k grid of one tier-2 case: {n: (V, P)}, the training run
-    (n = 0) from tier 2."""
+    """3D runs of the k grid of one tier-2 or tier-3 case: {n: (meta, V, P)},
+    the training run (n = 0) from its tier."""
     runs = {}
     d0 = os.path.join(ROOT, "results", "3d", base)
     if os.path.exists(os.path.join(d0, "pv.csv")):
         runs[0] = read_curve(d0)
-    for d in glob.glob(os.path.join(ROOT, "results", "3d", base.replace("t2_lv_", "uq_lv_") + "_k[mp]*")):
+    for d in glob.glob(os.path.join(ROOT, "results", "3d", uq_name(base) + "_k[mp]*")):
         tag = d.rsplit("_", 1)[1]
         n = int(tag[2:]) * (1 if tag[1] == "p" else -1)
         meta = json.load(open(os.path.join(d, "meta.json")))
@@ -256,16 +265,21 @@ def grid_runs(base):
 
 def run_case(base, reps, designs=("full",), models=MODELS):
     runs = grid_runs(base)
-    if 0 not in runs or not all(n in runs for n in N_TRUE):
+    heart = base.startswith("t3_")
+    n_true = N_TRUE_HEART if heart else N_TRUE
+    if 0 not in runs or not all(n in runs for n in n_true):
         print(f"{base}: grid incomplete ({sorted(runs)}), skipped", flush=True)
         return [], [], None
     meta, V3, P3 = runs[0]
     s = meta["spec"]
     V0, Vw, mat, alpha = meta["V0"], meta["Vw"], s["material"], tuple(s.get("alpha", (60.0, -60.0)))
+    if heart:
+        # as in tier 3: the capped cavity of the left ventricle, its wall with the septum
+        V0, Vw = meta["V0_mesh"], meta["biv"]["Vw_lv"]
     surf3d = Surface(sorted(runs), [runs[n][1:] for n in sorted(runs)])
     # data first: every surface is needed only at the data volumes
     data = {(nt, d, r): synthetic_data(f"{base}/n{nt}", runs[nt][1], runs[nt][2], d, r)
-            for nt in N_TRUE for d in designs for r in range(reps)}
+            for nt in n_true for d in designs for r in range(reps)}
     V_max = max(V.max() for V, _ in data.values()) * 1.02
     corr_rows, rows, grids = [], [], {}
     fits, surfs = {}, {}
@@ -294,7 +308,8 @@ def run_case(base, reps, designs=("full",), models=MODELS):
             sm = summarize(w, nt)
             hd = hellinger(w, w3)
             for p, axis in (("c", 0), ("k", 1)):
-                rows.append(dict(case=base, aspect=s.get("aspect"), x=s.get("x"), wall=s.get("wall"),
+                rows.append(dict(case=base, group="heart" if heart else "lv", aspect=s.get("aspect"),
+                                 x=s.get("x"), wall=s.get("wall"),
                                  n_true=nt, design=d, rep=r, model=m, correction=corr, param=p,
                                  truth=sm[p]["truth"], q025=sm[p]["q025"], median=sm[p]["median"],
                                  q975=sm[p]["q975"], covers=sm[p]["covers"], median_3d=s3[p]["median"],
@@ -317,13 +332,14 @@ def write_csv(path, rows):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cases", default="t2_lv_*_fixed")
+    ap.add_argument("--cases", default="t2_lv_*_fixed,t3_*")
     ap.add_argument("--reps", type=int, default=3)
     ap.add_argument("--designs", default="full")
     ap.add_argument("--out", default=os.path.join(ROOT, "results", "uq"))
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    bases = sorted(os.path.basename(d) for d in glob.glob(os.path.join(ROOT, "results", "3d", a.cases)))
+    bases = sorted({os.path.basename(d) for pat in a.cases.split(",")
+                    for d in glob.glob(os.path.join(ROOT, "results", "3d", pat)) if os.path.isdir(d)})
     corr_rows, rows = [], []
     for b in bases:
         c, r, g = run_case(b, a.reps, tuple(a.designs.split(",")))
