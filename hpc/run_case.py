@@ -135,15 +135,30 @@ def newton_report(log_path, tol, min_iter=2):
     unconverged ones."""
     import math
     import re
-    pat = re.compile(r"^\s*ST\s+(\d+)-(\d+)(s?)\s+\S+\s+\[\s*-?\d+\s+(\S+)\s+(\S+)\s+\S+\s*\]")
-    last, ls_warn = {}, 0
+    # svMultiPhysics writes "!" in place of a bracket around a growing residual
+    # or an unconverged linear solve
+    num = r"[^\s\[\]!]+"
+    pat = re.compile(rf"^\s*ST\s+(\d+)-(\d+)(s?)\s+\S+\s+[\[!]\s*-?\d+\s+({num})\s+({num})\s+{num}\s*[\]!]"
+                     r"(?:\s*[\[!]\s*(-?\d+)\s+(-?\d+))?")
+    # PETSc with -ksp_converged_reason: "Linear solve converged due to CONVERGED_RTOL iterations 34",
+    # "Linear solve did not converge due to DIVERGED_ITS iterations 500"
+    ksp = re.compile(r"Linear solve (converged|did not converge) due to (\S+) iterations (\d+)")
+    last, ls_warn, ls_its, reasons, growth = {}, 0, [], {}, 0
     try:
         with open(log_path, errors="replace") as f:
             for line in f:
                 ls_warn += "linear system solution has not converged" in line
+                k = ksp.search(line)
+                if k:
+                    reasons[k.group(2)] = reasons.get(k.group(2), 0) + 1
+                    continue
                 m = pat.match(line)
                 if m:
                     last[int(m.group(1))] = (int(m.group(2)), float(m.group(4)), float(m.group(5)))
+                    # a Newton residual far above the step's first one: the solve blew up
+                    growth += not (float(m.group(5)) < 1e3)
+                    if m.group(6) is not None:
+                        ls_its.append(abs(int(m.group(6))))
     except OSError:
         pass
     bad = [k for k, (it, r1, r0) in sorted(last.items())
@@ -151,6 +166,11 @@ def newton_report(log_path, tol, min_iter=2):
     nonfinite = sum(1 for it, r1, r0 in last.values() if not (math.isfinite(r1) and math.isfinite(r0)))
     return dict(steps=len(last), unconverged=len(bad), first_unconverged=bad[0] if bad else None,
                 max_iterations=max((it for it, _, _ in last.values()), default=0),
+                newton_iterations=int(sum(it for it, _, _ in last.values())),
+                linear_solves=len(ls_its), linear_its_mean=float(sum(ls_its) / len(ls_its)) if ls_its else None,
+                linear_its_max=max(ls_its, default=None), ksp_reasons=reasons,
+                linear_diverged=int(sum(v for r, v in reasons.items() if r.startswith("DIVERGED"))),
+                linear_nan=int(reasons.get("DIVERGED_NANORINF", 0)), residual_growth=int(growth),
                 linear_warnings=int(ls_warn), nonfinite=nonfinite)
 
 
@@ -211,8 +231,9 @@ def main():
     tol = float(re.search(r"<Tolerance>\s*(\S+)\s*</Tolerance>",
                           open(os.path.join(case_dir, "solver.xml")).read()).group(1))
     meta["newton"] = newton_report(os.path.join(case_dir, "run.log"), tol)
-    meta["converged"] = bool(meta["complete"] and meta["newton"]["unconverged"] == 0
-                             and meta["newton"]["nonfinite"] == 0)
+    nr = meta["newton"]
+    meta["converged"] = bool(meta["complete"] and nr["unconverged"] == 0 and nr["nonfinite"] == 0
+                             and nr["linear_nan"] == 0 and nr["residual_growth"] == 0)
     for k in ("biv", "biv_ellipsoidal"):
         if k in info:
             meta[k] = info[k]
@@ -281,6 +302,10 @@ def main():
         if not a.keep_all:
             for p in files[:-1]:
                 os.remove(p)
+    # a run whose volumes are not all finite and positive has not converged, whatever its log says
+    pv_ok = bool(rows) and all(np.isfinite([r["V"] for r in rows]).tolist()) and min(r["V"] for r in rows) > 0
+    meta["pv_finite"] = pv_ok
+    meta["converged"] = bool(meta["converged"] and pv_ok)
     with open(os.path.join(case_dir, "meta.json"), "w") as f:
         json.dump(meta, f, indent=1)
     print(json.dumps({k: meta[k] for k in ("n_cells", "t_solve", "returncode", "complete")}))

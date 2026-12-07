@@ -125,16 +125,23 @@ LS_VARIANTS = {
 }
 
 
-# PETSc (the absolute tolerance that svMultiPhysics passes on would end the
-# linear solves at a small residual long before Newton's relative tolerance,
-# so it is switched off): FGMRES with a block preconditioner for the velocity-pressure system
+# PETSc: FGMRES with a block preconditioner for the velocity-pressure system
 # (Schur complement with the diagonal approximation selfp, Liu and Marsden
 # 2019), BoomerAMG on the velocity block (their settings) and Jacobi on the
-# Schur complement; the outer tolerance coarse, the Newton tolerance unchanged
+# Schur complement; the outer tolerance coarse, the Newton tolerance unchanged.
+# The tolerances of the KSP must come from these options: svMultiPhysics
+# (ac0769c, petsc_impl.cpp) hands PETSc the lsType defaults relTol = 0 and
+# absTol = 1e-8, whatever <Tolerance> and <Absolute_tolerance> of the linear
+# solver say (they set only FSILS.RI). With those, a solve ends at an absolute
+# residual of 1e-8, so that Newton stalls just above its relative tolerance
+# once the residual is that small, and without the absolute tolerance it runs
+# to the iteration limit every time.
 PETSC_FIELDSPLIT = """
 -ksp_type fgmres
 -ksp_gmres_restart 200
+-ksp_rtol {rtol:.3g}
 -ksp_atol 1e-50
+-ksp_max_it {max_iter}
 -ksp_converged_reason
 -pc_type fieldsplit
 -pc_fieldsplit_type schur
@@ -167,7 +174,7 @@ PETSC_INNER_GMRES = """
 
 
 def petsc_ls(rtol, fact="upper", max_iter=500, inner=False):
-    opts = PETSC_FIELDSPLIT.format(fact=fact)
+    opts = PETSC_FIELDSPLIT.format(fact=fact, rtol=rtol, max_iter=max_iter)
     if inner:
         opts = "\n".join(l for l in opts.splitlines() if not l.endswith("_ksp_type preonly")) + PETSC_INNER_GMRES
     return dict(type="GMRES", algebra="petsc", preconditioner="petsc-jacobi", tol=rtol, max_iter=max_iter,
