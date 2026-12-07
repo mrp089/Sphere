@@ -269,12 +269,14 @@ of $x = \Vw/V_0$ (\cref{tab:smallstrain}, \cref{app:smallstrain}). The thin
 models stiffen without bound as the wall thickens, while the thick models
 saturate, because the outer layers of a thick wall stretch less and less. The
 small-strain stiffness of the one-fiber model is $9(1+x)/(3+x)^2$ times that of
-the thick sphere, at most 12.5\,\% higher (at $x = 1$) and within 12.5\,\% for
-all $x \le 4.6$, which covers the ventricles; this is the analytical
+the thick sphere, at most \R{ss.onefiber.max}\,\% higher (at $x = 1$) and within
+\R{ss.onefiber.max}\,\% for all $x \le \R{ss.onefiber.xlim}$, which covers the
+ventricles; this is the analytical
 counterpart of the 10\,\% accuracy reported by Arts et al.\ \cite{arts91}.
-The CircAdapt sphere errs to the soft side: at $x = 2$ it is 6\,\% softer than
-the thick sphere, because the uniform fiber stress makes it 9.5\,\% softer and
-the polynomial strain approximation 3.4\,\% stiffer. A left ventricle has
+The CircAdapt sphere errs to the soft side: at $x = 2$ it is
+\R{ss.circadapt.soft}\,\% softer than the thick sphere, because the uniform
+fiber stress makes it \R{ss.uniform.soft}\,\% softer and the polynomial strain
+approximation \R{ss.poly.stiff}\,\% stiffer. A left ventricle has
 $x \approx 2$, where the thin sphere is twice as stiff as the thick sphere.
 
 \begin{table}[tb]
@@ -315,12 +317,12 @@ $V_0$. The last column is the value at $x = 2$.}
 \toprule
 Model & $\dd P/\dd V$ [$\mu/V_0$] & $x = 2$ \\
 \midrule
-Thin sphere & $4\gamma$ & 1.77 \\
-One-fiber & $12x/(3+x)^2$ & 0.96 \\
-CircAdapt sphere & $8z(1-z)\bigl(1 + \frac{z^2}{3} + \frac{z^4}{5}\bigr)\bigl(\frac13 + \frac{z^2}{6} + 0.076z^4\bigr)$ & 0.83 \\
-Thick sphere & $\tfrac43\,x/(1+x)$ & 0.89 \\
-Thin cylinder & $2\gamma_c$ & 1.46 \\
-Thick cylinder & $x/(1+x)$ & 0.67 \\
+Thin sphere & $4\gamma$ & \R{ss.x2.thinsphere} \\
+One-fiber & $12x/(3+x)^2$ & \R{ss.x2.onefiber} \\
+CircAdapt sphere & $8z(1-z)\bigl(1 + \frac{z^2}{3} + \frac{z^4}{5}\bigr)\bigl(\frac13 + \frac{z^2}{6} + 0.076z^4\bigr)$ & \R{ss.x2.circadapt} \\
+Thick sphere & $\tfrac43\,x/(1+x)$ & \R{ss.x2.thicksphere} \\
+Thin cylinder & $2\gamma_c$ & \R{ss.x2.thincylinder} \\
+Thick cylinder & $x/(1+x)$ & \R{ss.x2.thickcylinder} \\
 \bottomrule
 \end{tabular}
 \end{table}

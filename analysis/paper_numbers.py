@@ -143,6 +143,34 @@ def tier1():
             assert e == sorted(e), m
 
 
+# --- small-strain stiffness (review, Table of small-strain stiffnesses) ----------
+
+def smallstrain():
+    """Chamber stiffness dP/dV at V0 of a neo-Hookean wall in units of mu/V0
+    (closed forms of the appendix), at x = Vw/V0 = 2, and the comparisons the
+    review draws from them."""
+    from scipy.optimize import brentq
+    x = 2.0
+    g, gc = (1 + x) ** (1 / 3) - 1, (1 + x) ** 0.5 - 1
+    z = x / (2 + x)                      # z = Vw / (2 Vm) at V0, Vm = V0 + Vw/2
+    k = {"thinsphere": 4 * g, "onefiber": 12 * x / (3 + x) ** 2,
+         "circadapt": 8 * z * (1 - z) * (1 + z ** 2 / 3 + z ** 4 / 5) * (1 / 3 + z ** 2 / 6 + 0.076 * z ** 4),
+         "thicksphere": 4 / 3 * x / (1 + x), "thincylinder": 2 * gc, "thickcylinder": x / (1 + x),
+         "uniform": 4 / 3 * np.log(1 + x) ** 2 / x}
+    for m, v in k.items():
+        num(f"ss.x2.{m}", v, 2)
+    ratio = lambda xx: 9 * (1 + xx) / (3 + xx) ** 2   # noqa: E731  one-fiber over thick sphere
+    pct("ss.onefiber.max", ratio(1.0) - 1.0, 1)
+    assert abs(ratio(1.0) - max(ratio(xx) for xx in np.linspace(0.01, 10, 2000))) < 1e-4
+    # largest x up to which the one-fiber model stays within the maximum deviation below the thick sphere
+    xl = brentq(lambda xx: ratio(xx) - (2.0 - ratio(1.0)), 1.0, 20.0)
+    num("ss.onefiber.xlim", xl, 1)
+    pct("ss.circadapt.soft", 1.0 - k["circadapt"] / k["thicksphere"], 0)
+    pct("ss.uniform.soft", 1.0 - k["uniform"] / k["thicksphere"], 1)
+    pct("ss.poly.stiff", k["circadapt"] / k["uniform"] - 1.0, 1)
+    assert 1.95 < k["thinsphere"] / k["thicksphere"] < 2.05   # "twice as stiff" in the review
+
+
 # --- materials (methods) -------------------------------------------------------
 
 def materials():
@@ -770,6 +798,7 @@ def main():
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
     materials()
+    smallstrain()
     tier1()
     tier2_forward()
     tier2_inference()
