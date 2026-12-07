@@ -138,12 +138,28 @@ PETSC_FIELDSPLIT = """
 """
 
 
-def petsc_ls(rtol, fact="upper", max_iter=500):
+# inner Krylov solves of the two blocks to a loose tolerance instead of one
+# preconditioner application each (the outer FGMRES allows a varying preconditioner)
+PETSC_INNER_GMRES = """
+-fieldsplit_0_ksp_type gmres
+-fieldsplit_0_ksp_rtol 1e-2
+-fieldsplit_0_ksp_max_it 30
+-fieldsplit_1_ksp_type gmres
+-fieldsplit_1_ksp_rtol 1e-2
+-fieldsplit_1_ksp_max_it 30
+"""
+
+
+def petsc_ls(rtol, fact="upper", max_iter=500, inner=False):
+    opts = PETSC_FIELDSPLIT.format(fact=fact)
+    if inner:
+        opts = "\n".join(l for l in opts.splitlines() if not l.endswith("_ksp_type preonly")) + PETSC_INNER_GMRES
     return dict(type="GMRES", algebra="petsc", preconditioner="petsc-jacobi", tol=rtol, max_iter=max_iter,
-                krylov=200, petsc_options=PETSC_FIELDSPLIT.format(fact=fact))
+                krylov=200, petsc_options=opts)
 
 
-PETSC_VARIANTS = {"pfs4": petsc_ls(1e-4), "pfs6": petsc_ls(1e-6), "pff4": petsc_ls(1e-4, fact="full")}
+PETSC_VARIANTS = {"pfs4": petsc_ls(1e-4), "pfs6": petsc_ls(1e-6), "pff4": petsc_ls(1e-4, fact="full"),
+                  "pfg4": petsc_ls(1e-4, inner=True)}
 
 
 def uq_tag(n):

@@ -27,6 +27,7 @@ import argparse
 import csv
 import glob
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -106,6 +107,33 @@ def apex_positions(case_dir, info):
     return np.array(out)
 
 
+def newton_report(log_path, tol, min_iter=2):
+    """Newton convergence of every load step from the solver log. svMultiPhysics
+    accepts a step when the residual, relative to the run's first (Ri/R1) or
+    to the step's first (Ri/R0), is below tol after at least min_iter
+    iterations, and also when it runs out of iterations: those steps are the
+    unconverged ones."""
+    import math
+    import re
+    pat = re.compile(r"^\s*ST\s+(\d+)-(\d+)(s?)\s+\S+\s+\[\s*-?\d+\s+(\S+)\s+(\S+)\s+\S+\s*\]")
+    last, ls_warn = {}, 0
+    try:
+        with open(log_path, errors="replace") as f:
+            for line in f:
+                ls_warn += "linear system solution has not converged" in line
+                m = pat.match(line)
+                if m:
+                    last[int(m.group(1))] = (int(m.group(2)), float(m.group(4)), float(m.group(5)))
+    except OSError:
+        pass
+    bad = [k for k, (it, r1, r0) in sorted(last.items())
+           if not (it >= min_iter and min(r1, r0) <= tol * (1.0 + 1e-9))]
+    nonfinite = sum(1 for it, r1, r0 in last.values() if not (math.isfinite(r1) and math.isfinite(r0)))
+    return dict(steps=len(last), unconverged=len(bad), first_unconverged=bad[0] if bad else None,
+                max_iterations=max((it for it, _, _ in last.values()), default=0),
+                linear_warnings=int(ls_warn), nonfinite=nonfinite)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("spec")
@@ -160,6 +188,11 @@ def main():
                 V0=info["V0"], Vw=info["Vw"], t_mesh=t_mesh, t_solve=t_solve, np=a.np,
                 returncode=r.returncode, n_results=len(files), complete=len(files) == n_steps,
                 timed_out=timed_out)
+    tol = float(re.search(r"<Tolerance>\s*(\S+)\s*</Tolerance>",
+                          open(os.path.join(case_dir, "solver.xml")).read()).group(1))
+    meta["newton"] = newton_report(os.path.join(case_dir, "run.log"), tol)
+    meta["converged"] = bool(meta["complete"] and meta["newton"]["unconverged"] == 0
+                             and meta["newton"]["nonfinite"] == 0)
     for k in ("biv", "biv_ellipsoidal"):
         if k in info:
             meta[k] = info[k]

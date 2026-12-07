@@ -126,8 +126,12 @@ def write_solver(case_dir, case):
     with open(os.path.join(case_dir, "solver.xml"), "w") as f:
         f.write(solver_xml(case))
     if case["ls"].get("petsc_options"):
-        with open(os.path.join(case_dir, "petsc_options.txt"), "w") as f:
-            f.write(case["ls"]["petsc_options"].strip() + "\n")
+        # svMultiPhysics does not pass <Configuration_file> on to PETSc (ls.config
+        # is never set), so PETSc reads the options from .petscrc in the working
+        # directory, which PetscInitialize always reads
+        for name in ("petsc_options.txt", ".petscrc"):
+            with open(os.path.join(case_dir, name), "w") as f:
+                f.write(case["ls"]["petsc_options"].strip() + "\n")
 
 
 DEFAULT_LS = dict(type="GMRES", algebra="fsils", preconditioner="fsils", tol=1e-10,
