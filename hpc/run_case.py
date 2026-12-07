@@ -303,7 +303,7 @@ def main():
             for p in files[:-1]:
                 os.remove(p)
     # a run whose volumes are not all finite and positive has not converged, whatever its log says
-    pv_ok = bool(rows) and all(np.isfinite([r["V"] for r in rows]).tolist()) and min(r["V"] for r in rows) > 0
+    pv_ok = bool(rows and np.all(np.isfinite([r["V"] for r in rows])) and min(r["V"] for r in rows) > 0)
     meta["pv_finite"] = pv_ok
     meta["converged"] = bool(meta["converged"] and pv_ok)
     with open(os.path.join(case_dir, "meta.json"), "w") as f:
