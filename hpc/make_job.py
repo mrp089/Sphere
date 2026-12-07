@@ -1,14 +1,7 @@
-"""Write the bash script of one 3D campaign job on the cluster: the runs listed
-under TAG in hpc/campaign.json, P at a time on NP ranks each, with the PETSc
-build of svMultiPhysics and a report of the CPU time used.
+"""Write the bash script of one 3D campaign job: the runs of CASES, P at a time
+on NP ranks each, PETSc build of svMultiPhysics, CPU-efficiency report.
 
-    python hpc/make_job.py TAG - NP P [overlay.b64] [timeout_s]
-
-The job reads the code (code.tar.gz, this repository), the vendored Python
-packages, the svMultiPhysics binary and PETSc libraries, and the meshes of the
-imaged hearts and the phantom archive where its runs need them, from its
-inputs; it writes results_TAG.tar.gz (curves, reports and logs) and
-pvmeta_TAG.tar.xz (curves and reports only).
+    python make_job.py TAG 'JSON list of cases (unused: hpc/campaign.json of the code)' NP P [overlay.b64] [timeout_s]
 
 An overlay (base64 of an xz tar of repository files) is unpacked over the code
 archive, so that a fix need not wait for a new archive. Every 10 minutes the
@@ -94,4 +87,4 @@ if __name__ == "__main__":
     tag, cases_json, np_, p = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     overlay = sys.argv[5] if len(sys.argv) > 5 and sys.argv[5] != "-" else None
     timeout = int(sys.argv[6]) if len(sys.argv) > 6 else 20000
-    print(script(tag, json.loads(cases_json), np_, p, overlay, timeout))
+    print(script(tag, json.loads(cases_json) if cases_json != "-" else [], np_, p, overlay, timeout))
