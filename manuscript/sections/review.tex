@@ -287,19 +287,28 @@ over a thick wall, T2 integrated thick wall. Material: 3D strain energy $W$
 evaluated under the reduced kinematics (the published one-fiber and TriSeg
 models use a one-dimensional fiber law, \cref{sec:principle}).}
 \label{tab:models}
-\small
-\begin{tabularx}{\textwidth}{@{}l c l c l X l@{}}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright}p{2.55cm} c >{\raggedright}p{1.15cm} c
+  >{\raggedright}p{2.35cm} >{\raggedright}X >{\raggedright\arraybackslash\ttfamily}p{3.15cm}@{}}
 \toprule
-Model & Basis & Shape & Wall & DOFs & Predicts beyond the EDPVR & svZeroDSolver block \\
+Model & Basis & Shape & Wall & DOFs & Predicts beyond the EDPVR & \textrm{svZeroDSolver block} \\
 \midrule
-Exponential EDPVR \cite{klotz06} & P & -- & -- & $V$ & none & \texttt{ChamberElastanceInductorExponential} \\
-Thin sphere \cite{caruel13} & M & sphere & T0 & $r_i$ & wall thinning, mean stress & \texttt{ChamberSphere} \\
-One-fiber \cite{arts91} & M & sphere & T1 & $r_i$ & mean fiber stress and stretch & \texttt{ChamberSphereOneFiber} \\
-CircAdapt sphere \cite{arts05} & M & sphere & T1 & $V$ & mean fiber stress and stretch & \texttt{ChamberSphereCircAdapt} \\
-Thick sphere & M & sphere & T2 & $r_i$ & transmural stress and stretch & \texttt{ChamberSphereThick} \\
-Thin cylinder & M & closed cylinder & T0 & $r_i$, $\varepsilon$ & axial strain & \texttt{ChamberCylinderThin} \\
-Thick cylinder \cite{guccione91,genet23} & M & closed cylinder & T2 & $\rho(R)$, $\varphi(R)$, $\eta(R)$, $\beta$, $\varepsilon$ & axial strain, twist, transmural fiber strain & \texttt{ChamberCylinder} \\
-TriSeg \cite{lumens09} & M & three caps & T1 & $V_{LV}$, $V_{RV}$, $V_{m,SW}$, $y_m$ & septal position, ventricular interaction & \texttt{ChamberTriSeg} \\
+Exponential EDPVR \cite{klotz06} & P & -- & -- & $V$ & none &
+  Chamber\allowbreak Elastance\allowbreak Inductor\allowbreak Exponential \\
+Thin sphere \cite{caruel13} & M & sphere & T0 & $r_i$ & wall thinning, mean stress & ChamberSphere \\
+One-fiber \cite{arts91} & M & sphere & T1 & $r_i$ & mean fiber stress and stretch &
+  ChamberSphere\allowbreak OneFiber \\
+CircAdapt sphere \cite{arts05} & M & sphere & T1 & $V$ & mean fiber stress and stretch &
+  ChamberSphere\allowbreak CircAdapt \\
+Thick sphere & M & sphere & T2 & $r_i$ & transmural stress and stretch & ChamberSphere\allowbreak Thick \\
+Thin cylinder & M & closed cylinder & T0 & $r_i$, $\varepsilon$ & axial strain &
+  ChamberCylinder\allowbreak Thin \\
+Thick cylinder \cite{guccione91,genet23} & M & closed cylinder & T2 &
+  $\rho(R)$, $\varphi(R)$, $\eta(R)$, $\beta$, $\varepsilon$ & axial strain, twist, transmural fiber strain &
+  ChamberCylinder \\
+TriSeg \cite{lumens09} & M & three caps & T1 & $V_{LV}$, $V_{RV}$, $V_{m,SW}$, $y_m$ &
+  septal position, ventricular interaction & ChamberTriSeg \\
 \bottomrule
 \end{tabularx}
 \end{table}
