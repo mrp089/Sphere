@@ -30,8 +30,9 @@ and their 3D posterior is cut at n = 0, which the edge density reports.
 Writes results/uq/corrections.csv (the fitted corrections), results/uq/
 posteriors.csv (one row per case, test truth, design, realization, model,
 correction and parameter: posterior quantiles, coverage, and the Hellinger
-distance to the 3D posterior) and results/uq/grids_<case>.npz (the posterior
-grids of the first realization, for the figures).
+distance to the 3D posterior) and results/uq/grids_<case>.npz (the marginal
+posteriors of k and c of the first realization, and for the example ventricle
+of the figure the joint posteriors).
 """
 import argparse
 import csv
@@ -55,6 +56,7 @@ MODELS = ("thin_sphere", "one_fiber", "circadapt", "thick_sphere", "thin_cylinde
 CORRECTIONS = ("none", "c", "vw", "ck")
 N_TRUE = (-3, 3)                      # test exponents k = 2^(n/6), c = 1
 N_TRUE_HEART = (3,)                   # imaged hearts
+EXAMPLE = "t2_lv_a2_x2_A_fixed"       # the ventricle whose joint posteriors the figure shows
 N_GRID = np.round(np.arange(-6.0, 6.0 + 1e-9, 0.05), 2)   # posterior grid in n
 LOGC = np.linspace(np.log(0.1), np.log(10.0), 921)         # and in log c (0.005 apart)
 N_ROM = np.arange(-7.0, 7.0 + 1e-9, 0.25)                  # reduced-model curves, then interpolated in n
@@ -317,8 +319,13 @@ def run_case(base, reps, designs=("full",), models=MODELS):
                                  hellinger_marg=hellinger(w.sum(axis=axis), w3.sum(axis=axis)),
                                  hellinger_3d=hd, edge_density=edge))
         if r == 0:
+            # marginals of every posterior; the joint only for the example of the figure
             for (m, corr), (w, _) in post.items():
-                grids[f"{nt}/{d}/{m}/{corr}"] = w.astype(np.float32)
+                grids[f"{nt}/{d}/{m}/{corr}/k"] = w.sum(axis=1).astype(np.float32)
+                grids[f"{nt}/{d}/{m}/{corr}/c"] = w.sum(axis=0).astype(np.float32)
+                if base == EXAMPLE and corr in ("none", "ck"):
+                    # weights below 1e-12 of the mode are set to zero (they compress to nothing)
+                    grids[f"{nt}/{d}/{m}/{corr}"] = np.where(w > 1e-12 * w.max(), w, 0.0).astype(np.float32)
     grids["n_grid"], grids["logc"] = N_GRID, LOGC
     return corr_rows, rows, grids
 
