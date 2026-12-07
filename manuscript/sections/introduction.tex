@@ -41,7 +41,12 @@ it reflects the tissue rather than the model, or which model to choose for a
 given question. Comparisons between 3D and reduced models of the heart have
 mostly run the other way, using reduced models or statistical emulators as
 fast surrogates of a 3D model
-\cite{regazzoni21,regazzoni22,jung22,karabelas22}. For the vasculature, by
+\cite{regazzoni21,regazzoni22,jung22,karabelas22}. Data-driven reduced models,
+from projection-based reduced bases to Gaussian-process and neural-network
+emulators, reproduce one particular 3D model after training on its solutions
+\cite{bonomi17,pfaller20,cicci22,noe19,regazzoni22ml,salvador24}
+(\cref{sec:datadriven}); they need tens to hundreds of 3D solutions and stay
+within the geometry and parameter range of their training. For the vasculature, by
 contrast, the errors of 0D and 1D models against 3D simulations have been
 measured systematically over large sets of patient-specific models
 \cite{pfaller22}.

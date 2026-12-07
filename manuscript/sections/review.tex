@@ -251,11 +251,59 @@ Analytical thick-walled ellipsoids and prolate spheroids extend the spherical
 analysis to realistic aspect ratios for the wall stress
 \cite{mirsky69,yin81,regen90}, but are rarely used as pressure--volume models.
 Low-order weak forms of the 3D problem keep a few global modes of an
-axisymmetric ventricle \cite{moulton17,moulton23}, and projection-based or
-data-driven reduced models are trained on 3D simulations
-\cite{diachille20,regazzoni22}. Multiscale models couple a spherical or
-TriSeg ventricle to models of the sarcomere \cite{campbell20,kosta21}; for
-passive mechanics they inherit the kinematics of the models above.
+axisymmetric ventricle \cite{moulton17,moulton23}. Multiscale models couple a
+spherical or TriSeg ventricle to models of the sarcomere
+\cite{campbell20,kosta21}; for passive mechanics they inherit the kinematics
+of the models above.
+
+\subsection{Data-driven reduced models}
+\label{sec:datadriven}
+
+The mechanistic models restrict the kinematics of the wall and need no 3D
+solution. A second family learns the response of one particular 3D model from
+its solutions. Projection-based models solve the 3D equations in a basis of a
+few modes, extracted by proper orthogonal decomposition from snapshots of full
+solutions. Parametric model order reduction of this kind, with displacement
+snapshots of a 3D ventricle coupled to a Windkessel model, made the repeated
+solves of a gradient-based inverse analysis affordable \cite{pfaller20}. In
+cardiac mechanics the nonlinear constitutive terms dominate the cost of the
+reduced system, so these models need hyper-reduction: a matrix version of the
+discrete empirical interpolation method \cite{bonomi17}, reduced-basis models
+of the passive and active left ventricle over a whole heartbeat \cite{cicci22},
+and neural networks that approximate the reduced residual and Jacobian
+\cite{cicci22b}. Congruency training maps the pressure and volume of a 3D model
+onto the tension and strain of a single sarcomere by linear transformations,
+which turns a model of one myocyte into a surrogate of the ventricle
+\cite{diachille20}.
+
+Non-intrusive emulators leave the equations aside and regress the outputs of
+the 3D model on its parameters. Gaussian processes trained on finite element
+simulations estimate passive material parameters of the left ventricle from
+magnetic resonance images at about a thousandth of the cost of the finite
+element model \cite{davies19,noe19}, unloaded configurations and infarct
+properties \cite{diachille18}, and contractile parameters by history matching
+\cite{longobardi20}, and they make global sensitivity analyses of whole-heart
+electromechanics feasible \cite{strocchi23}. Neural networks map the parameters
+to pressure and strain \cite{cai21}, learn the mechanics in an intrinsic domain
+shared by a family of left ventricular shapes \cite{masotalou20}, use the
+potential energy of the hyperelastic wall as their loss \cite{buoso21}, or
+operate on the finite element mesh as graph neural networks
+\cite{dalton22,dalton23}. Neural ordinary differential equations learn the
+pressure--volume dynamics of 3D electromechanical models and couple to models
+of the circulation in place of the 3D model, much like the reduced models of
+this paper; 30 to 40 training simulations sufficed for two parameters
+\cite{regazzoni22ml}, 400 for 43 parameters of a whole heart
+\cite{salvador24}. Latent dynamics networks extend this to spatio-temporal
+fields \cite{regazzoni24}.
+
+A data-driven model is as accurate as its training set, within the geometry,
+boundary conditions and parameter range of that set, and the set costs tens
+to hundreds of 3D solutions. The mechanistic models need none but carry the
+model-form errors that this paper quantifies. Between the two, a mechanistic
+model can be corrected with a single 3D solution and then evaluated many times:
+for zero-dimensional models of the vasculature, one 3D simulation sufficed to
+optimize a surrogate whose posterior of the outlet boundary conditions
+approximated the 3D posterior \cite{richter25}.
 
 \subsection{Properties and grouping}
 
