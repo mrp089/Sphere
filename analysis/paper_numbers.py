@@ -65,6 +65,8 @@ def pct(key, x, nd=0, sign=False):
     put(key, v, r"\ensuremath{" + s + "}" if s[0] in "+-" else s)
 
 
+MMHG_PN = 133.322387415
+
 WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 
 
@@ -931,6 +933,96 @@ def solvers():
             num(f"fem.{key}.lsits.med", float(np.median(its)), 0)
 
 
+# --- UQ study: one 3D run corrects the reduced models ----------------------------
+
+UQ_MODELS = ("thin_sphere", "one_fiber", "circadapt", "thick_sphere", "thin_cylinder", "thick_cylinder")
+UQ_CORR = ("none", "c", "vw", "ck")
+
+
+def uq():
+    """Posteriors of (c, k) from the reduced models, uncorrected and corrected by
+    one 3D run, against the exact 3D posterior (analysis/uq.py: medians over the
+    ventricles or hearts, test exponents and noise realizations), the check of
+    the 3D posterior by direct runs (analysis/uq_check.py) and the phantoms
+    (analysis/uq_phantoms.py)."""
+    rows = read_csv(os.path.join(RES, "uq", "posteriors.csv"))
+    for grp in ("lv", "heart"):
+        sel = [r for r in rows or [] if r["group"] == grp]
+        if not sel:
+            continue
+
+        def post(m, corr, par):
+            return [r for r in sel if r["model"] == m and r["correction"] == corr and r["param"] == par]
+        ref = post("3D", "none", "k")
+        count(f"uq.{grp}.n", len(ref))
+        for par in ("c", "k"):
+            count(f"uq.{grp}.cov3d.{par}", sum(r["covers"] == "True" for r in post("3D", "none", par)))
+        pct(f"uq.{grp}.kerr.3d", float(np.median([abs(r["median"] / r["truth"] - 1.0) for r in ref])), 0)
+        for corr in UQ_CORR:
+            H, cov, dev = {}, {}, {}
+            for m in UQ_MODELS:
+                rk = post(m, corr, "k")
+                if not rk:
+                    continue
+                tag = m.replace("_", "")
+                # the joint distance (the same on the rows of c and k), the coverage of k, and the
+                # posterior median of k relative to that of the 3D posterior
+                H[m] = float(np.median([r["hellinger_3d"] for r in rk]))
+                cov[m] = sum(r["covers"] == "True" for r in rk)
+                dev[m] = float(np.median([abs(r["median"] / r["median_3d"] - 1.0) for r in rk]))
+                num(f"uq.{grp}.H.{tag}.{corr}", H[m], 2)
+                count(f"uq.{grp}.covk.{tag}.{corr}", cov[m])
+                pct(f"uq.{grp}.kdev.{tag}.{corr}", dev[m], 0)
+            if H:
+                num(f"uq.{grp}.H.{corr}.lo", min(H.values()), 2)
+                num(f"uq.{grp}.H.{corr}.hi", max(H.values()), 2)
+                count(f"uq.{grp}.covk.{corr}.lo", min(cov.values()))
+                count(f"uq.{grp}.covk.{corr}.hi", max(cov.values()))
+                pct(f"uq.{grp}.kdev.{corr}.lo", min(dev.values()), 0)
+                pct(f"uq.{grp}.kdev.{corr}.hi", max(dev.values()), 0)
+    # the fit of each correction to the training run: root-mean-square misfit in pressure,
+    # median over the ventricles, lowest and highest over the models
+    fits = read_csv(os.path.join(RES, "uq", "corrections.csv"))
+    if fits:
+        lv = [r for r in fits if str(r["case"]).startswith("t2_lv_")]
+        for corr in UQ_CORR:
+            med = [float(np.median([r[f"rmse_{corr}"] for r in lv if r["model"] == m])) / MMHG_PN
+                   for m in UQ_MODELS if any(r["model"] == m for r in lv)]
+            if med:
+                num(f"uq.fit.rmse.{corr}.lo", min(med), 1)
+                num(f"uq.fit.rmse.{corr}.hi", max(med), 1)
+    # check of the 3D posterior by direct 3D runs at draws from it
+    chk = read_csv(os.path.join(RES, "uq", "check.csv"))
+    if chk:
+        spreads = []
+        for nt, tag in ((-3, "m3"), (3, "p3")):
+            lr = np.array([r["log_ratio"] for r in chk if int(r["n_true"]) == nt])
+            if lr.size == 0:
+                continue
+            w = np.exp(lr - lr.max())
+            w /= w.sum()
+            num(f"uq.check.ess.{tag}", 1.0 / np.sum(w ** 2), 1)
+            count(f"uq.check.M.{tag}", lr.size)
+            spreads.append(lr.max() - lr.min())
+        num("uq.check.spread.max", max(spreads), 2)
+        num("uq.check.dP.max", max(r["dP_max_mmHg"] for r in chk), 2)
+    # phantoms: the 3D posterior of the modulus relative to the tensile one, and the distance
+    # of the reduced models' posteriors to it
+    ph = read_csv(os.path.join(RES, "uq", "phantoms.csv"))
+    if ph:
+        r3 = [r for r in ph if r["model"] == "3D"]
+        num("uq.ph.3d.c.lo", min(r["median"] for r in r3), 2)
+        num("uq.ph.3d.c.hi", max(r["median"] for r in r3), 2)
+        count("uq.ph.3d.cover", sum(r["covers_tensile"] == "True" for r in r3))
+        count("uq.ph.n", len(r3))
+        for corr in ("none", "c", "vw"):
+            med = [float(np.median([r["hellinger_3d"] for r in ph if r["model"] == m and r["correction"] == corr]))
+                   for m in UQ_MODELS if any(r["model"] == m and r["correction"] == corr for r in ph)]
+            if med:
+                num(f"uq.ph.H.{corr}.lo", min(med), 2)
+                num(f"uq.ph.H.{corr}.hi", max(med), 2)
+
+
 # --- tier 4: experiments ------------------------------------------------------
 
 def tier4():
@@ -1094,6 +1186,7 @@ def main():
     solvers()
     tier3()
     tier4()
+    uq()
     write()
     if a.check:
         check()
