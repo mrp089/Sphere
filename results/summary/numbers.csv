@@ -11,6 +11,16 @@ cost.3d.t2lv.n,36,36
 cost.3d.t2lv.np,10,10
 cost.3d.t2lv.rest.max,8.3,8.261914738416671
 cost.3d.t2lv.slow.min,10.3,10.316606823735768
+cost.3d.t3.minutes.max,36,36.291666666666664
+cost.3d.t3.minutes.med,22,22.07
+cost.3d.t3.minutes.min,21,20.775
+cost.3d.t3.n,four,4
+cost.3d.t3.np,6,6
+cost.3d.uqlv.minutes.max,29,28.563333333333333
+cost.3d.uqlv.minutes.med,11,10.912500000000001
+cost.3d.uqlv.minutes.min,5,4.683333333333334
+cost.3d.uqlv.n,74,74
+cost.3d.uqlv.np,6,6
 cost.rom.9575f.hi,20,19.83280367892567
 cost.rom.9575f.lo,13,12.565071727284337
 cost.rom.circadapt.curve,0.52,0.5180248990654945
@@ -44,6 +54,13 @@ cost.rom.thinsphere.loglik,1.1,1.0626153089106083
 cost.rom.thinsphere.post,4.8,4.832170724868774
 cost.speedup.hi,\ensuremath{10^{7}},12275521.46392557
 cost.speedup.lo,\ensuremath{10^{5}},127994.20157200407
+cost.speedup.petsc.hi,\ensuremath{10^{6}},1263935.3845368333
+cost.speedup.petsc.lo,\ensuremath{10^{4}},13178.780295225168
+fem.c2.err,0.19,0.18681888946543124
+fem.petsc.lsits.med,46,45.563
+fem.petsc.newton.max,7,7
+fem.petsc.nruns,115,115
+fem.petsc.unconverged,zero,0
 lim.straight.h,3,3.0
 lim.straight.max,0.51,0.5142337858820678
 lim.straight.min,0.43,0.4349669506123921
@@ -818,3 +835,4 @@ t4.ratio.ph.thickcylinder,1.31,1.3052529665073997
 t4.ratio.ph.thicksphere,1.00,1.0
 t4.ratio.ph.thincylinder,0.66,0.6578043193001162
 t4.ratio.ph.thinsphere,0.55,0.5548078539307328
+uq.k0.dV,0.001,0.0009207687727963865
