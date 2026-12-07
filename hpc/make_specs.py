@@ -8,6 +8,12 @@ the passive inflation benchmark of Land et al. (2015, problem 2).
 Tier 2: truncated ellipsoidal left ventricles with V0 = 50 mL, three aspect
 ratios, three wall-to-cavity volume ratios, walls A and B, fixed and sliding
 base.
+Tier 3: the imaged biventricular hearts, walls A and B, base fixed.
+UQ study (one 3D run calibrates a reduced model): the fixed-base ventricles
+of tier 2 and the imaged hearts again with the wall law's exponents scaled by
+k = 2^(n/6) (names ..._km<n> and ..._kp<n>), two runs with the
+stiffnesses doubled (..._c2) that check P(V; c) = c P(V; 1), and two with
+the wall law unchanged (..._k0) that check that the code reproduces tier 2.
 """
 import json
 import os
@@ -79,6 +85,35 @@ def patient(name, heart, wall, n_steps=80):
                 P_rv_max=P_MAX / 3.0, P_max=P_MAX, n_steps=n_steps, T=20.0)
 
 
+def scaled(material, c=1.0, k=1.0):
+    """The wall law with all stiffnesses times c and all exponents times k
+    (as rom/inference.py scales the reduced models)."""
+    m = dict(material)
+    for key in ("a", "a4f", "a4s", "afs"):
+        if key in m:
+            m[key] = m[key] * c
+    for key in ("b", "b4f", "b4s", "bfs"):
+        if key in m:
+            m[key] = m[key] * k
+    return m
+
+
+# UQ study: exponent factors k = 2^(n/6) of the 3D reference runs
+UQ_N_LV = (-6, -5, -4, -3, -2, -1, 1, 2, 3, 4, 5, 6)   # idealized: k from 0.5 to 2
+UQ_N_HEART = (2, 3, 4, 5)                              # imaged hearts: k from 1.26 to 1.78
+
+
+def uq_tag(n):
+    return f"k{'p' if n > 0 else 'm'}{abs(n)}"
+
+
+def uq_variant(base, name, c=1.0, n=0):
+    """A copy of the spec base with the wall law scaled by c and k = 2^(n/6)."""
+    k = 2.0 ** (n / 6.0)
+    return dict(base, name=name, tier="uq", base_case=base["name"], c_factor=c, k_factor=k, k_n=n,
+                material=scaled(base["material"], c, k))
+
+
 def specs():
     out = []
     # tier 1: mesh and time-step convergence at x = 2, and three thicknesses
@@ -107,6 +142,17 @@ def specs():
     for heart in PATIENTS:
         for wall in ("A", "B"):
             out.append(patient(f"t3_{heart}_{wall}", heart, wall))
+    # UQ study: the fixed-base ventricles and the hearts with scaled exponents, and the c check
+    for b in [s for s in out if s["name"].startswith("t2_lv_") and s["base"] == "fixed"]:
+        for n in UQ_N_LV:
+            out.append(uq_variant(b, b["name"].replace("t2_lv_", "uq_lv_") + "_" + uq_tag(n), n=n))
+        if b["name"] in ("t2_lv_a2_x2_A_fixed", "t2_lv_a2_x2_B_fixed"):
+            # checks: P(V; c) = c P(V; 1), and the current code reproduces the run of tier 2
+            out.append(uq_variant(b, b["name"].replace("t2_lv_", "uq_lv_") + "_c2", c=2.0))
+            out.append(uq_variant(b, b["name"].replace("t2_lv_", "uq_lv_") + "_k0"))
+    for b in [s for s in out if s["name"].startswith("t3_")]:
+        for n in UQ_N_HEART:
+            out.append(uq_variant(b, b["name"].replace("t3_", "uq_t3_") + "_" + uq_tag(n), n=n))
     return out
 
 
