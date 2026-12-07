@@ -423,6 +423,11 @@ t3.biv.shift.open.max,1.7,1.7368614644482303
 t3.biv.shift.open.min,1.6,1.6392499923209671
 t3.cells.max,"61\,000",60948
 t3.cells.min,"33\,000",32968
+t3.mesh.drop.max,320,320
+t3.mesh.drop.min,100,100
+t3.mesh.tets.max,2.2,2.176295
+t3.mesh.tets.min,1.5,1.470083
+t3.mesh.void,64,64
 t3.npatients,11,11
 t3.npatients.run,zero,0
 t4.low.abs.circadapt,9.8,9.809328944637201

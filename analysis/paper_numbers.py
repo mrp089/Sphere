@@ -429,6 +429,12 @@ def tier2_inference():
             assert VALUES["t2inf.A.best.thincylinder.sliding"][1] == 0
             sl = dict(zip(MECH, slopes))
             assert min(sl, key=sl.get) == "circadapt" and max(sl, key=sl.get) == "thin_sphere"
+            # the one-point models trade the error of the stiffness for one of the exponent (results)
+            for m in ("one_fiber", "circadapt"):
+                t = m.replace("_", "")
+                c1, c2, k2 = (VALUES[f"t2inf.A.{key}"][1] for key in
+                              (f"c.{t}.full.med", f"ck.{t}.c.med", f"ck.{t}.k.med"))
+                assert abs(np.log(c2)) < abs(np.log(c1)) and np.log(k2) > 0.25, m
             # extremes of the calibrated stiffness over models and bases (discussion)
             cb = {(m, b): VALUES[f"t2inf.A.c.{m.replace('_', '')}.{b}.med"][1] for m in MECH
                   for b in ("fixed", "sliding")}
@@ -582,6 +588,19 @@ def meshes():
         pct("lim.straight.min", min(loss), 2)
         pct("lim.straight.max", max(loss), 2)
         num("lim.straight.h", st[0]["h_mm"], 0)
+    # preparation of the patient meshes (methods)
+    pm = read_csv(os.path.join(RES, "tier3", "meshes.csv"))
+    if pm:
+        four = [r for r in pm if r["name"].startswith(("strocchi", "rodero"))]
+        rest = [r for r in pm if r not in four]
+        assert all(r["n_dropped"] > 0 for r in four) and all(r["n_dropped"] == 0 for r in rest)
+        count("t3.mesh.drop.min", min(r["n_dropped"] for r in four))
+        count("t3.mesh.drop.max", max(r["n_dropped"] for r in four))
+        num("t3.mesh.tets.min", min(r["n_tets_in"] for r in four) / 1e6, 1)
+        num("t3.mesh.tets.max", max(r["n_tets_in"] for r in four) / 1e6, 1)
+        void = [r for r in pm if r["n_void"] > 0]
+        assert len(void) == 1 and void[0]["name"] == "rodero_18", void
+        count("t3.mesh.void", void[0]["n_void"])
     p = os.path.join(RES, "3d", "t2_biv_both_A", "meta.json")
     if os.path.exists(p):
         m = json.load(open(p))
@@ -675,6 +694,8 @@ def tier4():
     for m in MECH:
         num(f"t4.ph.c.{m.replace('_', '')}.min", by[m]["phantom_c_min"], 2)
         num(f"t4.ph.c.{m.replace('_', '')}.max", by[m]["phantom_c_max"], 2)
+    # "the thin sphere puts it at about a third of the material's" (results, tier 4)
+    assert 0.3 <= by["thin_sphere"]["phantom_c_min"] and by["thin_sphere"]["phantom_c_max"] <= 0.4
     count("t4.ph.ncovered", sum(by[m]["phantom_covered"] for m in MECH))
     count("t4.ph.nfits", sum(by[m]["n_phantoms"] for m in MECH))
     # half-widths of the 95 % credible intervals of c, relative to the median

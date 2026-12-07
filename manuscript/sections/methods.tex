@@ -187,8 +187,12 @@ The ventricles are cut out of each mesh at their interface with the other
 labels (atria, great vessels and valve planes), which becomes the base, and
 their free boundary splits into its connected components: the epicardium and
 the two endocardia. Elements at edges or nodes where the cut-out boundary is
-not a manifold are dropped first (100 to 320 of 1.5 to 2.2 million in the
-four-chamber meshes of Strocchi and Rodero, none in the others). In the in vivo
+not a manifold are dropped first (\R{t3.mesh.drop.min} to
+\R{t3.mesh.drop.max} of \R{t3.mesh.tets.min} to \R{t3.mesh.tets.max} million
+in the four-chamber meshes of Strocchi and Rodero, none in the others). The
+outer surface is the largest connected part of the remaining boundary; in
+one Rodero heart, \R{t3.mesh.void} boundary triangles enclose voids inside
+the wall, which the remeshing fills. In the in vivo
 heart one label covers both ventricles. There, the base is the interface
 with the atria and the great vessels, faces under epicardial fat belong to
 the epicardium, the left endocardium is the component that meets the aorta,

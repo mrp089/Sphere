@@ -1,0 +1,12 @@
+name,source,n_tets_in,n_dropped,n_void,n_cells
+eva,eva.vtu,167232,0,0,36405
+rodero_05,rodero_05.vtk,1515248,140,0,40942
+rodero_12,rodero_12.vtk,1652958,100,0,43451
+rodero_18,rodero_18.vtk,1470083,187,64,40375
+strocchi_10,10.case,2176295,193,0,60750
+strocchi_11,11.case,2169085,320,0,60948
+strocchi_23,23.case,1991085,198,0,55347
+ukb_female_age_58_bmi_50,ukb_female_age_58_bmi_50.vtu,2827848,0,0,51621
+ukb_female_age_80_bmi_18,ukb_female_age_80_bmi_18.vtu,1684371,0,0,32968
+ukb_male_age_54_bmi_40,ukb_male_age_54_bmi_40.vtu,3216934,0,0,57156
+ukb_male_age_80_bmi_30,ukb_male_age_80_bmi_30.vtu,2759668,0,0,48837
