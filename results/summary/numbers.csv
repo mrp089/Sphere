@@ -167,7 +167,9 @@ t2.A.sliding.npos.thincylinder,zero,0
 t2.A.sliding.npos.thinsphere,zero,0
 t2.A.sliding.thickgap,14,14.009528851039867
 t2.A.thick.xspread,1.2,1.165796014917797
-t2.B.ncases,18,18
+t2.A.thickcylinder.xspread,1.2,1.165796014917797
+t2.A.thicksphere.xspread,0.8,0.8185288299907167
+t2.A.thingap.max,12.9,12.856512332887963
 t2.biv.V0lv,50,49.83335410856037
 t2.biv.V0rv,52,52.4327232329106
 t2.biv.cells,"43\,000",42727

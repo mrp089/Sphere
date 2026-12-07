@@ -112,7 +112,6 @@ the CircAdapt sphere with a fixed base goes from
 nine geometries. The single-beat EDPVR, anchored at the 3D volume at
 20\,mmHg, predicts the filling volume at 30\,mmHg within
 \R{t2.A.klotz.max30}\,\% and at 10\,mmHg within \R{t2.A.klotz.max10}\,\%.
-\todo{wall B: three cases still running.}
 
 \paragraph{Calibration.} Calibrated to noisy data of the same ventricles,
 each mechanistic model turns its forward error into an error of the
@@ -197,6 +196,45 @@ the one-fiber model and \R{t2inf.A.dz.thinsphere} for the thin sphere,
 although the true exponent factor is one, and changes it by
 \R{t2inf.A.dz.thicksphere} to \R{t2inf.A.dz.thickcylinder} for the thin
 cylinder and the thick models.
+
+\paragraph{Fibers.} With the fibers of wall B, the spherical models keep the
+forward errors they have with wall A within \R{t2.AB.sphere.dmax} percentage
+points in every ventricle, while those of the thin and thick cylinders change
+by up to \R{t2.AB.thincylinder.dmax} and \R{t2.AB.thickcylinder.dmax} points
+(\cref{fig:lvforwardB,fig:lvinferenceB} in \cref{app:wallB}). The thin
+cylinder becomes as stiff as the thin sphere, within
+\R{t2.B.thingap.max} points in every ventricle (\R{t2.A.thingap.max} with
+wall A), and the error of the thick cylinder grows with the wall ratio, by up
+to \R{t2.B.thickcylinder.xspread} points. With a fixed base the median errors
+of the filling volume are \R{t2.B.fixed.med.thinsphere}\,\% (thin sphere),
+\R{t2.B.fixed.med.thincylinder}\,\% (thin cylinder),
+\R{t2.B.fixed.med.thicksphere}\,\% (thick sphere),
+\R{t2.B.fixed.med.onefiber}\,\% (one-fiber model),
+\R{t2.B.fixed.med.thickcylinder}\,\% (thick cylinder) and
+\R{t2.B.fixed.med.circadapt}\,\% (CircAdapt sphere), and again no model
+fills all \R{t2.B.ncases} ventricles within 10\,\%; the thick sphere comes
+closest, with a largest error of \R{t2.B.minmaxabs}\,\%. Calibration turns
+these errors into errors of the stiffness factor as with wall A: the slope
+of $\ln c$ against $\ln(1 + e)$ is \R{t2inf.B.amp.slope} (correlation
+coefficient \R{t2inf.B.amp.r}), the median of $c$ from the data up to
+30\,mmHg is \R{t2inf.B.c.thinsphere.full.med} for the thin sphere,
+\R{t2inf.B.c.thincylinder.full.med} for the thin cylinder,
+\R{t2inf.B.c.thicksphere.full.med} for the thick sphere,
+\R{t2inf.B.c.onefiber.full.med} for the one-fiber model,
+\R{t2inf.B.c.thickcylinder.full.med} for the thick cylinder and
+\R{t2inf.B.c.circadapt.full.med} for the CircAdapt sphere, and none of the
+credible intervals from these data contains the truth. Calibrated on the
+data up to 15\,mmHg, the thick sphere predicts the filling volume at
+30\,mmHg with a median error of \R{t2inf.B.V30.thicksphere.med}\,\% and the
+exponential EDPVR with \R{t2inf.B.V30.edpvr.med}\,\%, and with the exponent
+factor calibrated too, the predictive intervals of the mechanistic models
+contain the 3D volume in \R{t2inf.B.V30ck.cov.lo} to
+\R{t2inf.B.V30ck.cov.hi} of the \R{t2inf.B.V30.n} tasks. The thick sphere
+has the highest evidence in \R{t2inf.B.best.thicksphere} of the
+\R{t2inf.B.best.n} tasks, and calibrating the exponent factor raises
+$\ln Z$ of the thin cylinder by a median of \R{t2inf.B.dz.thincylinder}
+(\R{t2inf.A.dz.thincylinder} with wall A): with the fibers, the evidence
+registers that the shape of its curve is wrong.
 
 \paragraph{Biventricular heart.} In 3D the right ventricle changes the
 filling of the left one little. Loaded alone, the left cavity of the
@@ -445,6 +483,7 @@ core, a posterior from the data up to 30\,mmHg took \R{cost.rom.edpvr.post}\,s
 \R{cost.rom.onefiber.post}\,s (one-fiber model), \R{cost.rom.thinsphere.post}\,s
 (thin sphere), \R{cost.rom.thincylinder.post}\,s (thin cylinder),
 \R{cost.rom.thicksphere.post}\,s (thick sphere) and
-\R{cost.rom.thickcylinder.post}\,s (thick cylinder). Over all calibrations of
-tier 2, a posterior took \R{t2inf.A.evals.lo} to \R{t2inf.A.evals.hi}
-evaluations, and none failed to predict the volume at 30\,mmHg.
+\R{cost.rom.thickcylinder.post}\,s (thick cylinder). Over the
+\R{t2inf.AB.ntasks} calibrations of tier 2 with both walls, a posterior took
+\R{t2inf.AB.evals.lo} to \R{t2inf.AB.evals.hi} evaluations, and none failed
+to predict the volume at 30\,mmHg.

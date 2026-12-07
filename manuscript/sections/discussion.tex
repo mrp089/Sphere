@@ -42,8 +42,18 @@ each model against the thick model of its shape. The base condition of the
 3D model moves the errors at least as much as the choice between the two
 thick models, whose medians differ by
 \R{t2.A.fixed.thickgap} points with a fixed base and by
-\R{t2.A.sliding.thickgap} with a sliding one. \todo{Fibers (wall B), once
-the three wall-B cases are complete.}
+\R{t2.A.sliding.thickgap} with a sliding one. With the fibers of wall B, the
+direction of the fibers adds a third source. In a sphere the wall stretches
+equally in every direction of its plane, so the spherical models see the
+fibers through their stretch alone (\cref{app:spheres}), and their errors
+change by at most \R{t2.AB.sphere.dmax} points between the two walls. The
+cylinders see the direction: the thin cylinder, which averages the fiber
+energy over the helix angles at the stretch of the cavity, becomes as stiff
+as the thin sphere, and the error of the thick cylinder, which hardly
+depends on the wall ratio with wall A, grows by up to
+\R{t2.B.thickcylinder.xspread} points from the thinnest to the thickest
+wall. With both walls, the thick sphere is the best model by its largest
+error.
 
 The single-beat EDPVR does not compete on the same terms. Anchored at the 3D
 volume at 20\,mmHg, it reproduces the 3D filling volume within

@@ -67,9 +67,17 @@ def unloaded(case):
 
 
 def tier2(rows):
-    """One row per model: calibrated c (median and interquartile range over
-    ventricles and noise realizations) and its coverage for each design, the
-    predicted V30 from the low design, the evidence ranking and the cost."""
+    """One row per wall and model: calibrated c (median and interquartile range
+    over ventricles and noise realizations) and its coverage for each design,
+    the predicted V30 from the low design, the evidence ranking and the cost."""
+    out = []
+    for wall in sorted({r["wall"] for r in rows}):
+        w = [r for r in rows if r["wall"] == wall]
+        out += [dict(wall=wall, n_cases=len({r["case"] for r in w}), **o) for o in tier2_wall(w)]
+    return out
+
+
+def tier2_wall(rows):
     tasks = per_task(rows, ("case", "model", "pset", "design", "rep"))
     best = {}
     for r in tasks:
@@ -238,8 +246,10 @@ def main():
     if r2:
         s2 = tier2(r2)
         write("tier2_inference", s2)
-        with open(os.path.join(ROOT, "manuscript", "tables", "tier2_inference.tex"), "w") as f:
-            f.write(tex_tier2(s2) + "\n")
+        for wall in sorted({o["wall"] for o in s2}):
+            name = "tier2_inference" + ("" if wall == "A" else "_" + wall) + ".tex"
+            with open(os.path.join(ROOT, "manuscript", "tables", name), "w") as f:
+                f.write(tex_tier2([o for o in s2 if o["wall"] == wall]) + "\n")
     r4 = read(os.path.join(ROOT, "results", "tier4", "inference.csv"))
     if r4:
         write("tier4_inference", tier4(r4))

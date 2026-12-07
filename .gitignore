@@ -29,3 +29,6 @@ runs/
 *.vtu
 !fem/**/*.vtu
 manuscript/*.pdf
+
+# tables that analysis/summary.py writes for reference; the manuscript does not use them
+manuscript/tables/

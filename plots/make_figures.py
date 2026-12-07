@@ -78,7 +78,7 @@ def read_pv(case_dir):
 def save(fig, name):
     os.makedirs(FIGURES, exist_ok=True)
     path = os.path.join(FIGURES, name + ".pdf")
-    fig.savefig(path)
+    fig.savefig(path, metadata={"CreationDate": None})   # same data, same bytes
     return path
 
 
@@ -236,7 +236,7 @@ def read_forward():
     return rows
 
 
-def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0, wall="A"):
+def fig_lv_forward(example=None, level=30.0, wall="A"):
     """Tier 2, uncalibrated predictions. a, 3D and reduced-order P-V curves
     of one ventricle; b, error of the filling volume at 30 mmHg of every
     model over all ventricles, fixed (open, upper) and sliding base (filled,
@@ -246,6 +246,9 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0, wall="A"):
     if not rows:
         return None
     rows = [r for r in rows if r["wall"] == wall]
+    if not rows:
+        return None
+    example = example or f"t2_lv_a2_x2_{wall}_sliding"
     fig, (a, b) = plt.subplots(1, 2, figsize=(FULL, 3.3), gridspec_kw=dict(width_ratios=[1.15, 1]))
     d = os.path.join(RESULTS, "3d", example)
     if os.path.exists(os.path.join(d, "pv.csv")):
@@ -292,7 +295,8 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0, wall="A"):
     b.spines["left"].set_visible(False)
     b.set_ylim(-0.6, len(models) - 0.4)
     b.set_xlabel(f"error of the filling volume at {level:g} mmHg (%)")
-    b.set_title(f"All {len({r['case'] for r in rows})} ventricles, wall {wall}")
+    n_cases = len({r["case"] for r in rows if r["P_mmHg"] == level and np.isfinite(r["err_dV"])})
+    b.set_title(f"All {n_cases} ventricles, wall {wall}")
     panel_letter(b, "b", dx=-0.45)
     handles, labels = a.get_legend_handles_labels()
     if handles:
@@ -304,7 +308,7 @@ def fig_lv_forward(example="t2_lv_a2_x2_A_sliding", level=30.0, wall="A"):
     fig.legend(hb, [f"$V_w/V_0 = {x:g}$" for x in xs] + ["fixed base", "sliding base"], loc="lower right",
                ncol=2, handletextpad=0.2, columnspacing=0.8, bbox_to_anchor=(1.0, 0.0))
     fig.tight_layout(rect=(0, 0.17, 1, 1))
-    return fig, save(fig, "lv_forward")
+    return fig, save(fig, "lv_forward" + ("" if wall == "A" else "_" + wall))
 
 
 T2_NUM = ("aspect", "x", "rep", "q025", "median", "q975", "logZ", "n_evals", "n_steps", "seconds",
@@ -364,7 +368,8 @@ def fig_lv_inference(wall="A"):
     a.xaxis.set_major_locator(FixedLocator([0.125, 0.25, 0.5, 1.0, 2.0, 4.0]))
     a.xaxis.set_minor_locator(NullLocator())
     a.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}" if v >= 1 else f"1/{round(1 / v)}"))
-    a.set_xlim(0.09, 4.0)
+    cs = [r["median"] for r in rows if r["pset"] == "c" and r["param"] == "c"]
+    a.set_xlim(min(0.09, 0.8 * min(cs)), max(4.0, 1.25 * max(cs)))   # no point outside the axes
     a.set_xlabel("calibrated stiffness factor $c$")
     a.set_title("Calibrated stiffness", pad=12)
     a.plot([], [], "o", ms=2.6, mec="0.3", mfc="white", label="data 5 to 30 mmHg")
@@ -413,7 +418,7 @@ def fig_lv_inference(wall="A"):
     handles, labels = a.get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=2, bbox_to_anchor=(0.3, 0.0))
     fig.tight_layout(rect=(0, 0.07, 1, 1), w_pad=3.0)
-    return fig, save(fig, "lv_inference")
+    return fig, save(fig, "lv_inference" + ("" if wall == "A" else "_" + wall))
 
 
 # --- tier 4 -----------------------------------------------------------------
@@ -739,7 +744,8 @@ def fig_biv(wall="A"):
 
 FIGURES_BY_GROUP = {
     "tier1": [fig_sphere_verification, fig_land_p2],   # verification against 3D
-    "tier2": [fig_lv_forward, fig_lv_inference, fig_biv],  # idealized left ventricles and BiV heart
+    "tier2": [fig_lv_forward, fig_lv_inference, fig_biv,  # idealized left ventricles and BiV heart
+              lambda: fig_lv_forward(wall="B"), lambda: fig_lv_inference(wall="B")],
     "tier3": [],              # patient-specific ventricles
     "tier4": [fig_phantoms, fig_published],  # experiments
 }

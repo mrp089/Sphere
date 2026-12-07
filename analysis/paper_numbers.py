@@ -1,14 +1,16 @@
 """Every number the manuscript quotes from the results, computed from
 results/ and written as LaTeX:
 
-    python analysis/paper_numbers.py [--check]
+    python analysis/paper_numbers.py [--check] [--draft]
 
 writes manuscript/numbers.tex, which defines \\R{key} for each key below
 (the text uses \\R{t1.err.h4} and so on; an unknown key prints ??key in
 bold), and results/summary/numbers.csv with the unrounded values. Keys
 whose data are not there yet (runs still pending) are left out, so their
-\\R prints ??. --check lists the keys the manuscript uses that are not
-defined.
+\\R prints ??. A wall of tier 2 counts only once all 18 of its ventricles
+are in; --draft takes such a wall from the ventricles that are in and
+typesets its numbers in red, for drafting the text while runs are pending.
+--check lists the keys the manuscript uses that are not defined.
 """
 import argparse
 import csv
@@ -27,6 +29,8 @@ RES = os.path.join(ROOT, "results")
 MECH = ("thin_sphere", "thin_cylinder", "thick_sphere", "one_fiber", "thick_cylinder", "circadapt")
 
 VALUES = {}   # key -> (text, unrounded value)
+DRAFT = False          # --draft: also the walls whose runs are not all in, their numbers in red
+PROVISIONAL = set()    # key prefixes of those walls
 
 
 def put(key, value, text):
@@ -34,6 +38,8 @@ def put(key, value, text):
         raise ValueError(key)
     if not np.isfinite(float(value)):   # a nan in the text means a failed or missing computation
         raise ValueError(f"{key} = {value}")
+    if any(key.startswith(p) for p in PROVISIONAL):
+        text = r"\textcolor{red}{" + text + "}"
     VALUES[key] = (text, value)
 
 
@@ -182,18 +188,23 @@ def materials():
 
 # --- tier 2 -------------------------------------------------------------------
 
+FWD = {}   # wall -> {(aspect, wall ratio, base, model): error of the filling volume at 30 mmHg}
+
+
 def tier2_forward():
     rows = read_csv(os.path.join(RES, "tier2", "forward.csv"))
     for wall in ("A", "B"):
         w = [r for r in rows if r["wall"] == wall]
-        cases = sorted({r["case"] for r in w})
-        complete = len(cases) == 18 and all(
-            any(r["case"] == c and r["model"] == "thin_sphere" and r["P_mmHg"] == 30.0 and np.isfinite(r["err_dV"])
-                for r in w) for c in cases)
-        count(f"t2.{wall}.ncases", len(cases))
-        if not complete:
-            print(f"tier 2 wall {wall}: {len(cases)} cases, not all at 30 mmHg; its numbers are left out")
-            continue
+        done = sorted({r["case"] for r in w if r["model"] == "thin_sphere" and r["P_mmHg"] == 30.0
+                       and np.isfinite(r["err_dV"])})
+        if len(done) < 18:
+            if not (DRAFT and done):
+                print(f"tier 2 wall {wall}: {len(done)} of 18 cases at 30 mmHg; its numbers are left out")
+                continue
+            print(f"DRAFT: tier 2 wall {wall} from {len(done)} of 18 cases (numbers in red)")
+            PROVISIONAL.add(f"t2.{wall}.")
+            w = [r for r in w if r["case"] in done]
+        count(f"t2.{wall}.ncases", len(done))
         at = lambda m, base=None, P=30.0: [r for r in w if r["model"] == m and r["P_mmHg"] == P  # noqa: E731
                                            and (base is None or r["base"] == base)]
         for base in ("fixed", "sliding"):
@@ -235,7 +246,7 @@ def tier2_forward():
         for m in MECH:
             fx = {(r["aspect"], r["x"]): r["err_dV"] for r in at(m, "fixed")}
             sl = {(r["aspect"], r["x"]): r["err_dV"] for r in at(m, "sliding")}
-            d = [fx[k] - sl[k] for k in fx]
+            d = [fx[k] - sl[k] for k in fx if k in sl]
             shifts.append(np.median(d))
             lows.append(min(d))
         assert min(lows) > 0.0      # a sliding base lowers every model's error in every geometry
@@ -261,6 +272,36 @@ def tier2_forward():
             assert npos[("thick_sphere", "fixed")] == npos[("thick_cylinder", "fixed")] == 9
             assert npos[("thick_sphere", "sliding")] == 0 and npos[("thick_cylinder", "sliding")] == 9
             assert n_sph == n_cyl == len(cases)
+        # the two thin models in every ventricle, and each thick model's change with the wall ratio
+        pct(f"t2.{wall}.thingap.max", max(abs(e[(c, "thin_cylinder")] - e[(c, "thin_sphere")]) for c in cases), 1)
+        for m in ("thick_cylinder", "thick_sphere"):
+            sp = [max(v) - min(v) for base in ("fixed", "sliding") for a in (1.5, 2.0, 2.5)
+                  for v in [[r["err_dV"] for r in at(m, base) if r["aspect"] == a]] if len(v) > 1]
+            pct(f"t2.{wall}.{m.replace('_', '')}.xspread", max(sp), 1)
+        FWD[wall] = {(r["aspect"], r["x"], r["base"], r["model"]): r["err_dV"] for r in w
+                     if r["P_mmHg"] == 30.0 and r["model"] in MECH}
+        if wall == "B":
+            # results and discussion, in words: the thick sphere is again the best by its worst case,
+            # with an error above 10 %; the thin cylinder is as stiff as the thin sphere (unlike wall A);
+            # the error of the thick cylinder grows with the wall ratio in every shape and base
+            assert min(worst, key=worst.get) == "thick_sphere" and min(worst.values()) > 0.10
+            assert VALUES["t2.B.thingap.max"][1] < 3.0 < 10.0 < VALUES["t2.A.thingap.max"][1]
+            for base in ("fixed", "sliding"):
+                for a in (1.5, 2.0, 2.5):
+                    v = sorted((r["x"], r["err_dV"]) for r in at("thick_cylinder", base) if r["aspect"] == a)
+                    assert all(v[i][1] < v[i + 1][1] for i in range(len(v) - 1)), (base, a)
+            assert VALUES["t2.B.thickcylinder.xspread"][1] == VALUES["t2.B.thick.xspread"][1]
+    # with the fibers, the spherical models change little and the cylinders much (same ventricle)
+    if "A" in FWD and "B" in FWD:
+        if any(p.startswith("t2.B.") for p in PROVISIONAL):
+            PROVISIONAL.add("t2.AB.")
+        common = set(FWD["A"]) & set(FWD["B"])
+        d = {m: max(abs(FWD["B"][k] - FWD["A"][k]) for k in common if k[3] == m) for m in MECH}
+        pct("t2.AB.sphere.dmax", max(d[m] for m in ("thin_sphere", "one_fiber", "circadapt", "thick_sphere")), 0)
+        pct("t2.AB.thincylinder.dmax", d["thin_cylinder"], 0)
+        pct("t2.AB.thickcylinder.dmax", d["thick_cylinder"], 0)
+        assert max(d[m] for m in ("thin_sphere", "one_fiber", "circadapt", "thick_sphere")) \
+            < min(d["thin_cylinder"], d["thick_cylinder"])
 
 
 # --- tier 2: calibration ----------------------------------------------------------
@@ -288,6 +329,7 @@ def tier2_inference():
     def inside(r):
         return r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"]
 
+    DONE = {}
     for wall in ("A", "B"):
         w = [r for r in rows if r["wall"] == wall]
         cases = sorted({r["case"] for r in w})
@@ -298,6 +340,12 @@ def tier2_inference():
         if not cases or len(tasks) != n_expected:
             print(f"tier 2 calibration wall {wall}: {len(tasks)} of {n_expected} tasks; left out")
             continue
+        if len(cases) < 18:
+            if not DRAFT:
+                print(f"tier 2 calibration wall {wall}: {len(cases)} of 18 cases; left out")
+                continue
+            print(f"DRAFT: tier 2 calibration wall {wall} from {len(cases)} of 18 cases (numbers in red)")
+            PROVISIONAL.add(f"t2inf.{wall}.")
         count(f"t2inf.{wall}.ncases", len(cases))
         count(f"t2inf.{wall}.ntasks", len(tasks))
         reps = sorted({k[4] for k in tasks})
@@ -457,6 +505,14 @@ def tier2_inference():
                 med = {b: VALUES[f"t2inf.A.c.{m.replace('_', '')}.{b}.med"][1] for b in ("fixed", "sliding")}
                 fw = {b: np.median([e[(cs, m)] for cs in cases if cs.endswith("_" + b)]) for b in med}
                 assert all(np.sign(np.log(med[b])) == np.sign(fw[b]) for b in med), m
+        if wall == "B":
+            # claims in words in the results (wall B): no credible interval of c from the full design
+            # contains the truth; the thick sphere has the highest evidence most often; the evidence
+            # flags the thin cylinder with wall B and not with wall A
+            assert VALUES["t2inf.B.c.cov.max"][1] == 0.0
+            nb = {m: VALUES[f"t2inf.B.best.{m.replace('_', '')}"][1] for m in models}
+            assert max(nb, key=nb.get) == "thick_sphere"
+            assert VALUES["t2inf.B.dz.thincylinder"][1] > 5.0 > 2.0 > VALUES["t2inf.A.dz.thincylinder"][1]
         # cost: wall time per model evaluation and per posterior (one process per task)
         for m in models:
             t = [r for k, r in tasks.items() if k[1] == m]
@@ -474,6 +530,16 @@ def tier2_inference():
             msd = {m: VALUES[f"t2inf.A.ms.{m.replace('_', '')}"][1] for m in MECH}
             assert min(msd, key=msd.get) == "circadapt" and max(msd, key=msd.get) == "thick_cylinder"
             assert VALUES["t2inf.A.predfail"][1] == 0
+        DONE[wall] = list(tasks.values())
+    # over all calibrations of tier 2 (both walls): evaluations per posterior; none failed to predict
+    if set(DONE) == {"A", "B"}:
+        if any(p.startswith("t2inf.") for p in PROVISIONAL):
+            PROVISIONAL.add("t2inf.AB.")
+        ev = [r["n_evals"] for t in DONE.values() for r in t]
+        put("t2inf.AB.evals.lo", min(ev), f"{int(min(ev)):,}".replace(",", r"\,"))
+        put("t2inf.AB.evals.hi", max(ev), f"{int(max(ev)):,}".replace(",", r"\,"))
+        count("t2inf.AB.ntasks", sum(len(t) for t in DONE.values()))
+        assert sum(int(r["pred_fail"]) for t in DONE.values() for r in t) == 0
 
 
 # --- tier 3: biventricular hearts ---------------------------------------------
@@ -787,7 +853,8 @@ def tier4():
 # --- output -------------------------------------------------------------------
 
 def write():
-    lines = ["% Written by analysis/paper_numbers.py from results/; do not edit.",
+    lines = ["% Written by analysis/paper_numbers.py from results/; do not edit."
+             + (" DRAFT: numbers in red are provisional." if PROVISIONAL else ""),
              r"\makeatletter",
              r"\providecommand{\R}[1]{\ifcsname R@#1\endcsname\csname R@#1\endcsname"
              r"\else\textbf{??#1}\fi}"]
@@ -802,7 +869,8 @@ def write():
         w.writerow(["key", "text", "value"])
         for k in sorted(VALUES):
             w.writerow([k, VALUES[k][0], VALUES[k][1]])
-    print(f"wrote manuscript/numbers.tex ({len(VALUES)} numbers)")
+    print(f"wrote manuscript/numbers.tex ({len(VALUES)} numbers)"
+          + (f"; DRAFT, provisional: {', '.join(sorted(PROVISIONAL))}" if PROVISIONAL else ""))
 
 
 def check():
@@ -817,7 +885,10 @@ def check():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--draft", action="store_true")
     a = ap.parse_args()
+    global DRAFT
+    DRAFT = a.draft
     materials()
     smallstrain()
     tier1()
