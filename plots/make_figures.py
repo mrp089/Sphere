@@ -323,7 +323,7 @@ def read_tier2_inference():
     return rows
 
 
-def fig_lv_inference():
+def fig_lv_inference(wall="A"):
     """Tier 2, calibration to synthetic 3D data. a, calibrated stiffness
     factor c (posterior median; truth 1) from the full (open) and low
     (filled) designs, with the coverage of the truth by the 95 % interval;
@@ -331,6 +331,9 @@ def fig_lv_inference():
     design, with its coverage; c, log evidence of the one-parameter fits
     below the best model of each ventricle and noise realization."""
     rows = read_tier2_inference()
+    if not rows:
+        return None
+    rows = [r for r in rows if r["wall"] == wall]
     if not rows:
         return None
     fig, (a, b, c) = plt.subplots(1, 3, figsize=(FULL, 3.0), sharey=True,

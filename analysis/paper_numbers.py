@@ -216,6 +216,82 @@ def tier2_forward():
             assert n_sph == n_cyl == len(cases)
 
 
+# --- tier 2: calibration ----------------------------------------------------------
+
+def tier2_inference():
+    """Calibration of the reduced models to noisy 3D data (results/tier2/
+    inference.csv; one row per task and parameter)."""
+    rows = read_csv(os.path.join(RES, "tier2", "inference.csv"))
+    if not rows:
+        return
+    models = ("edpvr",) + MECH
+    for wall in ("A", "B"):
+        w = [r for r in rows if r["wall"] == wall]
+        cases = sorted({r["case"] for r in w})
+        tasks = {}
+        for r in w:
+            tasks.setdefault((r["case"], r["model"], r["pset"], r["design"], int(r["rep"])), r)
+        n_expected = len(cases) * (len(MECH) * 2 * 2 * 3 + 2 * 3)
+        if not cases or len(tasks) != n_expected:
+            print(f"tier 2 calibration wall {wall}: {len(tasks)} of {n_expected} tasks; left out")
+            continue
+        count(f"t2inf.{wall}.ncases", len(cases))
+        count(f"t2inf.{wall}.ntasks", len(tasks))
+        reps = sorted({k[4] for k in tasks})
+        count(f"t2inf.{wall}.nreps", len(reps))
+        cov_frac = []
+        for m in MECH:
+            tag = m.replace("_", "")
+            for design in ("full", "low"):
+                sel = [r for r in w if r["model"] == m and r["pset"] == "c" and r["design"] == design
+                       and r["param"] == "c"]
+                num(f"t2inf.{wall}.c.{tag}.{design}.med", float(np.median([r["median"] for r in sel])), 2)
+                n_in = sum(1 for r in sel if str(r["covers"]) in ("True", "1", "1.0"))
+                count(f"t2inf.{wall}.c.{tag}.{design}.cov", n_in)
+                count(f"t2inf.{wall}.c.{design}.n", len(sel))
+                if design == "full":
+                    cov_frac.append(n_in / len(sel))
+                    for base in ("fixed", "sliding"):
+                        v = [r["median"] for r in sel if r["base"] == base]
+                        num(f"t2inf.{wall}.c.{tag}.{base}.med", float(np.median(v)), 2)
+            ck = [r for r in w if r["model"] == m and r["pset"] == "ck" and r["design"] == "full"]
+            for k in ("c", "k"):
+                v = [r for r in ck if r["param"] == k]
+                num(f"t2inf.{wall}.ck.{tag}.{k}.med", float(np.median([r["median"] for r in v])), 2)
+                count(f"t2inf.{wall}.ck.{tag}.{k}.cov", sum(1 for r in v if str(r["covers"]) in ("True", "1", "1.0")))
+        pct(f"t2inf.{wall}.c.cov.max", max(cov_frac), 0)
+        # volume at 30 mmHg predicted from the data up to 15 mmHg (one-parameter fits; EDPVR: A, beta)
+        for m in models:
+            tag = m.replace("_", "")
+            ps = "ab" if m == "edpvr" else "c"
+            t = [r for k, r in tasks.items() if k[1] == m and k[2] == ps and k[3] == "low"]
+            err = [r["V30_pred_median_mL"] / r["V30_3D_mL"] - 1.0 for r in t]
+            pct(f"t2inf.{wall}.V30.{tag}.med", float(np.median(err)), 1, True)
+            pct(f"t2inf.{wall}.V30.{tag}.maxabs", max(abs(e) for e in err), 1)
+            count(f"t2inf.{wall}.V30.{tag}.cov",
+                  sum(1 for r in t if r["V30_pred_q025_mL"] <= r["V30_3D_mL"] <= r["V30_pred_q975_mL"]))
+            count(f"t2inf.{wall}.V30.n", len(t))
+        # evidence of the full-design fits (one parameter; EDPVR two)
+        full = {k: r for k, r in tasks.items() if k[3] == "full" and k[2] in ("c", "ab")}
+        best = {}
+        for k, r in full.items():
+            best[(k[0], k[4])] = max(best.get((k[0], k[4]), -np.inf), r["logZ"])
+        for m in models:
+            count(f"t2inf.{wall}.best.{m.replace('_', '')}",
+                  sum(1 for k, r in full.items() if k[1] == m and r["logZ"] == best[(k[0], k[4])]))
+        count(f"t2inf.{wall}.best.n", len(best))
+        # cost: wall time per model evaluation and per posterior (one process per task)
+        for m in models:
+            t = [r for k, r in tasks.items() if k[1] == m]
+            ms = float(np.median([1e3 * r["seconds"] / r["n_evals"] for r in t]))
+            num(f"t2inf.{wall}.ms.{m.replace('_', '')}", ms, 2 if ms < 1 else 1)
+            sec = float(np.median([r["seconds"] for r in t]))
+            num(f"t2inf.{wall}.sec.{m.replace('_', '')}", sec, 1 if sec < 10 else 0)
+            put(f"t2inf.{wall}.evals.{m.replace('_', '')}", float(np.median([r["n_evals"] for r in t])),
+                f"{int(round(float(np.median([r['n_evals'] for r in t])))):,}".replace(",", r"\,"))
+        count(f"t2inf.{wall}.predfail", sum(int(r["pred_fail"]) for r in tasks.values()))
+
+
 # --- tier 3: biventricular hearts ---------------------------------------------
 
 def tier3():
@@ -506,6 +582,7 @@ def main():
     materials()
     tier1()
     tier2_forward()
+    tier2_inference()
     meshes()
     cost()
     tier3()
