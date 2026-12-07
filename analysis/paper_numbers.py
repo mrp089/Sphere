@@ -512,10 +512,11 @@ def tier2_inference():
                 fw = {b: np.median([e[(cs, m)] for cs in cases if cs.endswith("_" + b)]) for b in med}
                 assert all(np.sign(np.log(med[b])) == np.sign(fw[b]) for b in med), m
         if wall == "B":
-            # claims in words in the results (wall B): no credible interval of c from the full design
-            # contains the truth; the thick sphere has the highest evidence most often; the evidence
-            # flags the thin cylinder with wall B and not with wall A
-            assert VALUES["t2inf.B.c.cov.max"][1] == 0.0
+            # claims in words in the results (wall B): of the credible intervals of c from the full
+            # design, only some of the thick cylinder contain the truth; the thick sphere has the
+            # highest evidence most often; the evidence flags the thin cylinder with wall B and not A
+            cb = {m: VALUES[f"t2inf.B.c.{m.replace('_', '')}.full.cov"][1] for m in MECH}
+            assert cb["thick_cylinder"] >= 1 and all(cb[m] == 0 for m in MECH if m != "thick_cylinder")
             nb = {m: VALUES[f"t2inf.B.best.{m.replace('_', '')}"][1] for m in models}
             assert max(nb, key=nb.get) == "thick_sphere"
             assert VALUES["t2inf.B.dz.thincylinder"][1] > 5.0 > 2.0 > VALUES["t2inf.A.dz.thincylinder"][1]
