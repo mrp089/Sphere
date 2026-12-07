@@ -11,7 +11,12 @@ def solver_xml(case):
     symmetry {face: direction}, base {face: direction}, newton_tol, ls)."""
     m = case["material"]
     nu = 0.5     # exactly incompressible: no volumetric penalty
-    if m.get("type", "HolzapfelOgden") == "Guccione":
+    if m.get("type") == "neoHookean":
+        # isochoric neo-Hookean W = G/2 (I1bar - 3), the incompressible
+        # neo-Hookean solid of FEBio (silicone phantoms)
+        mu = m["G"]
+        model = '   <Constitutive_model type="nHK"> </Constitutive_model>\n'
+    elif m.get("type", "HolzapfelOgden") == "Guccione":
         # W = C/2 (exp(Q) - 1): small-strain shear modulus C/2 for bf = bt = bfs = 1
         mu = 0.5 * m["c"]
         model = ('   <Constitutive_model type="Guccione">\n'
@@ -309,6 +314,27 @@ def biv_fibers(mesh, alpha_endo=60.0, alpha_epi=-60.0):
         f[sel] = np.cos(a)[:, None] * e_c + np.sin(a)[:, None] * e_l
         n[sel] = e_n
     return {"fiber": f, "sheet": n}
+
+
+def write_phantom_case(case_dir, mesh, material, P_lv, P_rv, dirichlet, n_steps=80, T=20.0, density=1.0,
+                       newton_tol=1e-7, ls=None):
+    """Inflation of a silicone phantom (fem.febio): linear pressure ramps to
+    P_lv on the face LVpressure and P_rv on RVpressure, the fixed faces of the
+    FEBio model as Dirichlet conditions {face: "(x, y, z)"}; isotropic wall,
+    no fibers."""
+    os.makedirs(case_dir, exist_ok=True)
+    faces = write_mesh(mesh, os.path.join(case_dir, "mesh"))
+    pressures = {}
+    for face, P in (("LVpressure", P_lv), ("RVpressure", P_rv)):
+        dat = f"{face}.dat"
+        with open(os.path.join(case_dir, dat), "w") as f:
+            f.write(f"2 1\n0.0 0.0\n{T:.17g} {P:.17g}\n")
+        pressures[face] = dat
+    case = dict(faces=faces, fiber_files=[], material=material, n_steps=n_steps, dt=T / n_steps,
+                density=density, dirichlet=dirichlet, newton_tol=newton_tol, ls=ls or DEFAULT_LS,
+                taylor_hood=mesh["order"] == 2, robin={}, pressures=pressures)
+    write_solver(case_dir, case)
+    return case
 
 
 def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60.0, -60.0),

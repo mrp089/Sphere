@@ -85,6 +85,19 @@ def patient(name, heart, wall, n_steps=80):
                 P_rv_max=P_MAX / 3.0, P_max=P_MAX, n_steps=n_steps, T=20.0)
 
 
+# silicone phantoms of Kolawole et al. (2023): folder of each in the data archive
+PHANTOMS = {"Mg1_s1": "TR13122v2_20%184", "Mg1_s2": "TR13122v2_25%184", "Mg1_s3": "TR13122v2_30%184",
+            "Mg2_s1": "TR13121v3_20%184"}
+
+
+def phantom(label, n_steps=80):
+    """FEBio model of one phantom (geometry, incompressible neo-Hookean wall,
+    fixed faces) inflated to 1.5 times the pressures of its final load state."""
+    return dict(name=f"t4_phantom_{label}", tier=4, kind="phantom", folder=PHANTOMS[label],
+                phantom=label.replace("_", ","), material={"type": "neoHookean"}, pressure_factor=1.5,
+                n_steps=n_steps, T=20.0)
+
+
 def scaled(material, c=1.0, k=1.0):
     """The wall law with all stiffnesses times c and all exponents times k
     (as rom/inference.py scales the reduced models)."""
@@ -224,6 +237,9 @@ def specs():
         for wall in ("A", "B"):
             # FSILS's GMRES stalls or diverges on the imaged hearts: PETSc
             out.append(dict(patient(f"t3_{heart}_{wall}", heart, wall), ls=PETSC_VARIANTS["pfs4"]))
+    # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
+    for label in PHANTOMS:
+        out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))
     # UQ study: the fixed-base ventricles and the hearts with scaled exponents, and the c check
     for b in [s for s in out if s["name"].startswith("t2_lv_") and s["base"] == "fixed"]:
         for n in UQ_N_LV:

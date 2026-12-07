@@ -88,6 +88,26 @@ def build(spec, case_dir, data=None):
         b = mesh["measures"]
         info = dict(factor=1.0, origin=None, V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b, endo="lv_endo",
                     P_max=spec["P_lv_max"], capped=True)
+    elif spec["kind"] == "phantom":
+        # silicone phantom of Kolawole et al. (2023) from its FEBio model in the
+        # data archive (--data or $PHANTOM_DATA: kolawole23.zip); the pressures
+        # of the model's final load state times pressure_factor, so that the
+        # curve passes the measured volumes; the shear modulus of the model
+        # unless the spec gives one (the pressure scales with it exactly)
+        import zipfile
+        from cases import write_phantom_case
+        from febio import phantom_mesh, read_feb
+        with zipfile.ZipFile(data or os.environ.get("PHANTOM_DATA", "kolawole23.zip")) as z:
+            feb = read_feb(z.read(f"{spec['folder']}/FEBio_models/model.feb").decode("utf-8", "replace"))
+        mesh = phantom_mesh(feb)
+        G = spec["material"].get("G") or feb["material"]["G"]
+        f = spec.get("pressure_factor", 1.5)
+        P = {face: f * p * float(np.max(feb["curves"][lc][1])) for face, (p, lc) in feb["loads"].items()}
+        dirichlet = {face: "(%d, %d, %d)" % tuple(int(d in dofs) for d in "xyz") for face, dofs in feb["fixed"].items()}
+        write_phantom_case(case_dir, mesh, {"type": "neoHookean", "G": G}, P["LVpressure"], P["RVpressure"],
+                           dirichlet, **kw)
+        info = dict(phantom=True, V0=None, Vw=None, G=G, P_lv_max=P["LVpressure"],
+                    P_rv_max=P["RVpressure"], fixed=dirichlet, kappa_feb=feb["material"]["k"])
     else:
         raise ValueError(spec["kind"])
     return mesh, info
@@ -197,7 +217,26 @@ def main():
         if k in info:
             meta[k] = info[k]
     rows = []
-    if files and "biv" in info:
+    if files and info.get("phantom"):
+        # cavities enclosed by the capped surfaces LVendo and RVendo, as in FEBio
+        lv0, VL = (np.abs(v) for v in capped_volumes(case_dir, ["mesh-surfaces/LVendo.vtu"]))
+        rv0, VR = (np.abs(v) for v in capped_volumes(case_dir, ["mesh-surfaces/RVendo.vtu"]))
+        meta.update(V0=float(lv0), V0_mesh=float(lv0), V0_rv_mesh=float(rv0), G=info["G"],
+                    P_lv_max=info["P_lv_max"], P_rv_max=info["P_rv_max"], fixed=info["fixed"],
+                    kappa_feb=info["kappa_feb"])
+        rows.append(dict(step=0, t=0.0, P=0.0, V=lv0, P_rv=0.0, V_rv=rv0))
+        for k in range(len(VL)):
+            t = (k + 1) * T / n_steps
+            rows.append(dict(step=k + 1, t=t, P=info["P_lv_max"] * t / T, V=VL[k],
+                             P_rv=info["P_rv_max"] * t / T, V_rv=VR[k]))
+        with open(os.path.join(case_dir, "pv.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        if not a.keep_all:
+            for p in files[:-1]:
+                os.remove(p)
+    elif files and "biv" in info:
         if info.get("capped"):
             # cavities closed by fans over their rims; the wall is enclosed by all faces
             lv0, VL = (-v for v in capped_volumes(case_dir, ["mesh-surfaces/lv_endo.vtu"]))
