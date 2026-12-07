@@ -28,6 +28,12 @@ What is sent:
   * a hash of the spec and a hash of the columns t, P and P_rv (7 significant
     digits of every value).
 
+Given the results_<tag>.tar.gz of a job (which hold run.log) in place of its
+pvmeta_<tag>.tar.xz, pack recomputes the Newton report of every run from its
+log with newton_report of hpc/run_case.py and the converged flag from it
+(meta["newton_recomputed"] = True): runs made with an older parser carry its
+report otherwise. A case found in several archives is taken from the last.
+
 What is not sent and is rebuilt on unpack: the spec, from hpc/make_specs.py
 of the checked-out code, accepted only if its hash matches; and the columns t,
 P and P_rv, computed as hpc/run_case.py computed them (the linear ramp for
@@ -143,16 +149,37 @@ def _unflatten(flat):
     return out
 
 
+def _renewton(meta, log_text):
+    """Newton report and converged flag of a run from its log, as hpc/run_case.py
+    makes them (the tolerance as solver.xml states it)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from run_case import newton_report
+    fd, path = tempfile.mkstemp(suffix=".log")
+    with os.fdopen(fd, "w") as fh:
+        fh.write(log_text)
+    nr = newton_report(path, float(f"{meta['spec'].get('newton_tol', 1e-7):.3g}"))
+    os.remove(path)
+    meta["newton"] = nr
+    meta["converged"] = bool(meta["complete"] and nr["unconverged"] == 0 and nr["nonfinite"] == 0
+                             and nr["linear_nan"] == 0 and nr["residual_growth"] == 0 and meta["pv_finite"])
+    meta["newton_recomputed"] = True
+
+
 def pack(out, tar_paths, drop=(), coarse=None):
     runs, series, spec_sha, pt_sha, metas = [], [], [], [], []
     stream = bytearray()
     found = {}
     for tp in tar_paths:
+        here = {}
         with tarfile.open(tp) as t:
             for m in t.getmembers():
                 parts = m.name.split("/")
-                if m.isfile() and len(parts) >= 3 and parts[-1] in ("pv.csv", "meta.json"):
-                    found.setdefault(parts[-2], {})[parts[-1]] = t.extractfile(m).read().decode()
+                if m.isfile() and len(parts) >= 3 and parts[-1] in ("pv.csv", "meta.json", "run.log"):
+                    here.setdefault(parts[-2], {})[parts[-1]] = t.extractfile(m).read().decode(errors="replace")
+        for case, f in here.items():
+            if case in found:
+                print(f"{case}: taken from {os.path.basename(tp)}, not an earlier archive", file=sys.stderr)
+            found[case] = f
     for case in sorted(found):
         f = found[case]
         if "pv.csv" not in f or "meta.json" not in f:
@@ -160,6 +187,8 @@ def pack(out, tar_paths, drop=(), coarse=None):
             continue
         rows = list(csv.DictReader(io.StringIO(f["pv.csv"])))
         meta = json.loads(f["meta.json"])
+        if "run.log" in f:
+            _renewton(meta, f["run.log"])
         known = {"step", "t", "P", "P_rv"} | set(CODING)
         assert set(rows[0]) <= known, (case, list(rows[0]))
         cols = [c for c in rows[0] if c not in drop]

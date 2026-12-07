@@ -128,11 +128,15 @@ def apex_positions(case_dir, info):
 
 
 def newton_report(log_path, tol, min_iter=2):
-    """Newton convergence of every load step from the solver log. svMultiPhysics
-    accepts a step when the residual, relative to the run's first (Ri/R1) or
-    to the step's first (Ri/R0), is below tol after at least min_iter
-    iterations, and also when it runs out of iterations: those steps are the
-    unconverged ones."""
+    """Newton convergence of every load step from the solver log. Each Newton
+    line of svMultiPhysics gives the residual relative to the step's first
+    (first number) and relative to the run's first (second number;
+    Integrator.cpp, output.cpp). A step is accepted when either is below tol
+    after at least min_iter iterations, and also when it runs out of
+    iterations: those steps are the unconverged ones. residual_growth counts
+    Newton iterations whose residual exceeds the step's first a thousandfold
+    (the run's first residual is no reference: with the smooth ramp of the
+    imaged hearts it belongs to a nearly unloaded first step)."""
     import math
     import re
     # svMultiPhysics writes "!" in place of a bracket around a growing residual
@@ -156,7 +160,7 @@ def newton_report(log_path, tol, min_iter=2):
                 if m:
                     last[int(m.group(1))] = (int(m.group(2)), float(m.group(4)), float(m.group(5)))
                     # a Newton residual far above the step's first one: the solve blew up
-                    growth += not (float(m.group(5)) < 1e3)
+                    growth += not (float(m.group(4)) < 1e3)
                     if m.group(6) is not None:
                         ls_its.append(abs(int(m.group(6))))
     except OSError:
