@@ -772,6 +772,13 @@ def cost():
         num(f"cost.3d.{key}.max", max(t), 1)
         put(f"cost.3d.{key}.np", n, str(n))
         count(f"cost.3d.{key}.n", len(done))
+        if key == "t2lv":
+            # the cost text: the three thin-walled sliding-base ventricles with wall B took longest
+            order = sorted(done, key=lambda m: m["t_solve"])
+            slow, rest = order[-3:], order[:-3]
+            assert all(m["spec"]["name"].endswith("_x1_B_sliding") for m in slow), [m["spec"]["name"] for m in slow]
+            num("cost.3d.t2lv.slow.min", min(m["t_solve"] for m in slow) / 3600.0, 1)
+            num("cost.3d.t2lv.rest.max", max(m["t_solve"] for m in rest) / 3600.0, 1)
     # reduced models timed on one core of one processor (analysis/cost_rom.py, results/cost)
     rom = read_csv(os.path.join(RES, "cost", "rom_9655.csv"))
     ms = []
