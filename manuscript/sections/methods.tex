@@ -117,7 +117,23 @@ penalty, which leaves the divergence-free constraint on the velocity. The
 cavity pressure is applied as a follower load on the endocardium and raised
 linearly in time from zero to its maximum in 80 steps of a slow ramp, with a
 negligible density and the generalized-$\alpha$ integrator ($\rho_\infty =
-0.05$); Newton's method stops at a relative residual of $10^{-7}$. Because the
+0.05$); Newton's method stops at a relative residual of $10^{-7}$. The linear
+systems of tiers 1 and 2 are solved by the GMRES method of svMultiPhysics with
+300 Krylov vectors to a relative residual of $10^{-10}$. Those of the imaged
+hearts, the phantoms and the uncertainty study (\cref{sec:uq}) are solved with
+PETSc \cite{balay97}: flexible GMRES, restarted every 200 iterations, to a
+relative residual of $10^{-4}$, preconditioned by the upper block-triangular
+factor of the velocity--pressure system with the diagonal (SIMPLE)
+approximation of its Schur complement, one V-cycle of BoomerAMG
+\cite{henson02} with the settings of Liu and Marsden \cite{liu19} on the
+velocity block, and Jacobi on the Schur complement. On two idealized
+ventricles, a thick-walled one and the thin-walled one of aspect 2.5 with wall
+B, which took GMRES \R{fem.fsils.hours.x1B}\,h, the two solvers give the same
+volumes to \R{fem.petsc.dV.max}\,\% of the filling, and PETSc takes
+\R{fem.petsc.speedup.min} to \R{fem.petsc.speedup.max} times less processor
+time. Every load step of the \R{fem.petsc.nruns} PETSc runs
+reaches the Newton tolerance, in at most \R{fem.petsc.newton.max} iterations.
+Because the
 formulation constrains the divergence of the velocity rather than the volume
 ratio, the wall volume drifts with an error of second order in the step size:
 with 80 steps it changes by at most \R{t1.drift.n80}\,\% at $\Vw/V_0 = 2$ and
@@ -211,7 +227,13 @@ direction between the nearest points of the inner and outer surface of the
 wall. Our rule replaces the published
 fiber fields so that the patients differ from the idealized ventricles in
 shape alone. Each heart is inflated with both cavity pressures, the right
-one a third of the left, with walls A and B and the base fixed. The imaged
+one a third of the left, with walls A and B and the base fixed. Fixed only at
+the rings of the valves, the unstressed hearts are so compliant that Newton's
+method diverges in the first step of the linear ramp. Their pressures
+therefore follow the smooth ramp $P_{\max}\,r(t/T')/r(T/T')$ with
+$r(s) = s - \sin(2\pi s)/(2\pi)$ and $T'$ one percent longer than the
+loading time $T$, in 80 steps, whose first steps are of the order of
+$10^{-2}$\,Pa and which rises at most twice as fast as the linear ramp. The imaged
 geometry is the unloaded reference of both the 3D and the reduced models,
 which keeps the comparison consistent without an inverse unloading step
 \cite{marx22}. To place each heart in the family of tier 2, we give it an
@@ -238,7 +260,12 @@ ventricles with known unloaded volume and wall mass
 \cite{glantz75,klotz06,nikolic88,spotnitz66,mcculloch89,maynewman94}, 70
 curves in all, test the models on real hearts, without an independent
 stiffness. \Cref{fig:geometry}a places the phantoms, and the published
-hearts whose wall mass is reported, against the idealized ventricles.
+hearts whose wall mass is reported, against the idealized ventricles. We
+also model each phantom in 3D from the FEBio model of Kolawole et al.: their
+mesh of quadratic tetrahedra and fixed faces, an exactly incompressible
+neo-Hookean wall, and both cavities loaded together as in their load curves,
+which follow the measured left ventricular pressure, up to 1.5 times the
+pressures of the last load state.
 
 \begin{figure}[tbp]
 \centering
@@ -345,6 +372,50 @@ its bias relative to the truth, the coverage of the truth by the credible
 interval over the cases and noise realizations of a tier, the log evidence,
 the number of model evaluations, and the posterior predictive volume at
 30\,mmHg, which for the low design is an extrapolation beyond the data.
+
+\subsection{Correcting a reduced model with one 3D simulation}
+\label{sec:uq}
+
+The forward errors of tier 2 bias the stiffness that a reduced model
+calibrates. A modeler who can afford one 3D simulation of the ventricle at
+hand can use it to correct the reduced model before the calibration, as
+Richter et al.\ did for zero-dimensional models of blood flow
+\cite{richter25}. Our training run is the 3D model at the reference
+parameters, $c = k = 1$, the run of tier 2 or 3. Each reduced model is fitted
+to this run by least squares in pressure in one of three ways: a factor $s_c$
+on its stiffness, so that it predicts $s_c\,c\,P(V; 1, k)$; an effective wall
+volume in place of $\Vw$; or factors on both parameters, $s_c$ and $s_k$. The
+uncorrected and the corrected models are then calibrated in $c$ and $k$ to
+synthetic data from 3D runs with other exponents.
+
+We compare their posteriors with that of the 3D model itself, which we
+compute exactly instead of sampling it. Because the 3D model is exactly
+incompressible and quasi-static, scaling all stiffnesses by $c$ scales the
+stress, and with it the pressure at every volume:
+$P_{3D}(V; c, k) = c\,P_{3D}(V; 1, k)$. The reduced models scale the same
+way. 3D runs on a grid of exponent factors, $k = 2^{n/6}$ with
+$n = -6, \dots, 6$ (from 0.5 to 2), therefore give the 3D pressure at any
+$(c, k)$ by interpolation in $n$, monotone and cubic in $\ln P$, and we
+evaluate all posteriors on one grid in $(\ln c, n)$ with spacings of 0.005
+and 0.05. A run with doubled stiffnesses reproduces the scaling to
+\R{fem.c2.err}\,\% of the filling volume, the size of the error of the time
+integration (\cref{sec:tier1}). The data come from the runs at $n = -3$ and
+$3$ ($k = 0.71$ and $1.41$) with $c = 1$ of the 18 fixed-base ventricles of
+tier 2, in the full design of tier 2 with three noise realizations and with
+its priors. The runs one and two steps stiffer than a test exponent
+($n = -2, -1, 4$ and 5) are loaded to 70 and 110\,mmHg in 120 steps, so that
+their curves reach the volumes of the data. The imaged hearts have runs at
+$n = 2, \dots, 5$ besides their run of tier 3, and data at $n = 3$; their
+posteriors are cut at $n = 0$. Each posterior is compared with the 3D
+posterior by the Hellinger distance between the joint distributions, by the
+medians of $c$ and $k$, and by whether the 95\,\% intervals cover the truth.
+
+For the phantoms, the correction meets measured data. The 3D model of each
+phantom (\cref{sec:experiments}) is run once. By the exact scaling, this run
+gives the 3D posterior of $c$ for the measured curve, and at the tensile
+modulus it corrects each reduced model by $s_c$ or by an effective wall
+volume; the neo-Hookean wall has no exponent to scale. Noise and priors are
+those of tier 4.
 
 \subsection{Computations}
 
