@@ -43,7 +43,7 @@ from cases import sphere_fibers, write_biv_case, write_case, write_lv_case  # no
 from meshes import (biv_geometry, biv_idealized, biv_measures, lv_ellipsoid, lv_volumes,  # noqa: E402
                     sphere_octant)
 from patient import biv_measures_patient, load as load_patient  # noqa: E402
-from post import applied_values, capped_volumes, cavity_volumes, result_files  # noqa: E402
+from post import applied_values, base_motion, capped_volumes, cavity_volumes, result_files  # noqa: E402
 from svmp_io import read_vtu_arrays  # noqa: E402
 
 
@@ -290,6 +290,14 @@ def main():
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
+        if moving_base:
+            # motion of the base at the last step before the first unconverged one
+            last = len(files) if nr["first_unconverged"] is None else nr["first_unconverged"] - 1
+            if last >= 1:
+                try:
+                    meta["base_motion"] = dict(step=last, **(base_motion(case_dir, files[last - 1]) or {}))
+                except Exception as e:   # the metrics must not cost the run its report
+                    meta["base_motion"] = dict(step=last, error=str(e)[:200])
         if not a.keep_all:
             for p in files[:-1]:
                 os.remove(p)

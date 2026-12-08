@@ -57,6 +57,46 @@ def read_face_conn(case_dir, face_path):
     return gid[conn.reshape(-1, n)]
 
 
+def base_motion(case_dir, result):
+    """Motion of the base of a biventricular run at one result file: the long
+    axis a runs from the apex (the epicardial node farthest from the centroid of
+    the base nodes) to that centroid. Returns base_dz, the mean displacement of
+    the base nodes along a; base_dperp, the length of their mean displacement
+    across a; apex_dz, that of the apex along a [m]; L_ratio, the apex-to-base
+    distance along a deformed over undeformed; and of the rotation that best maps
+    the base nodes onto their new positions (Kabsch), its components across a
+    (base_tilt_deg, a tilt of the base) and along a (base_spin_deg, a turn about
+    the long axis), in degrees, which include any uneven deformation of the base;
+    axis_tilt_deg, the angle between the apex-to-base line before and after.
+    None where not finite."""
+    base = np.unique(read_face_conn(case_dir, "mesh-surfaces/base.vtu"))
+    epi = np.unique(read_face_conn(case_dir, "mesh-surfaces/epi.vtu"))
+    d = read_vtu_arrays(result, ("Displacement",))
+    X, u = d["points"], d["Displacement"]
+    if not np.all(np.isfinite(u[base])):
+        return None
+    cb = X[base].mean(axis=0)
+    apex = epi[np.argmax(np.linalg.norm(X[epi] - cb, axis=1))]
+    a = (cb - X[apex]) / np.linalg.norm(cb - X[apex])
+    Y = X[base] + u[base]
+    ub = u[base].mean(axis=0)
+    P0, P1 = X[base] - cb, Y - Y.mean(axis=0)
+    U, _, Vt = np.linalg.svd(P1.T @ P0)
+    R = U @ np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))]) @ Vt
+    angle = np.arccos(np.clip((np.trace(R) - 1.0) / 2.0, -1.0, 1.0))
+    w = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    axis = w / np.linalg.norm(w) if np.linalg.norm(w) > 0 else a
+    L0 = (cb - X[apex]) @ a
+    L1 = (Y.mean(axis=0) - X[apex] - u[apex]) @ a
+    return dict(base_dz=float(ub @ a), base_dperp=float(np.linalg.norm(ub - (ub @ a) * a)),
+                apex_dz=float(u[apex] @ a), L_ratio=float(L1 / L0),
+                base_tilt_deg=float(np.degrees(angle) * np.linalg.norm(np.cross(axis, a))),
+                base_spin_deg=float(np.degrees(angle) * (axis @ a)),
+                axis_tilt_deg=float(np.degrees(np.arccos(np.clip(
+                    (Y.mean(axis=0) - X[apex] - u[apex]) @ a / np.linalg.norm(Y.mean(axis=0) - X[apex] - u[apex]),
+                    -1.0, 1.0)))))
+
+
 def cavity_volumes(case_dir, endo_path, factor=1.0, origin=(0.0, 0.0, 0.0)):
     """Cavity volume of every result step (x factor for symmetry sectors).
 
