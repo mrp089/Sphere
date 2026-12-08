@@ -1,52 +1,186 @@
-From 1743c3d358a8290631731f454235e3dea179bcbf Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Tue, 8 Dec 2026 00:36:14 -0500
-Subject: [PATCH] Energy-consistent base boundary condition for ustruct
+Energy-consistent base for ustruct (svMultiPhysics branch claude/energy-consistent-base,
+commits 1743c3d and 8349afe on SimVascular/svMultiPhysics main 7c8561a).
+Apply in the svMultiPhysics source folder: patch -p1 < 0001-energy-consistent-base.patch
 
-A Neumann boundary condition on the base of a ventricle whose traction
-p w |J F^{-T} N| v, v = int_endo J F^{-T} N dA / int_base w |J F^{-T} N| dA,
-balances the resultant of the pressure on the endocardium and does work
-p dV on the cavity closed by a flat cap (Regazzoni et al. 2022, J Comput
-Phys 457:111083; weights between the ventricles as in Piersanti et al.
-2022, Comput Methods Appl Mech Eng 391:114607). Optionally the traction
-p w |J F^{-T} N| (v + b x (x - xbar)) also balances the moment of the
-pressure on the endocardium, as a rigid cap would transmit it (xbar the
-weighted centroid of the base, b from the weighted moment of inertia).
-
-New parameters of Add_BC (Type Neu, ustruct, 3D):
-  Energy_consistent_base_face: the endocardial face of the cavity
-  Energy_consistent_base_moment: also balance the moment (default false)
-  Energy_consistent_base_weights_file_path: VTP of the base face with the
-    point array Weight (optional; uniform weights by default)
-
-The local part of the tangent is exact; the dependence of v, b and xbar on
-the displacement is not in the tangent. They are accelerated across the
-Newton iterations of a time step by Anderson's method (all bases of an
-equation together) and predicted at each new step by linear extrapolation
-in time; convergence is not declared while the applied values differ from
-those of the iterate (eqType::ecb_ok). SVMP_ECB_LOG=1 prints them.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01Nzvpp41spY8cdagUSfTjvW
----
- Code/Source/solver/ComMod.h                   |  21 ++
- Code/Source/solver/Integrator.cpp             |   2 +-
- Code/Source/solver/Parameters.cpp             |   6 +
- Code/Source/solver/Parameters.h               |   3 +
- Code/Source/solver/distribute.cpp             |   9 +
- Code/Source/solver/eq_assem.cpp               | 201 ++++++++++++
- Code/Source/solver/eq_assem.h                 |  17 ++
- .../physics/solid/include/solid/ustruct.h     |  19 ++
- .../solver/physics/solid/src/ustruct.cpp      |  80 +++++
- Code/Source/solver/read_files.cpp             |  60 +++-
- Code/Source/solver/set_bc.cpp                 | 289 +++++++++++++++++-
- 11 files changed, 704 insertions(+), 3 deletions(-)
-
+diff --git a/Code/Source/linear_solver/add_bc_mul.cpp b/Code/Source/linear_solver/add_bc_mul.cpp
+index f0fffab..539482b 100644
+--- a/Code/Source/linear_solver/add_bc_mul.cpp
++++ b/Code/Source/linear_solver/add_bc_mul.cpp
+@@ -129,4 +129,36 @@ void compute_coupled_face_norms(FSILS_lhsType &lhs, const int num_components) {
+     }
+   }
+ }
++void add_lowrank_mul(const FSILS_lhsType &lhs, const Array<double> &X, Array<double> &Y) {
++  const int nk = lhs.lowrank_U.size();
++  if (nk == 0) {
++    return;
++  }
++
++  Vector<double> S(nk);
++  for (int k = 0; k < nk; k++) {
++    const auto &V = lhs.lowrank_V[k];
++    const int nc = std::min(V.nrows(), X.nrows());
++    double s = 0.0;
++    for (int a = 0; a < lhs.mynNo; a++) {
++      for (int i = 0; i < nc; i++) {
++        s += V(i, a) * X(i, a);
++      }
++    }
++    S(k) = s;
++  }
++
++  bcast::fsils_bcast_v(nk, S, lhs.commu);
++
++  for (int k = 0; k < nk; k++) {
++    const auto &U = lhs.lowrank_U[k];
++    const int nc = std::min(U.nrows(), Y.nrows());
++    for (int a = 0; a < lhs.nNo; a++) {
++      for (int i = 0; i < nc; i++) {
++        Y(i, a) = Y(i, a) + U(i, a) * S(k);
++      }
++    }
++  }
++}
++
+ };
+diff --git a/Code/Source/linear_solver/add_bc_mul.h b/Code/Source/linear_solver/add_bc_mul.h
+index 981a220..874f90f 100644
+--- a/Code/Source/linear_solver/add_bc_mul.h
++++ b/Code/Source/linear_solver/add_bc_mul.h
+@@ -44,4 +44,9 @@ void add_bc_mul(const FSILS_lhsType& lhs, const BcopType op_Type, const Array<do
+ ///   norm, starting from the first.
+ void compute_coupled_face_norms(FSILS_lhsType& lhs, const int num_components);
+ 
++/// @brief Add the low-rank terms of the matrix to a matrix-vector product:
++/// Y += sum_k lowrank_U[k] (lowrank_V[k] . X), the scalar products over the
++/// nodes that this process owns, summed over the processes.
++void add_lowrank_mul(const FSILS_lhsType& lhs, const Array<double>& X, Array<double>& Y);
++
+ };
+diff --git a/Code/Source/linear_solver/fils_struct.hpp b/Code/Source/linear_solver/fils_struct.hpp
+index c23f27d..5d127ff 100644
+--- a/Code/Source/linear_solver/fils_struct.hpp
++++ b/Code/Source/linear_solver/fils_struct.hpp
+@@ -208,6 +208,15 @@ class FSILS_lhsType
+     std::vector<FSILS_cSType> cS;
+ 
+     std::vector<FSILS_faceType> face;
++
++    /// Low-rank terms U_k V_k^T of the matrix (dof x nNo each)       (IN)
++    ///
++    /// The caller gives them in its own node order, assembled (summed
++    /// over the processes at shared nodes); fsils_solve() maps them to
++    /// the order of the linear solver, scales them with the
++    /// preconditioner, applies them in the products of GMRES and clears
++    /// them.
++    std::vector<Array<double>> lowrank_U, lowrank_V;
+ };
+ 
+ class FSILS_subLsType 
+diff --git a/Code/Source/linear_solver/gmres.cpp b/Code/Source/linear_solver/gmres.cpp
+index 713d089..7aa5169 100644
+--- a/Code/Source/linear_solver/gmres.cpp
++++ b/Code/Source/linear_solver/gmres.cpp
+@@ -144,6 +144,7 @@ void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
+       spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof,  Val, X, u_slice);
+ 
+       add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, X, u_slice);
++      add_bc_mul::add_lowrank_mul(lhs, X, u_slice);
+ 
+       ls.itr = ls.itr + 1;
+       u.set_slice(0, R - u_slice);
+@@ -194,6 +195,7 @@ void gmres(fsi_linear_solver::FSILS_lhsType &lhs,
+       spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof,  Val, u_slice, u_slice_1);
+ 
+       add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, u_slice, u_slice_1);
++      add_bc_mul::add_lowrank_mul(lhs, u_slice, u_slice_1);
+ 
+       ls.itr = ls.itr + 1;
+ 
+@@ -505,6 +507,7 @@ void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
+     spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof,  Val, X, u_slice);
+ 
+     add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, X, u_slice);
++      add_bc_mul::add_lowrank_mul(lhs, X, u_slice);
+ 
+     u_slice = R - u_slice;
+ 
+@@ -538,6 +541,7 @@ void gmres_v(fsi_linear_solver::FSILS_lhsType& lhs, fsi_linear_solver::FSILS_sub
+       spar_mul::fsils_spar_mul_vv(lhs, lhs.rowPtr, lhs.colPtr, dof,  Val, u_slice, u_slice_1);
+ 
+       add_bc_mul::add_bc_mul(lhs, BcopType::BCOP_TYPE_ADD, u_slice, u_slice_1);
++      add_bc_mul::add_lowrank_mul(lhs, u_slice, u_slice_1);
+ 
+       for (auto& face : lhs.face) {
+         if (face.coupledFlag && flag) {
+diff --git a/Code/Source/linear_solver/solve.cpp b/Code/Source/linear_solver/solve.cpp
+index 52b5916..d92d8e2 100644
+--- a/Code/Source/linear_solver/solve.cpp
++++ b/Code/Source/linear_solver/solve.cpp
+@@ -97,6 +97,29 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
+   // Modifies Val and R.
+   //
+ 
++  // Low-rank terms: to the order of the linear solver
++  const int nk = lhs.lowrank_U.size();
++  if (nk != static_cast<int>(lhs.lowrank_V.size())) {
++    throw std::runtime_error("[fsils_solve] Low-rank terms need as many U as V.");
++  }
++  if (nk > 0 && ls.LS_type != LinearSolverType::LS_TYPE_GMRES) {
++    throw std::runtime_error("[fsils_solve] Low-rank terms of the matrix need the GMRES linear solver.");
++  }
++  for (int k = 0; k < nk; k++) {
++    for (auto* M : {&lhs.lowrank_U[k], &lhs.lowrank_V[k]}) {
++      if (M->nrows() != dof || M->ncols() != nNo) {
++        throw std::runtime_error("[fsils_solve] A low-rank term is not dof x nNo.");
++      }
++      Array<double> mapped(dof,nNo);
++      for (int a = 0; a < nNo; a++) {
++        for (int i = 0; i < dof; i++) {
++          mapped(i,lhs.map(a)) = (*M)(i,a);
++        }
++      }
++      *M = mapped;
++    }
++  }
++
+   if (prec == PreconditionerType::PREC_FSILS) {
+     precond::precond_diag(lhs, lhs.rowPtr, lhs.colPtr, lhs.diagPtr, dof, Val, R, Wc);
+   } else if (prec == PreconditionerType::PREC_RCS) {
+@@ -105,6 +128,18 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
+     //PRINT *, "This linear solver and preconditioner combination is not supported."
+   }
+ 
++  // Low-rank terms: scaled as the matrix, rows by Wr (Wc for the diagonal
++  // preconditioner, which scales both sides alike) and columns by Wc
++  if (nk > 0 && (prec == PreconditionerType::PREC_FSILS || prec == PreconditionerType::PREC_RCS)) {
++    const auto& Wrow = (prec == PreconditionerType::PREC_RCS) ? Wr : Wc;
++    for (int k = 0; k < nk; k++) {
++      for (int i = 0; i < Wc.size(); i++) {
++        lhs.lowrank_U[k](i) = lhs.lowrank_U[k](i) * Wrow(i);
++        lhs.lowrank_V[k](i) = lhs.lowrank_V[k](i) * Wc(i);
++      }
++    }
++  }
++
+   // Solve for 'R'.
+   //
+   switch (ls.LS_type) {
+@@ -163,6 +198,9 @@ void fsils_solve(FSILS_lhsType& lhs, FSILS_lsType& ls, const int dof, Array<doub
+       Ri(i,a) = R(i,lhs.map(a));
+     }
+   }
++
++  lhs.lowrank_U.clear();
++  lhs.lowrank_V.clear();
+ }
+ 
+ };
 diff --git a/Code/Source/solver/ComMod.h b/Code/Source/solver/ComMod.h
-index 7b5ed13..10fe380 100644
+index 7b5ed13..7bcb728 100644
 --- a/Code/Source/solver/ComMod.h
 +++ b/Code/Source/solver/ComMod.h
-@@ -170,6 +170,22 @@ class bcType
+@@ -170,6 +170,19 @@ class bcType
      // Robin BC class
      RobinBoundaryCondition robin_bc;
  
@@ -63,37 +197,36 @@ index 7b5ed13..10fe380 100644
 +    // Weights w on the base (point array "Weight"; uniform 1 by default)
 +    BoundaryCondition ecb_weights;
 +
-+    // [v, b, xbar] applied in the current Newton iteration (set_bc_neu)
-+    Vector<double> ecb_v;
-+
      // Coupled BC class
      CoupledBoundaryCondition coupled_bc;
  
-@@ -1103,6 +1119,11 @@ class eqType
-     /// @brief Satisfied/not satisfied
-     bool ok = false;
+@@ -1912,6 +1925,11 @@ class ComMod {
+     /// @brief LHS matrix for displacement equation
+     Array<double>  Kd;
  
-+    // False while the energy-consistent base of this equation applies an
-+    // extrapolated vector v (not the one of the current iterate): the
-+    // residual is then not the true residual, and convergence is not checked
-+    bool ecb_ok = true;
++    /// @brief Low-rank terms U_k V_k^T of the matrix of the current equation
++    /// (com_mod.dof x tnNo each, assembled), set by the energy-consistent
++    /// bases in set_bc_neu; the FSILS linear solver applies them in GMRES
++    std::vector<Array<double>> lowrank_U, lowrank_V;
 +
-     /// @brief Use C++ Trilinos framework for the linear solvers
-     bool useTLS = false;
+     /// @brief Variables for prestress calculations
+     Array<double>  pS0;
+     Array<double>  pSn;
+diff --git a/Code/Source/solver/FsilsLinearAlgebra.cpp b/Code/Source/solver/FsilsLinearAlgebra.cpp
+index 78bcd3b..c4bd119 100644
+--- a/Code/Source/solver/FsilsLinearAlgebra.cpp
++++ b/Code/Source/solver/FsilsLinearAlgebra.cpp
+@@ -123,6 +123,10 @@ void FsilsLinearAlgebra::solve(ComMod& com_mod, eqType& lEq, const Vector<int>&
+   auto& Val = com_mod.Val;
+   auto preconditioner = lEq.linear_algebra_preconditioner;
  
-diff --git a/Code/Source/solver/Integrator.cpp b/Code/Source/solver/Integrator.cpp
-index c634027..6cfbc0a 100644
---- a/Code/Source/solver/Integrator.cpp
-+++ b/Code/Source/solver/Integrator.cpp
-@@ -1311,7 +1311,7 @@ void Integrator::finalize_iteration()
-   dmsg << "l4: " << l4;
-   #endif
++  // Low-rank terms of the matrix (energy-consistent bases), applied in GMRES
++  lhs.lowrank_U = com_mod.lowrank_U;
++  lhs.lowrank_V = com_mod.lowrank_V;
++
+   fsi_linear_solver::fsils_solve(lhs, lEq.FSILS, dof, R, Val, preconditioner, incL, res);
+ }
  
--  if (l1 || ((l2 || l3) && l4)) {
-+  if (l1 || ((l2 || l3) && l4 && eq.ecb_ok)) {
-     eq.ok = true;
-     #ifdef debug_corrector
-     dmsg << "eq.ok: " << eq.ok;
 diff --git a/Code/Source/solver/Parameters.cpp b/Code/Source/solver/Parameters.cpp
 index 703585f..6cc8ac4 100644
 --- a/Code/Source/solver/Parameters.cpp
@@ -125,6 +258,20 @@ index 68d519c..0d17da7 100644
      Parameter<bool> follower_pressure_load;
      Parameter<std::string> fourier_coefficients_file_path;
  
+diff --git a/Code/Source/solver/TrilinosLinearAlgebra.cpp b/Code/Source/solver/TrilinosLinearAlgebra.cpp
+index 397e540..81ca379 100644
+--- a/Code/Source/solver/TrilinosLinearAlgebra.cpp
++++ b/Code/Source/solver/TrilinosLinearAlgebra.cpp
+@@ -175,6 +175,9 @@ void TrilinosLinearAlgebra::set_preconditioner(consts::PreconditionerType prec_t
+ /// @brief Solve a system of linear equations.
+ void TrilinosLinearAlgebra::solve(ComMod& com_mod, eqType& lEq, const Vector<int>& incL, const Vector<double>& res)
+ {
++  if (!com_mod.lowrank_U.empty()) {
++    throw std::runtime_error("[solve] The energy-consistent base needs the FSILS linear algebra.");
++  }
+   //std::cout << "[TrilinosLinearAlgebra::solve] solve " << std::endl;
+   if (assembly_type == consts::LinearAlgebraType::trilinos) {
+     impl->solve_assembled(com_mod, lEq, incL, res);
 diff --git a/Code/Source/solver/distribute.cpp b/Code/Source/solver/distribute.cpp
 index 6e91a54..884374b 100644
 --- a/Code/Source/solver/distribute.cpp
@@ -146,7 +293,7 @@ index 6e91a54..884374b 100644
    //
    if (utils::btest(lBc.bType, static_cast<int>(BoundaryConditionType::bType_Coupled))) {
 diff --git a/Code/Source/solver/eq_assem.cpp b/Code/Source/solver/eq_assem.cpp
-index cec2a4c..a01ea4e 100644
+index cec2a4c..c38184a 100644
 --- a/Code/Source/solver/eq_assem.cpp
 +++ b/Code/Source/solver/eq_assem.cpp
 @@ -6,6 +6,7 @@
@@ -157,7 +304,7 @@ index cec2a4c..a01ea4e 100644
  #include "nn.h"
  #include "utils.h"
  
-@@ -164,6 +165,206 @@ void b_assem_neu_bc(ComMod& com_mod, const faceType& lFa, const Vector<double>&
+@@ -164,6 +165,490 @@ void b_assem_neu_bc(ComMod& com_mod, const faceType& lFa, const Vector<double>&
  /// @param lFa 
  /// @param hg Pressure magnitude
  /// @param Dg 
@@ -292,6 +439,290 @@ index cec2a4c..a01ea4e 100644
 +  return com_mod.cm.reduce(cm_mod, result);
 +}
 +
++void ecb_state_and_lowrank(ComMod& com_mod, const CmMod& cm_mod, const faceType& base, const faceType& endo,
++    const Vector<double>& wg, const Vector<double>& hg, const bool moment, const SolutionStates& solutions,
++    Vector<double>& vb, std::vector<Array<double>>& U, std::vector<Array<double>>& V)
++{
++  using namespace consts;
++  const auto& Dg = solutions.intermediate.get_displacement();
++  const int nsd = com_mod.nsd;
++  const int dof = com_mod.dof;
++  const int tnNo = com_mod.tnNo;
++  const auto& eq = com_mod.eq[com_mod.cEq];
++  const int s = eq.s;
++  const int eNoN = com_mod.msh[base.iM].eNoN;
++  const double af = eq.af * eq.gam * com_mod.dt;
++  const double afm = af / eq.am;
++
++  if (nsd != 3) {
++    throw std::runtime_error("[ecb_state_and_lowrank] The energy-consistent base is implemented in 3D only.");
++  }
++
++  // Kinematics at a Gauss point of a face
++  struct Point {
++    double J, nn, x[3], nFi[3];
++    Array<double> NxFi;
++  };
++  auto point = [&](const Vector<int>& ptr, const Vector<double>& N, const Array<double>& Nx,
++                   const Vector<double>& nV) {
++    Point p;
++    Array<double> F(3,3);
++    F(0,0) = 1.0;
++    F(1,1) = 1.0;
++    F(2,2) = 1.0;
++    for (int i = 0; i < 3; i++) {
++      p.x[i] = 0.0;
++    }
++    for (int a = 0; a < eNoN; a++) {
++      int Ac = ptr(a);
++      for (int i = 0; i < 3; i++) {
++        p.x[i] += N(a)*(com_mod.x(i,Ac) + Dg(s+i,Ac));
++        for (int l = 0; l < 3; l++) {
++          F(i,l) = F(i,l) + Nx(l,a)*Dg(s+i,Ac);
++        }
++      }
++    }
++    p.J = mat_fun::mat_det(F, 3);
++    auto Fi = mat_fun::mat_inv(F, 3);
++    p.NxFi.resize(3,eNoN);
++    for (int a = 0; a < eNoN; a++) {
++      for (int i = 0; i < 3; i++) {
++        p.NxFi(i,a) = Nx(0,a)*Fi(0,i) + Nx(1,a)*Fi(1,i) + Nx(2,a)*Fi(2,i);
++      }
++    }
++    double nn = 0.0;
++    for (int i = 0; i < 3; i++) {
++      p.nFi[i] = nV(0)*Fi(0,i) + nV(1)*Fi(1,i) + nV(2)*Fi(2,i);
++      nn += p.nFi[i]*p.nFi[i];
++    }
++    p.nn = sqrt(nn);
++    return p;
++  };
++
++  // Integrals and their derivatives with respect to the nodal displacements:
++  // q = [A (3), Mend (3), W, S1 (3), S2 (6: 00 11 22 01 12 20)], dq[k](j,a)
++  Vector<double> q(16);
++  std::vector<Array<double>> dq(16, Array<double>(3,tnNo));
++
++  ecb_face_loop(com_mod, endo, solutions,
++      [&](int e, const Vector<int>& ptr, const Vector<double>& N, const Array<double>& Nx,
++          double w, const Vector<double>& nV) {
++    auto p = point(ptr, N, Nx, nV);
++    double m[3] = {p.J*p.nFi[0], p.J*p.nFi[1], p.J*p.nFi[2]};
++    for (int k = 0; k < 3; k++) {
++      q(k) += w*m[k];
++    }
++    q(3) += w*(p.x[1]*m[2] - p.x[2]*m[1]);
++    q(4) += w*(p.x[2]*m[0] - p.x[0]*m[2]);
++    q(5) += w*(p.x[0]*m[1] - p.x[1]*m[0]);
++
++    for (int b = 0; b < eNoN; b++) {
++      int Bc = ptr(b);
++      for (int j = 0; j < 3; j++) {
++        // dm_k/du_jb = J (NxFi(j,b) nFi(k) - nFi(j) NxFi(k,b)), dx/du_jb = e_j N_b
++        double dm[3];
++        for (int k = 0; k < 3; k++) {
++          dm[k] = p.J*(p.NxFi(j,b)*p.nFi[k] - p.nFi[j]*p.NxFi(k,b));
++          dq[k](j,Bc) += w*dm[k];
++        }
++        double dx[3] = {0.0, 0.0, 0.0};
++        dx[j] = N(b);
++        dq[3](j,Bc) += w*(dx[1]*m[2] - dx[2]*m[1] + p.x[1]*dm[2] - p.x[2]*dm[1]);
++        dq[4](j,Bc) += w*(dx[2]*m[0] - dx[0]*m[2] + p.x[2]*dm[0] - p.x[0]*dm[2]);
++        dq[5](j,Bc) += w*(dx[0]*m[1] - dx[1]*m[0] + p.x[0]*dm[1] - p.x[1]*dm[0]);
++      }
++    }
++  });
++
++  ecb_face_loop(com_mod, base, solutions,
++      [&](int e, const Vector<int>& ptr, const Vector<double>& N, const Array<double>& Nx,
++          double w, const Vector<double>& nV) {
++    auto p = point(ptr, N, Nx, nV);
++    double wl = 0.0;
++    for (int a = 0; a < eNoN; a++) {
++      wl += N(a)*wg(ptr(a));
++    }
++    const double mu = w*wl*p.J*p.nn;
++    const double* x = p.x;
++    q(6) += mu;
++    for (int c = 0; c < 3; c++) {
++      q(7+c) += mu*x[c];
++    }
++    q(10) += mu*x[0]*x[0];
++    q(11) += mu*x[1]*x[1];
++    q(12) += mu*x[2]*x[2];
++    q(13) += mu*x[0]*x[1];
++    q(14) += mu*x[1]*x[2];
++    q(15) += mu*x[2]*x[0];
++
++    for (int b = 0; b < eNoN; b++) {
++      int Bc = ptr(b);
++      const double nb = p.NxFi(0,b)*p.nFi[0] + p.NxFi(1,b)*p.nFi[1] + p.NxFi(2,b)*p.nFi[2];
++      for (int j = 0; j < 3; j++) {
++        // d(J |F^{-T} N|)/du_jb, dx/du_jb = e_j N_b
++        const double dmu = w*wl*p.J*(p.NxFi(j,b)*p.nn - p.nFi[j]*nb/p.nn);
++        double dx[3] = {0.0, 0.0, 0.0};
++        dx[j] = N(b);
++        dq[6](j,Bc) += dmu;
++        for (int c = 0; c < 3; c++) {
++          dq[7+c](j,Bc) += dmu*x[c] + mu*dx[c];
++        }
++        dq[10](j,Bc) += dmu*x[0]*x[0] + mu*2.0*dx[0]*x[0];
++        dq[11](j,Bc) += dmu*x[1]*x[1] + mu*2.0*dx[1]*x[1];
++        dq[12](j,Bc) += dmu*x[2]*x[2] + mu*2.0*dx[2]*x[2];
++        dq[13](j,Bc) += dmu*x[0]*x[1] + mu*(dx[0]*x[1] + x[0]*dx[1]);
++        dq[14](j,Bc) += dmu*x[1]*x[2] + mu*(dx[1]*x[2] + x[1]*dx[2]);
++        dq[15](j,Bc) += dmu*x[2]*x[0] + mu*(dx[2]*x[0] + x[2]*dx[0]);
++      }
++    }
++  });
++
++  q = com_mod.cm.reduce(cm_mod, q);
++  for (auto& d : dq) {
++    all_fun::commu(com_mod, d);
++  }
++
++  // State
++  const double W = q(6);
++  if (!(W > 0.0)) {
++    throw std::runtime_error("[ecb_state_and_lowrank] The weighted area of the energy-consistent base '" +
++        base.name + "' is not positive.");
++  }
++  const double A[3] = {q(0), q(1), q(2)};
++  const double Me[3] = {q(3), q(4), q(5)};
++  const double xb[3] = {q(7)/W, q(8)/W, q(9)/W};
++  double bv[3] = {0.0, 0.0, 0.0};
++  Array<double> Jm(3,3), Ji(3,3);
++  auto S2 = [&](const Vector<double>& v, int i, int j) {
++    static const int idx[3][3] = {{10, 13, 15}, {13, 11, 14}, {15, 14, 12}};
++    return v(idx[i][j]);
++  };
++  if (moment) {
++    const double tr = q(10) + q(11) + q(12);
++    const double xx = xb[0]*xb[0] + xb[1]*xb[1] + xb[2]*xb[2];
++    for (int i = 0; i < 3; i++) {
++      for (int j = 0; j < 3; j++) {
++        Jm(i,j) = (i == j ? tr - W*xx : 0.0) - (S2(q,i,j) - W*xb[i]*xb[j]);
++      }
++    }
++    Ji = mat_fun::mat_inv(Jm, 3);
++    const double rhs[3] = {Me[0] - (xb[1]*A[2] - xb[2]*A[1]),
++                           Me[1] - (xb[2]*A[0] - xb[0]*A[2]),
++                           Me[2] - (xb[0]*A[1] - xb[1]*A[0])};
++    for (int i = 0; i < 3; i++) {
++      bv[i] = Ji(i,0)*rhs[0] + Ji(i,1)*rhs[1] + Ji(i,2)*rhs[2];
++    }
++  }
++  vb.resize(9);
++  for (int i = 0; i < 3; i++) {
++    vb(i) = A[i]/W;
++    vb(3+i) = bv[i];
++    vb(6+i) = xb[i];
++  }
++
++  // V: derivatives of the state (only v0 without moment)
++  const int nk = moment ? 9 : 3;
++  V.assign(nk, Array<double>(dof,tnNo));
++  Vector<double> d(16);
++  for (int a = 0; a < tnNo; a++) {
++    for (int j = 0; j < 3; j++) {
++      bool any = false;
++      for (int k = 0; k < 16; k++) {
++        d(k) = dq[k](j,a);
++        any = any || (d(k) != 0.0);
++      }
++      if (!any) {
++        continue;
++      }
++      const double dW = d(6);
++      double dv0[3], dxb[3];
++      for (int i = 0; i < 3; i++) {
++        dv0[i] = d(i)/W - A[i]*dW/(W*W);
++        dxb[i] = d(7+i)/W - q(7+i)*dW/(W*W);
++        V[i](j,a) = dv0[i];
++      }
++      if (!moment) {
++        continue;
++      }
++      const double dtr = d(10) + d(11) + d(12);
++      const double xx = xb[0]*xb[0] + xb[1]*xb[1] + xb[2]*xb[2];
++      const double xdx = xb[0]*dxb[0] + xb[1]*dxb[1] + xb[2]*dxb[2];
++      double dJ[3][3];
++      for (int r = 0; r < 3; r++) {
++        for (int c = 0; c < 3; c++) {
++          dJ[r][c] = (r == c ? dtr - dW*xx - 2.0*W*xdx : 0.0)
++                   - (S2(d,r,c) - dW*xb[r]*xb[c] - W*(dxb[r]*xb[c] + xb[r]*dxb[c]));
++        }
++      }
++      const double dA[3] = {d(0), d(1), d(2)};
++      double t[3];
++      t[0] = d(3) - (dxb[1]*A[2] - dxb[2]*A[1]) - (xb[1]*dA[2] - xb[2]*dA[1]);
++      t[1] = d(4) - (dxb[2]*A[0] - dxb[0]*A[2]) - (xb[2]*dA[0] - xb[0]*dA[2]);
++      t[2] = d(5) - (dxb[0]*A[1] - dxb[1]*A[0]) - (xb[0]*dA[1] - xb[1]*dA[0]);
++      for (int r = 0; r < 3; r++) {
++        t[r] -= dJ[r][0]*bv[0] + dJ[r][1]*bv[1] + dJ[r][2]*bv[2];
++      }
++      for (int i = 0; i < 3; i++) {
++        V[3+i](j,a) = Ji(i,0)*t[0] + Ji(i,1)*t[1] + Ji(i,2)*t[2];
++        V[6+i](j,a) = dxb[i];
++      }
++    }
++  }
++
++  // U: derivatives of the residual of the base with respect to the state,
++  // times afm af (the factor of the tangent of ustruct)
++  std::vector<Array<double>> G(nk, Array<double>(3,tnNo));
++  ecb_face_loop(com_mod, base, solutions,
++      [&](int e, const Vector<int>& ptr, const Vector<double>& N, const Array<double>& Nx,
++          double w, const Vector<double>& nV) {
++    auto p = point(ptr, N, Nx, nV);
++    double h = 0.0;
++    for (int a = 0; a < eNoN; a++) {
++      h += N(a)*hg(ptr(a));
++    }
++    const double wl = w*p.J*h*p.nn;
++    const double r[3] = {p.x[0] - xb[0], p.x[1] - xb[1], p.x[2] - xb[2]};
++    for (int k = 0; k < nk; k++) {
++      double dv[3] = {0.0, 0.0, 0.0};
++      if (k < 3) {
++        dv[k] = 1.0;
++      } else if (k < 6) {
++        // e_j x r
++        const int jj = k - 3;
++        double ej[3] = {0.0, 0.0, 0.0};
++        ej[jj] = 1.0;
++        dv[0] = ej[1]*r[2] - ej[2]*r[1];
++        dv[1] = ej[2]*r[0] - ej[0]*r[2];
++        dv[2] = ej[0]*r[1] - ej[1]*r[0];
++      } else {
++        // -(b x e_j)
++        const int jj = k - 6;
++        double ej[3] = {0.0, 0.0, 0.0};
++        ej[jj] = 1.0;
++        dv[0] = -(bv[1]*ej[2] - bv[2]*ej[1]);
++        dv[1] = -(bv[2]*ej[0] - bv[0]*ej[2]);
++        dv[2] = -(bv[0]*ej[1] - bv[1]*ej[0]);
++      }
++      for (int a = 0; a < eNoN; a++) {
++        int Ac = ptr(a);
++        for (int i = 0; i < 3; i++) {
++          G[k](i,Ac) += wl*N(a)*dv[i];
++        }
++      }
++    }
++  });
++
++  U.assign(nk, Array<double>(dof,tnNo));
++  for (int k = 0; k < nk; k++) {
++    all_fun::commu(com_mod, G[k]);
++    for (int a = 0; a < tnNo; a++) {
++      for (int i = 0; i < 3; i++) {
++        U[k](i,a) = afm*af*G[k](i,a);
++      }
++    }
++  }
++}
++
 +void b_neu_ecb(ComMod& com_mod, const faceType& lFa, const Vector<double>& hg, const Vector<double>& vb,
 +    const SolutionStates& solutions)
 +{
@@ -365,7 +796,7 @@ index cec2a4c..a01ea4e 100644
  {
    using namespace consts;
 diff --git a/Code/Source/solver/eq_assem.h b/Code/Source/solver/eq_assem.h
-index b9c35ef..450d16f 100644
+index b9c35ef..914909d 100644
 --- a/Code/Source/solver/eq_assem.h
 +++ b/Code/Source/solver/eq_assem.h
 @@ -14,6 +14,23 @@ void b_assem_neu_bc(ComMod& com_mod, const faceType& lFa, const Vector<double>&
@@ -392,6 +823,165 @@ index b9c35ef..450d16f 100644
  /// @brief Update the vectors that the linear solver uses for the tangent
  /// contribution of a resistance or coupled boundary condition, so that they
  /// follow the deformed geometry under a follower pressure load.
+@@ -49,6 +66,25 @@ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const
+ ///   the velocity are read.
+ void fsi_ls_upd(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const SolutionStates& solutions);
+ 
++/// @brief State of an energy-consistent base from the current iterate, and the
++/// low-rank terms of the tangent that its dependence on the displacement gives.
++///
++/// The state vb = [v0, b, xbar] (9 entries) of the traction p w |J F^{-T} N|
++/// (v0 + b x (x - xbar)): v0 = A / W, xbar = S1 / W and, with moment, b from
++/// J b = Mend - xbar x A, where A = int_endo J F^{-T} N dA, Mend = int_endo x x
++/// J F^{-T} N dA, W = int_base dmu, S1 = int_base x dmu, J the moment of
++/// inertia of dmu = w |J F^{-T} N| dA about xbar (b = 0 without moment). For
++/// each entry k of the state that the traction depends on, U[k] = afm af
++/// dR/dvb_k (R the residual of the base, assembled at all nodes) and V[k] =
++/// dvb_k/du (assembled), both com_mod.dof x tnNo: the exact tangent of the
++/// condition is the local one plus sum_k U[k] V[k]^T.
++///
++/// @param[in] wg weights at the nodes of the base (zero elsewhere)
++/// @param[in] hg -p w at the nodes of the base (the Neumann convention)
++void ecb_state_and_lowrank(ComMod& com_mod, const CmMod& cm_mod, const faceType& base, const faceType& endo,
++    const Vector<double>& wg, const Vector<double>& hg, const bool moment, const SolutionStates& solutions,
++    Vector<double>& vb, std::vector<Array<double>>& U, std::vector<Array<double>>& V);
++
+ void global_eq_assem(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const SolutionStates& solutions);
+ 
+ };
+diff --git a/Code/Source/solver/petsc_impl.cpp b/Code/Source/solver/petsc_impl.cpp
+index 19b3c49..a336a42 100644
+--- a/Code/Source/solver/petsc_impl.cpp
++++ b/Code/Source/solver/petsc_impl.cpp
+@@ -13,6 +13,10 @@
+ 
+ LHSCtx plhs;       /* PETSc lhs */
+ LSCtx *psol;       /* PETSc solver */
++
++/* Low-rank terms U V^T of the matrix of the next solve (petsc_set_lowrank) */
++static PetscInt lr_dof = 0;
++static std::vector<const PetscReal*> lr_U, lr_V;
+ PetscLogStage stages[6];  /* performance tuning. */
+ 
+ /*
+@@ -263,6 +267,17 @@ void petsc_set_values(const PetscInt dof, const PetscInt iEq, const PetscReal *R
+     PetscLogStagePop();
+ }
+ 
++/*
++    Low-rank terms of the matrix of the next solve.
++*/
++void petsc_set_lowrank(const PetscInt dof, const std::vector<const PetscReal*> &U,
++                       const std::vector<const PetscReal*> &V)
++{
++    lr_dof = dof;
++    lr_U = U;
++    lr_V = V;
++}
++
+ /*
+     Solve the linear system.
+ */
+@@ -285,7 +300,47 @@ void petsc_solve(PetscReal *resNorm,  PetscReal *initNorm,  PetscReal *dB,
+     na = maxIter;
+     PetscMalloc1(na, &a);
+     PetscTime(&ts);
+-    KSPSetOperators(psol[cEq].ksp, psol[cEq].A, psol[cEq].A);
++
++    /* Low-rank terms: solve with A + U V^T, precondition with A */
++    Mat Ulr = NULL, Vlr = NULL, Llr = NULL;
++    const PetscInt nk = lr_U.size();
++    if (nk > 0) {
++        PetscInt m, rstart, rend;
++        MatGetLocalSize(psol[cEq].A, &m, NULL);
++        MatGetOwnershipRange(psol[cEq].A, &rstart, &rend);
++        for (Mat* M : {&Ulr, &Vlr}) {
++            MatCreateDense(MPI_COMM_WORLD, m, PETSC_DECIDE, PETSC_DETERMINE, nk, NULL, M);
++            MatZeroEntries(*M);
++        }
++        /* Dirichlet dofs: no low-rank coupling (A has the identity there) */
++        std::set<PetscInt> dir(psol[cEq].DirBC, psol[cEq].DirBC + psol[cEq].DirPts);
++        for (PetscInt k = 0; k < nk; k++) {
++            for (PetscInt i = 0; i < plhs.mynNo; i++) {
++                const PetscInt indx = plhs.map[i];
++                for (PetscInt j = 0; j < dof; j++) {
++                    const PetscInt row = dof*plhs.ltg[i] + j;
++                    if (dir.count(row)) {
++                        continue;
++                    }
++                    MatSetValue(Ulr, row, k, lr_U[k][indx*lr_dof + j], INSERT_VALUES);
++                    MatSetValue(Vlr, row, k, lr_V[k][indx*lr_dof + j], INSERT_VALUES);
++                }
++            }
++        }
++        for (Mat M : {Ulr, Vlr}) {
++            MatAssemblyBegin(M, MAT_FINAL_ASSEMBLY);
++            MatAssemblyEnd(M, MAT_FINAL_ASSEMBLY);
++        }
++        /* Row and column scaling of the RCS preconditioner */
++        if (psol[cEq].rcs) {
++            MatDiagonalScale(Ulr, psol[cEq].Dr, NULL);
++            MatDiagonalScale(Vlr, psol[cEq].Dc, NULL);
++        }
++        MatCreateLRC(psol[cEq].A, Ulr, NULL, Vlr, &Llr);
++        KSPSetOperators(psol[cEq].ksp, Llr, psol[cEq].A);
++    } else {
++        KSPSetOperators(psol[cEq].ksp, psol[cEq].A, psol[cEq].A);
++    }
+ 
+     /* Calculate residual for direct solver. KSP uses preconditioned norm. */
+     PetscObjectTypeCompare((PetscObject)psol[cEq].ksp, KSPPREONLY, &usepreonly);
+@@ -299,6 +354,15 @@ void petsc_solve(PetscReal *resNorm,  PetscReal *initNorm,  PetscReal *dB,
+     KSPSetUp(psol[cEq].ksp);
+     KSPSolve(psol[cEq].ksp, psol[cEq].b, psol[cEq].b);
+ 
++    if (nk > 0) {
++        KSPSetOperators(psol[cEq].ksp, psol[cEq].A, psol[cEq].A);
++        MatDestroy(&Llr);
++        MatDestroy(&Ulr);
++        MatDestroy(&Vlr);
++        lr_U.clear();
++        lr_V.clear();
++    }
++
+     /* Rescale solution for RCS preconditioner */
+     if (psol[cEq].rcs){
+         VecPointwiseMult(psol[cEq].b, psol[cEq].b, psol[cEq].Dc);
+@@ -1174,6 +1238,16 @@ void PetscLinearAlgebra::PetscImpl::solve(ComMod& com_mod, eqType& lEq, const Ve
+   petsc_set_values(com_mod.dof, com_mod.cEq, com_mod.R.data(), com_mod.Val.data(), W_.data(),
+       pressure_load_.data(), flowrate_derivative_.data());
+ 
++  // Low-rank terms of the matrix (energy-consistent bases)
++  {
++    std::vector<const PetscReal*> U, V;
++    for (size_t k = 0; k < com_mod.lowrank_U.size(); k++) {
++      U.push_back(com_mod.lowrank_U[k].data());
++      V.push_back(com_mod.lowrank_V[k].data());
++    }
++    petsc_set_lowrank(com_mod.dof, U, V);
++  }
++
+   petsc_solve(&lEq.FSILS.RI.fNorm, &lEq.FSILS.RI.iNorm, &lEq.FSILS.RI.dB,
+               &lEq.FSILS.RI.callD, &lEq.FSILS.RI.success, &lEq.FSILS.RI.itr,
+               com_mod.R.data(), lEq.FSILS.RI.mItr, com_mod.dof, com_mod.cEq);
+diff --git a/Code/Source/solver/petsc_impl.h b/Code/Source/solver/petsc_impl.h
+index bd764da..f9895a7 100644
+--- a/Code/Source/solver/petsc_impl.h
++++ b/Code/Source/solver/petsc_impl.h
+@@ -138,6 +138,13 @@ void petsc_solve(PetscReal *resNorm,  PetscReal *initNorm,  PetscReal *dB,
+     PetscReal *R, const PetscInt maxIter, const PetscInt dof, 
+     const PetscInt iEq);
+ 
++/// @brief Low-rank terms sum_k U[k] V[k]^T of the matrix of the next solve
++/// (energy-consistent bases): each U[k], V[k] has dof values per local node
++/// in svFSI's order (O1), assembled. petsc_solve() solves with the matrix
++/// A + U V^T (MatCreateLRC), the preconditioner from A, and forgets them.
++void petsc_set_lowrank(const PetscInt dof, const std::vector<const PetscReal*> &U,
++                       const std::vector<const PetscReal*> &V);
++
+ void petsc_destroy_all(const PetscInt);
+ 
+ PetscErrorCode petsc_create_lhs(const PetscInt, const PetscInt, const PetscInt,  
 diff --git a/Code/Source/solver/physics/solid/include/solid/ustruct.h b/Code/Source/solver/physics/solid/include/solid/ustruct.h
 index e8f85af..1fa45c1 100644
 --- a/Code/Source/solver/physics/solid/include/solid/ustruct.h
@@ -585,21 +1175,19 @@ index c17b197..862d16a 100644
    bool is_coupled_dir = false;
    if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled))) {
 diff --git a/Code/Source/solver/set_bc.cpp b/Code/Source/solver/set_bc.cpp
-index 74e66ea..1042928 100644
+index 74e66ea..68201ee 100644
 --- a/Code/Source/solver/set_bc.cpp
 +++ b/Code/Source/solver/set_bc.cpp
-@@ -18,6 +18,10 @@
+@@ -18,6 +18,8 @@
  #include "solid/ustruct.h"
  #include "utils.h"
  #include <cstdio>
 +#include <iostream>
 +#include <cstdlib>
-+#include <map>
-+#include <deque>
  #include <math.h>
  
  namespace set_bc {
-@@ -1456,6 +1460,274 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const
+@@ -1456,6 +1458,23 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const
  
  /// @brief Set outlet BCs.
  //
@@ -618,293 +1206,54 @@ index 74e66ea..1042928 100644
 +  return wg;
 +}
 +
-+/// @brief Anderson acceleration of the vectors v of the energy-consistent
-+/// bases of one equation, across the Newton iterations of a time step.
-+struct EcbAnderson {
-+  int cTS = -1;
-+  int itr = -1;
-+  Vector<double> x;                 // applied v (all bases stacked)
-+  std::deque<Vector<double>> X, G;  // pairs (applied v, v of the next iterate)
-+  double f_prev = -1.0;
-+  bool ok = true;                   // the applied v is that of the iterate
-+  std::deque<Vector<double>> V;     // v at the end of the last two time steps
-+  std::deque<double> T;             // and their times
-+};
-+
-+std::map<int, EcbAnderson> ecb_state;
-+
-+// Length scale of each base (square root of its weighted area at the first
-+// evaluation), per equation
-+std::map<int, std::vector<double>> ecb_scale;
-+
-+/// @brief Least squares min |b - A gamma| by modified Gram-Schmidt, A given
-+/// by its columns; columns that are (nearly) dependent on the previous ones
-+/// get gamma = 0.
-+Vector<double> ecb_least_squares(const std::vector<Vector<double>>& A, const Vector<double>& b)
-+{
-+  const int m = A.size();
-+  std::vector<Vector<double>> Q;
-+  std::vector<int> col;
-+  Array<double> R(m, m);
-+  for (int j = 0; j < m; j++) {
-+    Vector<double> q = A[j];
-+    double n0 = sqrt(q*q);
-+    Vector<double> r(m);
-+    for (size_t k = 0; k < Q.size(); k++) {
-+      r(k) = Q[k]*q;
-+      q = q - Q[k]*r(k);
-+    }
-+    double nq = sqrt(q*q);
-+    if (n0 > 0.0 && nq > 1.0e-10*n0) {
-+      for (size_t k = 0; k < Q.size(); k++) {
-+        R(k, Q.size()) = r(k);
-+      }
-+      R(Q.size(), Q.size()) = nq;
-+      Q.push_back(q/nq);
-+      col.push_back(j);
-+    }
-+  }
-+  const int p = Q.size();
-+  Vector<double> c(p), y(p), gamma(m);
-+  for (int k = 0; k < p; k++) {
-+    c(k) = Q[k]*b;
-+  }
-+  for (int k = p-1; k >= 0; k--) {
-+    double s = c(k);
-+    for (int l = k+1; l < p; l++) {
-+      s -= R(k,l)*y(l);
-+    }
-+    y(k) = s / R(k,k);
-+  }
-+  for (int k = 0; k < p; k++) {
-+    gamma(col[k]) = y(k);
-+  }
-+  return gamma;
-+}
-+
-+/// @brief Compute the vector v of every energy-consistent base of the
-+/// current equation from the current iterate, and the vector to apply:
-+/// Anderson's extrapolation from the previous iterations of this time step
-+/// (Walker and Ni 2011, SIAM J Numer Anal 49:1715), or that of the current
-+/// iterate once the two agree to 1e-8. The dependence of v on the
-+/// displacement is not in the tangent, so without the extrapolation Newton's
-+/// method converges only linearly. eq.ecb_ok is false while the applied
-+/// vector differs from that of the iterate by more than 1e-8 (relative): the
-+/// residual is then not the true residual.
-+void ecb_update(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solutions)
-+{
-+  const int cEq = com_mod.cEq;
-+  auto& eq = com_mod.eq[cEq];
-+  const int nsd = com_mod.nsd;
-+  eq.ecb_ok = true;
-+
-+  std::vector<int> ids;
-+  for (int iBc = 0; iBc < eq.nBc; iBc++) {
-+    if (eq.bc[iBc].ecb) {
-+      ids.push_back(iBc);
-+    }
-+  }
-+  if (ids.empty()) {
-+    return;
-+  }
-+
-+  // State of each base: [v0, b, xbar] (9 entries), scaled for the
-+  // extrapolation by the length L = sqrt(weighted area): [v0, b L, xbar / L]
-+  const int nb = 9;
-+  const int n = nb * ids.size();
-+  Vector<double> g(n);
-+  auto& L = ecb_scale[cEq];
-+  const bool set_scale = (L.size() != ids.size());
-+  if (set_scale) {
-+    L.assign(ids.size(), 1.0);
-+  }
-+
-+  for (size_t k = 0; k < ids.size(); k++) {
-+    auto& bc = eq.bc[ids[k]];
-+    const auto& lFa = com_mod.msh[bc.iM].fa[bc.iFa];
-+    const auto& endo = com_mod.msh[bc.iM].fa[bc.ecbFa];
-+    auto wg = ecb_nodal_weights(com_mod, bc, lFa);
-+    auto ie = eq_assem::ecb_face_integrals(com_mod, cm_mod, endo, wg, solutions);
-+    auto ib = eq_assem::ecb_face_integrals(com_mod, cm_mod, lFa, wg, solutions);
-+    const double W = ib(3);
-+    if (!(W > 0.0)) {
-+      throw std::runtime_error("[set_bc_neu] The weighted area of the energy-consistent base '" +
-+          lFa.name + "' is not positive.");
-+    }
-+    if (set_scale) {
-+      L[k] = sqrt(W);
-+    }
-+    double A[3] = {ie(0), ie(1), ie(2)};
-+    double xbar[3] = {ib(7)/W, ib(8)/W, ib(9)/W};
-+    double bv[3] = {0.0, 0.0, 0.0};
-+
-+    if (bc.ecb_moment) {
-+      // Moment of inertia of the weighted base about xbar, and b from
-+      // xbar x A + J b = int_endo x x m dA
-+      const double S[3][3] = {{ib(10), ib(13), ib(15)}, {ib(13), ib(11), ib(14)}, {ib(15), ib(14), ib(12)}};
-+      const double tr = S[0][0] + S[1][1] + S[2][2];
-+      const double xx = xbar[0]*xbar[0] + xbar[1]*xbar[1] + xbar[2]*xbar[2];
-+      Array<double> J(3,3);
-+      for (int i = 0; i < 3; i++) {
-+        for (int j = 0; j < 3; j++) {
-+          J(i,j) = (i == j ? tr - W*xx : 0.0) - (S[i][j] - W*xbar[i]*xbar[j]);
-+        }
-+      }
-+      const double rhs[3] = {ie(4) - (xbar[1]*A[2] - xbar[2]*A[1]),
-+                             ie(5) - (xbar[2]*A[0] - xbar[0]*A[2]),
-+                             ie(6) - (xbar[0]*A[1] - xbar[1]*A[0])};
-+      auto Ji = mat_fun::mat_inv(J, 3);
-+      for (int i = 0; i < 3; i++) {
-+        bv[i] = Ji(i,0)*rhs[0] + Ji(i,1)*rhs[1] + Ji(i,2)*rhs[2];
-+      }
-+    }
-+
-+    for (int i = 0; i < 3; i++) {
-+      g(nb*k+i) = A[i] / W;
-+      g(nb*k+3+i) = bv[i] * L[k];
-+      g(nb*k+6+i) = xbar[i] / L[k];
-+    }
-+  }
-+
-+  const int memory = std::min(5, n);
-+  const double tol = 1.0e-8;
-+  auto& st = ecb_state[cEq];
-+  if (st.cTS != com_mod.cTS) {
-+    // New time step: keep v and the time of the end of the last two
-+    auto V = st.V;
-+    auto T = st.T;
-+    if (st.x.size() == n) {
-+      V.push_back(st.x);
-+      T.push_back(com_mod.time - com_mod.dt);
-+      while (V.size() > 2) {
-+        V.pop_front();
-+        T.pop_front();
-+      }
-+    }
-+    st = EcbAnderson();
-+    st.cTS = com_mod.cTS;
-+    st.V = V;
-+    st.T = T;
-+  }
-+
-+  int used = 0;
-+  double fr = 0.0;
-+
-+  if (st.x.size() != n) {
-+    // First iteration of the time step: v extrapolated linearly in time from
-+    // the ends of the last two time steps, if there are two
-+    st.x = g;
-+    st.itr = eq.itr;
-+    if (st.V.size() == 2 && st.V[0].size() == n && st.T[1] > st.T[0]) {
-+      double r = (com_mod.time - st.T[1]) / (st.T[1] - st.T[0]);
-+      st.x = st.V[1] + (st.V[1] - st.V[0])*r;
-+      Vector<double> dx = st.x - g;
-+      eq.ecb_ok = (sqrt(dx*dx) <= tol*sqrt(g*g));
-+    }
-+
-+  } else if (st.itr != eq.itr) {
-+    st.itr = eq.itr;
-+    Vector<double> f = g - st.x;
-+    double fn = sqrt(f*f);
-+    double gn = sqrt(g*g);
-+    fr = fn / gn;
-+
-+    if (st.f_prev >= 0.0 && fn > st.f_prev) {
-+      st.X.clear();
-+      st.G.clear();
-+    }
-+    st.f_prev = fn;
-+    st.X.push_back(st.x);
-+    st.G.push_back(g);
-+    while (static_cast<int>(st.X.size()) > memory+1) {
-+      st.X.pop_front();
-+      st.G.pop_front();
-+    }
-+
-+    const int p = st.X.size();
-+    if (fr <= tol || p < 2) {
-+      st.x = g;
-+    } else {
-+      std::vector<Vector<double>> dF, dG;
-+      for (int j = 1; j < p; j++) {
-+        dF.push_back((st.G[j] - st.X[j]) - (st.G[j-1] - st.X[j-1]));
-+        dG.push_back(st.G[j] - st.G[j-1]);
-+      }
-+      auto gamma = ecb_least_squares(dF, f);
-+      Vector<double> x = g;
-+      for (int j = 0; j < p-1; j++) {
-+        x = x - dG[j]*gamma(j);
-+      }
-+      Vector<double> dx = x - g;
-+      eq.ecb_ok = (sqrt(dx*dx) <= tol*gn);
-+      st.x = x;
-+      used = p-1;
-+    }
-+  } else {
-+    // Called again in the same iteration (line search): keep the vector
-+    eq.ecb_ok = st.ok;
-+  }
-+  st.ok = eq.ecb_ok;
-+
-+  // The same vector on all processes
-+  com_mod.cm.bcast(cm_mod, st.x);
-+
-+  for (size_t k = 0; k < ids.size(); k++) {
-+    auto& bc = eq.bc[ids[k]];
-+    bc.ecb_v.resize(nb);
-+    for (int i = 0; i < 3; i++) {
-+      bc.ecb_v(i) = st.x(nb*k+i);
-+      bc.ecb_v(3+i) = st.x(nb*k+3+i) / L[k];
-+      bc.ecb_v(6+i) = st.x(nb*k+6+i) * L[k];
-+    }
-+  }
-+
-+  if (std::getenv("SVMP_ECB_LOG") != nullptr && com_mod.cm.mas(cm_mod)) {
-+    std::cout << " ECB " << com_mod.cTS << "-" << eq.itr << "  |v - v_applied|/|v| " << fr
-+              << "  memory " << used;
-+    for (int i = 0; i < n; i++) {
-+      std::cout << " " << g(i);
-+    }
-+    std::cout << std::endl;
-+  }
-+}
-+
 +}  // namespace
 +
  void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solutions)
  {
    const auto& Yn = solutions.current.get_velocity();
-@@ -1475,6 +1747,9 @@ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
+@@ -1475,6 +1494,10 @@ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
    dmsg << "cEq: " << cEq;
    #endif
  
-+  // Vectors v of the energy-consistent bases
-+  ecb_update(com_mod, cm_mod, solutions);
++  // Low-rank terms of the matrix (energy-consistent bases)
++  com_mod.lowrank_U.clear();
++  com_mod.lowrank_V.clear();
 +
    for (int iBc = 0; iBc < eq.nBc; iBc++) {
      auto& bc = eq.bc[iBc];
      int iFa = bc.iFa;
-@@ -1633,7 +1908,19 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
+@@ -1633,7 +1656,33 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
  
    // Add Neumann BCs contribution to the residual (and tangent if flwP)
    //
 -  if (lBc.flwP) {
 +  if (lBc.ecb) {
-+    // Energy-consistent base: hg = -p w, v from ecb_update
++    // Energy-consistent base: hg = -p w; the state [v0, b, xbar] from the
++    // current iterate, and the low-rank terms of the tangent from its
++    // dependence on the displacement
 +    auto wg = ecb_nodal_weights(com_mod, lBc, lFa);
 +    for (int a = 0; a < nNo; a++) {
 +      int Ac = lFa.gN(a);
 +      hg(Ac) = hg(Ac) * wg(Ac);
 +    }
-+    if (lBc.ecb_v.size() != 9) {
-+      throw std::runtime_error("[set_bc_neu_l] No vector v for the energy-consistent base '" + lFa.name + "'.");
++    Vector<double> vb;
++    std::vector<Array<double>> U, V;
++    const auto& endo = com_mod.msh[lFa.iM].fa[lBc.ecbFa];
++    eq_assem::ecb_state_and_lowrank(com_mod, cm_mod, lFa, endo, wg, hg, lBc.ecb_moment, solutions, vb, U, V);
++    eq_assem::b_neu_ecb(com_mod, lFa, hg, vb, solutions);
++    for (size_t k = 0; k < U.size(); k++) {
++      com_mod.lowrank_U.push_back(U[k]);
++      com_mod.lowrank_V.push_back(V[k]);
 +    }
-+    eq_assem::b_neu_ecb(com_mod, lFa, hg, lBc.ecb_v, solutions);
++    if (std::getenv("SVMP_ECB_LOG") != nullptr && com_mod.cm.mas(cm_mod)) {
++      std::cout << " ECB " << lFa.name << " " << com_mod.cTS << "-" << eq.itr << " [v0, b, xbar]";
++      for (int i = 0; i < 9; i++) {
++        std::cout << " " << vb(i);
++      }
++      std::cout << std::endl;
++    }
 +
 +  } else if (lBc.flwP) {
      eq_assem::b_neu_folw_p(com_mod, lBc, lFa, hg, solutions);
  
    } else {
--- 
-2.43.0
-

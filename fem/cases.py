@@ -508,18 +508,26 @@ def base_weights(mesh, endos, face="base"):
     return {endos[0]: xi, endos[1]: 1.0 - xi}
 
 
-def energy_base_bcs(case_dir, mesh, faces, pressures, face="base", moment=False):
+def energy_base_bcs(case_dir, mesh, faces, pressures, face="base", moment=False, weights="harmonic"):
     """Energy-consistent base (Regazzoni et al. 2022; for two ventricles,
     Piersanti et al. 2022): for each cavity a Neumann condition with its
     pressure on a second name of the base, base_<cavity>, whose traction
     p w |J F^-T N| v balances the pressure on its endocardium (svMultiPhysics
     Energy_consistent_base_face); weights w from base_weights, written as the
-    point array Weight in the face's node order. moment: the traction also
-    balances the moment of the pressure on the endocardium (as a rigid cap
-    would transmit it). Returns the energy_base dict of the case."""
+    point array Weight in the face's node order; weights="uniform": every
+    cavity pulls on the whole base (as the fibrous skeleton that joins the
+    valve rings would carry it). moment: the traction also balances the moment
+    of the pressure on the endocardium (as a rigid cap would transmit it).
+    Returns the energy_base dict of the case."""
     from svmp_io import write_vtp
     endos = [f for f in pressures if f in mesh["faces"]]
-    w = base_weights(mesh, endos, face)
+    if weights == "uniform":
+        n = len(np.unique(mesh["faces"][face][0]))
+        w = {e: np.ones(n) for e in endos}
+    elif weights == "harmonic":
+        w = base_weights(mesh, endos, face)
+    else:
+        raise ValueError(weights)
     conn = mesh["faces"][face][0]
     used = np.unique(conn)
     tri = np.searchsorted(used, conn[:, :3])
@@ -572,7 +580,8 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
             robin["base"] = dict(k=float(bc["base"]["k"]), c=float(bc["base"].get("c", 0.0)), normal=False)
         elif kind == "energy":
             energy_base = energy_base_bcs(case_dir, mesh, faces, pressures,
-                                          moment=bc["base"].get("moment", False))
+                                          moment=bc["base"].get("moment", False),
+                                          weights=bc["base"].get("weights", "harmonic"))
             if bc["base"].get("k"):
                 # springs in all directions on the base besides the traction of the
                 # cavities: the atria and vessels that hold the base of a whole heart
