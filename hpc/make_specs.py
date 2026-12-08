@@ -124,6 +124,10 @@ BC_MODELS = {
     "re22": dict(epi=dict(k_n=2e5, k_t=2e4), base=dict(kind="energy", moment=True)),
     # Brown et al. 2024 (svMultiPhysics): along the normal 1e8, base in all directions 1e5
     "br24": dict(epi=dict(k_n=1e8), base=dict(kind="robin", k=BASE_SPRINGS)),
+    # Brown et al. 2026 (truncated BiV): along the normal 1e3 to 1e7, falling from the apex (erf, half
+    # at 30 % of the height) and from the LV to the RV (a tenth), base in all directions 1e5
+    "br26": dict(epi=dict(k_n=1e7, map=dict(kind="erf", alpha=5.0, z0=0.7, ratio_rv=0.1, ratio_min=1e-4)),
+                 base=dict(kind="robin", k=BASE_SPRINGS)),
     # contact with the pericardial sac (Fritz et al. 2014; penalty of Krauss et al. 2023),
     # adipose tissue at the base free: stiff springs along the normal while the epicardium moves out
     "contact": dict(epi=dict(k_n=5e7, map=dict(kind="regions", xi_eat=0.8, ratio=0.0)),

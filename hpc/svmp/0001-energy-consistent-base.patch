@@ -1,5 +1,5 @@
-Energy-consistent base for ustruct (svMultiPhysics branch claude/energy-consistent-base,
-commits 1743c3d and 8349afe on SimVascular/svMultiPhysics main 7c8561a).
+Energy-consistent base for ustruct; consistent, non-negative tangent of spatially varying Robin conditions
+(svMultiPhysics branch claude/energy-consistent-base, commits 1743c3d 8349afe 0c1a208 ce8068b on SimVascular/svMultiPhysics main 7c8561a).
 Apply in the svMultiPhysics source folder: patch -p1 < 0001-energy-consistent-base.patch
 
 diff --git a/Code/Source/linear_solver/add_bc_mul.cpp b/Code/Source/linear_solver/add_bc_mul.cpp
@@ -1175,10 +1175,19 @@ index c17b197..862d16a 100644
    bool is_coupled_dir = false;
    if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled))) {
 diff --git a/Code/Source/solver/set_bc.cpp b/Code/Source/solver/set_bc.cpp
-index 74e66ea..68201ee 100644
+index 74e66ea..f1a8fc8 100644
 --- a/Code/Source/solver/set_bc.cpp
 +++ b/Code/Source/solver/set_bc.cpp
-@@ -18,6 +18,8 @@
+@@ -3,6 +3,8 @@
+ 
+ #include "set_bc.h"
+ 
++#include <algorithm>
++
+ #include "all_fun.h"
+ #include "baf_ini.h"
+ #include "cmm.h"
+@@ -18,6 +20,8 @@
  #include "solid/ustruct.h"
  #include "utils.h"
  #include <cstdio>
@@ -1187,7 +1196,7 @@ index 74e66ea..68201ee 100644
  #include <math.h>
  
  namespace set_bc {
-@@ -1456,6 +1458,23 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const
+@@ -1456,6 +1460,23 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const
  
  /// @brief Set outlet BCs.
  //
@@ -1211,7 +1220,7 @@ index 74e66ea..68201ee 100644
  void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solutions)
  {
    const auto& Yn = solutions.current.get_velocity();
-@@ -1475,6 +1494,10 @@ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
+@@ -1475,6 +1496,10 @@ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
    dmsg << "cEq: " << cEq;
    #endif
  
@@ -1222,7 +1231,7 @@ index 74e66ea..68201ee 100644
    for (int iBc = 0; iBc < eq.nBc; iBc++) {
      auto& bc = eq.bc[iBc];
      int iFa = bc.iFa;
-@@ -1633,7 +1656,33 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
+@@ -1633,7 +1658,33 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
  
    // Add Neumann BCs contribution to the residual (and tangent if flwP)
    //
@@ -1257,3 +1266,49 @@ index 74e66ea..68201ee 100644
      eq_assem::b_neu_folw_p(com_mod, lBc, lFa, hg, solutions);
  
    } else {
+@@ -1752,6 +1803,11 @@ void set_bc_rbnl(ComMod& com_mod, const faceType& lFa, const RobinBoundaryCondit
+         ks_avg += N(a) * robin_bc.get_stiffness(robin_bc.get_local_index(Ac));
+         cs_avg += N(a) * robin_bc.get_damping(robin_bc.get_local_index(Ac));
+       }
++      // Quadratic shape functions are negative in parts of the element, so
++      // nodal values that jump (e.g. a stiffness map with a free region)
++      // interpolate to negative springs near the jump; clip them at zero.
++      ks_avg = std::max(ks_avg, 0.0);
++      cs_avg = std::max(cs_avg, 0.0);
+ 
+       
+       
+@@ -1778,12 +1834,11 @@ void set_bc_rbnl(ComMod& com_mod, const faceType& lFa, const RobinBoundaryCondit
+ 
+           for (int a = 0; a < eNoN; a++) {
+             for (int b = 0; b < eNoN; b++) {
++              // The residual uses the stiffness and damping interpolated to the
++              // integration point, so the exact tangent does too.
+               double T1 = wl*N(a)*N(b);
+-              int Bc = lFa.IEN(b,e);
+-              double ks_b = robin_bc.get_stiffness(robin_bc.get_local_index(Bc));
+-              double cs_b = robin_bc.get_damping(robin_bc.get_local_index(Bc));
+-              double T2 = (afm*ks_b + cs_b)*T1;
+-              T1 = T1*ks_b;
++              double T2 = (afm*ks_avg + cs_avg)*T1;
++              T1 = T1*ks_avg;
+ 
+               // dM_1/dV_1 + af/am*dM_1/dU_1
+               lKd(0,a,b) = lKd(0,a,b) + T1*nDn(0,0);
+@@ -1858,12 +1913,11 @@ void set_bc_rbnl(ComMod& com_mod, const faceType& lFa, const RobinBoundaryCondit
+ 
+           for (int a = 0; a < eNoN; a++) {
+             for (int b = 0; b < eNoN; b++) {
++              // The residual uses the stiffness and damping interpolated to the
++              // integration point, so the exact tangent does too.
+               double T1 = wl*N(a)*N(b);
+-              int Bc = lFa.IEN(b,e);
+-              double ks_b = robin_bc.get_stiffness(robin_bc.get_local_index(Bc));
+-              double cs_b = robin_bc.get_damping(robin_bc.get_local_index(Bc));
+-              double T2 = (afm*ks_b + cs_b)*T1;
+-              T1 = T1*ks_b;
++              double T2 = (afm*ks_avg + cs_avg)*T1;
++              T1 = T1*ks_avg;
+ 
+               // dM_1/dV_1 + af/am*dM_1/dU_1
+               lKd(0,a,b) = lKd(0,a,b) + T1*nDn(0,0);

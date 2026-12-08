@@ -407,13 +407,55 @@ def apex_base_coordinate(mesh, face="epi"):
     return np.clip((P[nodes] - apex) @ ((cb - apex) / L) / L, 0.0, 1.0)
 
 
-def pericardium_scale(xi, m):
+def lv_rv_coordinate(mesh, face="epi"):
+    """Left-to-right coordinate phi of the nodes of a face (in the face's node
+    order): harmonic in the wall (linear tetrahedra on the corner nodes), 1 on
+    the LV endocardium, -1 on the RV endocardium, zero normal derivative on the
+    other faces; on the mid-edge nodes of the face the mean of their edge."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    tet = mesh["cells"][:, :4]
+    used = np.unique(tet)
+    loc = np.searchsorted(used, tet)
+    X = mesh["points"][used]
+    M = np.transpose(X[loc[:, 1:]] - X[loc[:, [0]]], (0, 2, 1))   # edge vectors as columns
+    Minv = np.linalg.inv(M)
+    G = np.concatenate([-Minv.sum(axis=1, keepdims=True), Minv], axis=1)   # gradients of the 4 shape functions
+    vol = np.abs(np.linalg.det(M)) / 6.0
+    Ke = vol[:, None, None] * np.einsum("eik,ejk->eij", G, G)
+    n = len(used)
+    K = coo_matrix((Ke.ravel(), (np.repeat(loc, 4, axis=1).ravel(), np.tile(loc, (1, 4)).ravel())),
+                   shape=(n, n)).tocsr()
+    phi = np.zeros(n)
+    fixed = np.zeros(n, bool)
+    for name, value in (("lv_endo", 1.0), ("rv_endo", -1.0)):
+        on = np.isin(used, np.unique(mesh["faces"][name][0]))
+        phi[on], fixed[on] = value, True
+    free = ~fixed
+    phi[free] = spsolve(K[free][:, free].tocsc(), -K[free][:, fixed] @ phi[fixed])
+    conn = mesh["faces"][face][0]
+    nodes = np.unique(conn)
+    out = np.zeros(len(nodes))
+    corner = np.unique(conn[:, :3])
+    out[np.searchsorted(nodes, corner)] = phi[np.searchsorted(used, corner)]
+    if conn.shape[1] == 6:   # mid-edge nodes of (0,1), (1,2), (2,0)
+        c = np.searchsorted(nodes, conn)
+        for m, (a, b) in zip((3, 4, 5), ((0, 1), (1, 2), (2, 0))):
+            out[c[:, m]] = 0.5 * (out[c[:, a]] + out[c[:, b]])
+    return np.clip(out, -1.0, 1.0)
+
+
+def pericardium_scale(xi, m, phi=None):
     """Scale of the epicardial springs at the apico-basal coordinate xi.
     m: None or {"kind": "uniform"}: 1; {"kind": "apex_base", "xi_full", "xi_zero"}:
     1 up to xi_full, linear to 0 at xi_zero (Strocchi et al. 2020: full stiffness
     at the apex, none at the base); {"kind": "regions", "xi_eat", "ratio"}: 1 below
     xi_eat, ratio from there to the base (Fedele et al. 2023: pericardial fluid
-    and epicardial adipose tissue)."""
+    and epicardial adipose tissue); {"kind": "erf", "alpha", "z0", "ratio_rv",
+    "ratio_min"}: s_lr s_ab (1 - ratio_min) + ratio_min with s_ab = (1 + erf(alpha
+    (1 - xi - z0))) / 2 and s_lr = (phi + 1) / 2 (1 - ratio_rv) + ratio_rv, phi
+    the left-to-right coordinate (lv_rv_coordinate; Brown et al. 2026, whose
+    k_min / k_max is ratio_min)."""
     kind = (m or {}).get("kind", "uniform")
     if kind == "uniform":
         return np.ones_like(xi)
@@ -422,6 +464,11 @@ def pericardium_scale(xi, m):
         return np.clip((x1 - xi) / (x1 - x0), 0.0, 1.0)
     if kind == "regions":
         return np.where(xi < m["xi_eat"], 1.0, m["ratio"])
+    if kind == "erf":
+        from scipy.special import erf
+        s_ab = 0.5 * (1.0 + erf(m["alpha"] * (1.0 - xi - m["z0"])))
+        s_lr = 0.5 * (phi + 1.0) * (1.0 - m["ratio_rv"]) + m["ratio_rv"]
+        return s_lr * s_ab * (1.0 - m["ratio_min"]) + m["ratio_min"]
     raise ValueError(kind)
 
 
@@ -448,7 +495,9 @@ def pericardium_bcs(case_dir, mesh, faces, epi):
     face epi and one along the normal (k_n - k_t, c_n - c_t) on a second name of
     the same face, epi_n (the generalized Robin condition of Regazzoni et al.
     2022). Returns the robin dict of the case."""
-    s = pericardium_scale(apex_base_coordinate(mesh), epi.get("map"))
+    m = epi.get("map")
+    phi = lv_rv_coordinate(mesh) if (m or {}).get("kind") == "erf" else None
+    s = pericardium_scale(apex_base_coordinate(mesh), m, phi)
     k_n, k_t = float(epi["k_n"]), float(epi.get("k_t", 0.0))
     c_n, c_t = float(epi.get("c_n", 0.0)), float(epi.get("c_t", 0.0))
     uniform = np.all(s == s[0])
