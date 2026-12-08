@@ -1516,6 +1516,50 @@ def fig_cohort_rv():
     return fig, save_cohort(fig, "cohort_rv")
 
 
+COHORT_BC_LABEL = {"pf19": "Pfaller 2019", "st20": "Strocchi 2020", "fe23": "Fedele 2023",
+                   "re22": "Regazzoni 2022", "br24": "Brown 2024", "contact": "contact",
+                   "fixed": "fixed rings"}
+
+
+def fig_cohort_bc():
+    """Both cavities loaded (P_RV = P_LV / 3): the 3D filling volume at 30
+    mmHg (a, LV) and 10 mmHg (b, RV) under each pericardial and basal condition,
+    relative to the median over the conditions of the same heart and wall;
+    circles wall A, squares wall B, the median of the hearts as a bar."""
+    rows = read_cohort("bc3d.csv")
+    hearts = read_cohort("hearts.csv") or []
+    if not rows:
+        return None
+    grp = {h["heart"]: h["group"] for h in hearts}
+    bcs = [b for b in COHORT_BC_LABEL if any(r["bc"] == b for r in rows)]
+    fig, axs = plt.subplots(1, 2, figsize=(FULL, 0.42 * len(bcs) + 1.3), sharey=True)
+    rng = np.random.default_rng(5)
+    y = np.arange(len(bcs))[::-1].astype(float)
+    for ax, cav, letter in zip(axs, ("lv", "rv"), "ab"):
+        for yi, b in zip(y, bcs):
+            for wall, dy in (("A", 0.18), ("B", -0.18)):
+                sel = [r for r in rows if r["bc"] == b and r["wall"] == wall and r["cavity"] == cav
+                       and r["load"] == "both" and np.isfinite(r["rel_to_median"])]
+                if not sel:
+                    continue
+                v = np.array([100 * r["rel_to_median"] for r in sel])
+                cols = [COHORT_GROUP.get(grp.get(r["heart"]), ("", "0.5"))[1] for r in sel]
+                ax.scatter(v, yi + dy + rng.uniform(-0.09, 0.09, len(v)), s=5, c=cols, alpha=0.7, lw=0,
+                           marker="o" if wall == "A" else "s", zorder=3)
+                ax.plot([np.median(v)] * 2, [yi + dy - 0.14, yi + dy + 0.14], color="black", lw=1.6, zorder=4)
+        ax.axvline(0.0, color="black", lw=0.8)
+        ax.set_yticks(y)
+        ax.set_yticklabels([COHORT_BC_LABEL[b] for b in bcs])
+        ax.tick_params(axis="y", length=0)
+        ax.spines["left"].set_visible(False)
+        ax.set_xlabel(f"3D {cav.upper()} volume at {30 if cav == 'lv' else 10} mmHg,\nchange from the median (%)")
+        panel_letter(ax, letter, dx=-0.08 if letter == "b" else -0.45)
+    groups = [g for g in COHORT_GROUP if any(grp.get(r["heart"]) == g for r in rows)]
+    cohort_legend(fig, groups, ncol=3)
+    fig.subplots_adjust(left=0.17, right=0.98, top=0.95, bottom=0.3)
+    return fig, save_cohort(fig, "cohort_bc")
+
+
 def fig_cohort_descriptors(models=("thick_sphere", "thick_cylinder", "triseg"), wall="A"):
     """Error of the LV filling volume at 30 mmHg (both cavities loaded, wall
     A) of three models against the four descriptors of each heart."""
@@ -1554,7 +1598,8 @@ FIGURES_BY_GROUP = {
     "tier4": [fig_phantoms, fig_published],  # experiments
     "uq": [fig_uq],  # one 3D run corrects the reduced models for cheap posteriors
     # the cohort of published hearts: a report of its own, figures in results/cohort3/figures
-    "cohort3": [fig_cohort_geometry, fig_cohort_errors, fig_cohort_map, fig_cohort_rv, fig_cohort_descriptors],
+    "cohort3": [fig_cohort_geometry, fig_cohort_bc, fig_cohort_errors, fig_cohort_map, fig_cohort_rv,
+                fig_cohort_descriptors],
 }
 
 
