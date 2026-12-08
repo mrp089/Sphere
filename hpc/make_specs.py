@@ -99,52 +99,60 @@ COHORT_LOADS = {"both": (1.0, 1.0 / 3.0), "lv": (1.0, 0.0), "rv": (0.0, 1.0 / 3.
 
 
 # pericardial and basal boundary conditions of the cohort (fem.cases.write_biv_case,
-# bc): springs on the epicardium as published, adapted to the ventricles alone; the
-# dashpots carry no force in quasi-static inflation and are left out [Pa/m]
-# The base of every model but br24 carries the pressure of each cavity as the
-# energy-consistent traction of Regazzoni et al. (2022), extended to balance the
-# moment of the pressure on the endocardium as well (moment=True; the weights of
-# the traction between the ventricles, harmonic between the endocardial rims,
-# leave a moment that tilts a heart held only by springs along the normal).
-# The models of whole hearts (pf19, st20, fe23, contact) were held by their
-# vessels and atria; on a biventricular mesh their base is held instead by
-# springs in all directions, those of Brown et al. (2024): k = 1e5 Pa/m.
-BASE_SPRINGS = 1e5
-BC_TEST_HEARTS = ("eva", "strocchi_10")
-BC_MODELS = {
+# bc = dict(epi, base)): springs on the epicardium as published, adapted to the
+# ventricles alone (the dashpots carry no force in quasi-static inflation and are
+# left out) [Pa/m], and one closure of the cut base for every model.
+EPI_MODELS = {
     # Pfaller et al. 2019: springs along the normal, uniform over the epicardium
-    "pf19": dict(epi=dict(k_n=2e5), base=dict(kind="energy", moment=True, k=BASE_SPRINGS)),
+    "pf19": dict(k_n=2e5),
     # Strocchi et al. 2020: along the normal, 50 kPa/mm at the apex, none at the base
-    "st20": dict(epi=dict(k_n=5e7, map=dict(kind="apex_base", xi_full=0.6, xi_zero=1.0)),
-                 base=dict(kind="energy", moment=True, k=BASE_SPRINGS)),
+    "st20": dict(k_n=5e7, map=dict(kind="apex_base", xi_full=0.6, xi_zero=1.0)),
     # Fedele et al. 2023: along the normal, pericardial fluid 2e5, adipose tissue at the base 2e2
-    "fe23": dict(epi=dict(k_n=2e5, map=dict(kind="regions", xi_eat=0.8, ratio=1e-3)),
-                 base=dict(kind="energy", moment=True, k=BASE_SPRINGS)),
-    # Regazzoni et al. 2022, Piersanti et al. 2022: normal 2e5, tangential 2e4, no springs on the base
-    "re22": dict(epi=dict(k_n=2e5, k_t=2e4), base=dict(kind="energy", moment=True)),
-    # Brown et al. 2024 (svMultiPhysics): along the normal 1e8, base in all directions 1e5
-    "br24": dict(epi=dict(k_n=1e8), base=dict(kind="robin", k=BASE_SPRINGS)),
-    # Brown et al. 2026 (truncated BiV): along the normal 1e3 to 1e7, falling from the apex (erf, half
-    # at 30 % of the height) and from the LV to the RV (a tenth), base in all directions 1e5
-    "br26": dict(epi=dict(k_n=1e7, map=dict(kind="erf", alpha=5.0, z0=0.7, ratio_rv=0.1, ratio_min=1e-4)),
-                 base=dict(kind="robin", k=BASE_SPRINGS)),
-    # contact with the pericardial sac (Fritz et al. 2014; penalty of Krauss et al. 2023),
-    # adipose tissue at the base free: stiff springs along the normal while the epicardium moves out
-    "contact": dict(epi=dict(k_n=5e7, map=dict(kind="regions", xi_eat=0.8, ratio=0.0)),
-                    base=dict(kind="energy", moment=True, k=BASE_SPRINGS)),
+    "fe23": dict(k_n=2e5, map=dict(kind="regions", xi_eat=0.8, ratio=1e-3)),
+    # Regazzoni et al. 2022, Piersanti et al. 2022: normal 2e5, tangential 2e4
+    "re22": dict(k_n=2e5, k_t=2e4),
+    # Brown et al. 2024 (svMultiPhysics): along the normal 1e8
+    "br24": dict(k_n=1e8),
+    # Brown et al. 2026 (truncated BiV): along the normal 1e3 to 1e7, falling from the apex (erf,
+    # half at 30 % of the height) and from the LV to the RV (a tenth)
+    "br26": dict(k_n=1e7, map=dict(kind="erf", alpha=5.0, z0=0.7, ratio_rv=0.1, ratio_min=1e-4)),
+    # contact with the pericardial sac (Fritz et al. 2014), adipose tissue at the base free: stiff
+    # springs along the normal (penalty 5e7)
+    "contact": dict(k_n=5e7, map=dict(kind="regions", xi_eat=0.8, ratio=0.0)),
 }
+# closures of the base. ecb: the pressure of each cavity pulls on the whole base as
+# the energy-consistent traction of Regazzoni et al. (2022), balancing the force and
+# the moment of the pressure on its endocardium (the weights of Piersanti et al.
+# 2022, split between the ventricles, leave a moment that tilts the heart, and with
+# the moment balanced they buckle the base), plus springs in all directions where
+# vessels and atria held the base, those of Brown et al. (2026) on the valve plane.
+# Without the traction nothing carries the pressure on the missing cap: the heart is
+# pushed towards the apex and shortens as it fills (sp5), or the base is nearly held
+# (sp6, the stiffer base of Brown et al. 2026). pub22: Piersanti's split weights.
+BASE_SPRINGS = 1e5
+BASE_CLOSURES = {
+    "ecb": dict(kind="energy", moment=True, weights="uniform", k=BASE_SPRINGS),
+    "sp5": dict(kind="robin", k=1e5),
+    "sp6": dict(kind="robin", k=1e6),
+    "pub22": dict(kind="energy", moment=False, weights="harmonic"),
+}
+COHORT_CLOSURE = "ecb"
+BC_TEST_HEARTS = ("eva", "strocchi_10")
+BC_TEST_CLOSURES = ("ecb", "sp5", "sp6")
+BC_MODELS = {m: dict(epi=EPI_MODELS[m], base=BASE_CLOSURES[COHORT_CLOSURE]) for m in EPI_MODELS}
 
 
-def cohort(name, heart, wall, load, bc="fixed", n_steps=80):
+def cohort(name, heart, wall, load, bc="fixed", n_steps=80, closure=COHORT_CLOSURE):
     """A heart of the published cohort, the imaged geometry unstressed, smooth
     ramp: both cavities (P_rv = P_lv / 3 up to 30 mmHg in the LV), the LV alone
     (P_rv = 0) or the RV alone (to 10 mmHg, as in the loading of both); bc: the
-    rings at the valves fixed (protocol of tier 3) or one of BC_MODELS."""
+    rings at the valves fixed (protocol of tier 3) or one of EPI_MODELS with the
+    base closure of BASE_CLOSURES."""
     f_lv, f_rv = COHORT_LOADS[load]
     out = dict(patient(name, heart, wall, n_steps), tier="c3", load=load, P_lv_max=f_lv * P_MAX,
                P_rv_max=f_rv * P_MAX, P_max=max(f_lv, f_rv) * P_MAX)
     if bc != "fixed":
-        out.update(bc_model=bc, bc=BC_MODELS[bc])
+        out.update(bc_model=bc, bc_closure=closure, bc=dict(epi=EPI_MODELS[bc], base=BASE_CLOSURES[closure]))
     return out
 
 
@@ -309,9 +317,10 @@ def specs():
             out.append(dict(patient(f"t3_{heart}_{wall}", heart, wall), ls=PETSC_VARIANTS["pfs4"]))
     # the pericardial models on two hearts of tier 3 (tests of the boundary conditions)
     for heart in BC_TEST_HEARTS:
-        for bc in BC_MODELS:
-            out.append(dict(cohort(f"bc_{heart}_A_both_{bc}", heart, "A", "both", bc), mesh=heart + ".npz",
-                            ls=PETSC_VARIANTS["pfs4"]))
+        tests = [(bc, c) for bc in EPI_MODELS for c in BC_TEST_CLOSURES] + [("re22", "pub22")]
+        for bc, c in tests:
+            out.append(dict(cohort(f"bc_{heart}_A_both_{bc}_{c}", heart, "A", "both", bc, closure=c),
+                            mesh=heart + ".npz", ls=PETSC_VARIANTS["pfs4"]))
     # cohort of published hearts, once prepared
     hearts = os.path.join(HERE, "..", "data", "cohort3", "hearts.json")
     if os.path.exists(hearts):
