@@ -88,4 +88,6 @@
 10.1007/s10237-013-0523-y fritz14
 10.1016/j.cma.2024.116764 brown24
 10.1007/s10237-026-02127-w brown26
-# fedele23 (CMAME 2023) and the contact penalty reference: verify with Crossref
+10.1016/j.cma.2023.115983 fedele23
+10.22489/CinC.2023.150 krauss23
+# fedele23 and krauss23 checked in Crossref 2026-12-08 (no updates)
