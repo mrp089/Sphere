@@ -30,9 +30,12 @@ echo "host $(hostname) cpus $NCPU; $TAG: $(echo $CASES | wc -w) runs, __P__ at a
 __OVERLAY__
 tar xzf $CS_INPUTS/bin_petsc.tar.gz -C bin && tar xzf $CS_INPUTS/petsc_dist.tar.gz -C $TMPDIR
 [ -f $CS_INPUTS/t3meshes.tar.gz ] && tar xzf $CS_INPUTS/t3meshes.tar.gz -C $TMPDIR
+PATIENTS=$TMPDIR/t3meshes
+# the published hearts of the cohort study (hpc/prepare_cohort.py), eva and the hearts of tier 3 among them
+[ -f $CS_INPUTS/cohort3meshes.tar.gz ] && tar xzf $CS_INPUTS/cohort3meshes.tar.gz -C $TMPDIR && PATIENTS=$TMPDIR/cohort3
 PREFIX=$(python -c "import sys; print(sys.prefix)")
 export LD_LIBRARY_PATH="$PREFIX/lib:$TMPDIR/petsc/lib:${LD_LIBRARY_PATH:-}"
-export PYTHONPATH=$TMPDIR/pyv/vendor PATIENT_DATA=$TMPDIR/t3meshes PHANTOM_DATA=${CS_INPUTS}/kolawole23.zip
+export PYTHONPATH=$TMPDIR/pyv/vendor PATIENT_DATA=$PATIENTS PHANTOM_DATA=${CS_INPUTS}/kolawole23.zip
 export OMP_NUM_THREADS=1 OMPI_MCA_hwloc_base_binding_policy=none UCX_LOG_LEVEL=fatal
 export OUT TMPDIR TAG
 mkdir -p $OUT/runs_$TAG

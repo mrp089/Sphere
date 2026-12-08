@@ -119,7 +119,9 @@ def triseg_reference(b, dead=(0.0, 0.0)):
                             areas=(b["A_lw"], b["A_sw"], b["A_rw"]), dead=dead)
 
 
-def case_rows(d):
+def case_rows(d, partial=False):
+    """partial: TriSeg volumes up to the pressure where it has no solution
+    (rom.triseg.volumes_at), instead of none."""
     meta, c = read_case(d)
     s = meta["spec"]
     b = heart_geometry(s.get("heart", "idealized"), meta["biv"])
@@ -151,7 +153,7 @@ def case_rows(d):
     for model, dead in variants:
         ref = triseg_reference(geo, dead)
         try:
-            Vf = triseg.volumes_at(ref, s["material"], fine * M.MMHG, ratio * fine * M.MMHG)
+            Vf = triseg.volumes_at(ref, s["material"], fine * M.MMHG, ratio * fine * M.MMHG, partial=partial)
         except RuntimeError as e:
             print(f"{s['name']}: {model} failed ({e})")
             Vf = np.full((len(fine), 2), np.nan)

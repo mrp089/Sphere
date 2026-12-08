@@ -170,11 +170,31 @@ def pressures_at(ref, material, V_lv, V_rv, n=21):
     return np.array([Pl[-1], Pr[-1]])
 
 
-def volumes_at(ref, material, P_lv, P_rv, n=21, rtol=1e-9):
+def volumes_at(ref, material, P_lv, P_rv, n=21, rtol=1e-9, partial=False):
     """Cavity volumes (V_lv, V_rv) at the pressure pairs (P_lv[k], P_rv[k]),
     in order, by Newton iterations with a finite-difference Jacobian on the
     volume-driven block, each pressure pair starting from the solution of
-    the previous one (continuation from the reference at zero pressure)."""
+    the previous one (continuation from the reference at zero pressure).
+    partial: where a pair has no solution (RuntimeError), NaN for it and the
+    pairs after it, instead of raising."""
+    if partial:
+        P_lv, P_rv = np.atleast_1d(P_lv).astype(float), np.atleast_1d(P_rv).astype(float)
+        out = np.full((len(P_lv), 2), np.nan)
+        try:
+            return volumes_at(ref, material, P_lv, P_rv, n, rtol)
+        except RuntimeError:
+            pass
+        lo, hi = 0, len(P_lv) - 1        # the first lo pairs solve, the first hi + 1 do not
+        while hi - lo > 0:
+            mid = (lo + hi + 1) // 2
+            try:
+                out[:mid] = volumes_at(ref, material, P_lv[:mid], P_rv[:mid], n, rtol)
+                lo = mid
+            except RuntimeError:
+                hi = mid - 1
+        if lo:
+            out[:lo] = volumes_at(ref, material, P_lv[:lo], P_rv[:lo], n, rtol)
+        return out
     P_lv, P_rv = np.atleast_1d(P_lv).astype(float), np.atleast_1d(P_rv).astype(float)
     V = np.array([ref["V_lv0"], ref["V_rv0"]])
     dV = 1e-4 * (ref["V_lv0"] + ref["V_rv0"])
