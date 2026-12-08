@@ -118,6 +118,21 @@ converted into that of another by a nearly fixed factor, while a comparison
 of stiffness values from different models, or between a reduced model and a
 3D model or a tissue test, compares models rather than tissues.
 
+\paragraph{One 3D run removes the bias.} Because the shift is systematic,
+one 3D simulation of the ventricle at hand can remove it
+(\cref{sec:uqres}). A correction of the stiffness alone, or of the wall
+volume, fits that simulation closely but keeps the exponent biased, because
+the curve of the reduced model stiffens at a different rate than the 3D
+curve. Scaling both parameters, stiffness and exponent, made every reduced
+model reproduce the exact 3D posterior on the idealized ventricles
+(Hellinger distances of \R{uq.lv.H.ck.lo} to \R{uq.lv.H.ck.hi}, and
+intervals that contain the truth as often as those of the 3D posterior), and
+on the phantoms a stiffness scale fitted to the one 3D run brought the
+inferred modulus to that of the 3D model. The 3D run is needed once per
+geometry, not once per data set; the corrected model then gives posteriors at
+the cost of the reduced model, as Richter et al.\ showed for
+zero-dimensional models of blood flow \cite{richter25}.
+
 \paragraph{What a pressure--volume curve identifies.} On most published
 curves a second material parameter is not supported by the data: a
 one-parameter fit has the highest evidence on \R{t4.pub.onebest} of the
