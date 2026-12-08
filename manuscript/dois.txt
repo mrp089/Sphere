@@ -83,3 +83,9 @@
 10.1016/j.cma.2018.03.045
 10.1371/journal.pone.0327158 ugurlu25
 10.1007/s10237-018-1098-4 pfaller19
+# --- pericardial and basal conditions (verified in PubMed 2026-12-08)
+10.1016/j.jbiomech.2020.109645 strocchi20b
+10.1007/s10237-013-0523-y fritz14
+10.1016/j.cma.2024.116764 brown24
+10.1007/s10237-026-02127-w brown26
+# fedele23 (CMAME 2023) and the contact penalty reference: verify with Crossref
