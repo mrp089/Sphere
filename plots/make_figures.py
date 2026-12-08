@@ -1152,9 +1152,12 @@ def fig_uq(folder=None, example="t2_lv_a2_x2_A_fixed", n_true=3, name="uq"):
     ng, logc = g["n_grid"], g["logc"]
     kk, cc = 2.0 ** (ng / 6.0), np.exp(logc)
     fig = plt.figure(figsize=(FULL, 5.4))
-    gs = fig.add_gridspec(2, 3, height_ratios=[1, 1.15], hspace=0.62, wspace=0.42)
-    a, b, c = (fig.add_subplot(gs[0, i]) for i in range(3))
-    d, e = fig.add_subplot(gs[1, :2]), fig.add_subplot(gs[1, 2])
+    # two rows of their own: the top row has no labels left of panel a, the bottom row needs
+    # room for the model names of panel d
+    top = fig.add_gridspec(1, 3, left=0.05, right=0.98, top=0.86, bottom=0.615, wspace=0.42)
+    bottom = fig.add_gridspec(1, 3, left=0.14, right=0.98, top=0.452, bottom=0.17, wspace=0.42)
+    a, b, c = (fig.add_subplot(top[0, i]) for i in range(3))
+    d, e = fig.add_subplot(bottom[0, :2]), fig.add_subplot(bottom[0, 2])
     key3 = f"{n_true}/full/3D/none"
     w3 = g[key3]
     k_true = 2.0 ** (n_true / 6.0)
@@ -1256,7 +1259,7 @@ def fig_uq(folder=None, example="t2_lv_a2_x2_A_fixed", n_true=3, name="uq"):
                 e.plot([np.median(v)], [yi + 0.18 * (j - 1.5)], marker[corr], ms=3.2, color=col,
                        mfc=col if corr == "ck" else "white", mew=0.7, zorder=3)
                 e.plot([min(v), max(v)], [yi + 0.18 * (j - 1.5)] * 2, color=col, lw=0.6, alpha=0.6, zorder=2)
-    e.set_xlim(0.0, 1.0)
+    e.set_xlim(0.0, 1.04)   # the markers at H = 1 whole
     e.set_yticks(y[1:])
     e.set_yticklabels([])
     e.set_ylim(d.get_ylim())
@@ -1268,7 +1271,6 @@ def fig_uq(folder=None, example="t2_lv_a2_x2_A_fixed", n_true=3, name="uq"):
     handles, labels = b.get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=7, bbox_to_anchor=(0.5, 1.0), handlelength=2.0,
                columnspacing=1.0)
-    fig.subplots_adjust(left=0.14, right=0.98, top=0.86, bottom=0.17)
     return fig, save(fig, name)
 
 
