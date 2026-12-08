@@ -167,7 +167,8 @@ def main():
         for ext in (".npz", ".json", ".log"):
             if os.path.exists(os.path.join(a.reuse, name + ext)):
                 shutil.copy(os.path.join(a.reuse, name + ext), os.path.join(a.out, name + ext))
-        results.append(dict(json.load(open(os.path.join(a.reuse, name + ".json"))), group="reused", ok=True))
+        results.append(dict(json.load(open(os.path.join(a.reuse, name + ".json"))), ok=True, reused=True,
+                            group="pfaller" if name == "eva" else "tier3"))
     print(f"{len(todo)} hearts to prepare, {len(results)} copied, {a.jobs} at a time", flush=True)
     t0 = time.time()
     with cf.ThreadPoolExecutor(a.jobs) as ex:
