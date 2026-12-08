@@ -1272,6 +1272,274 @@ def fig_uq(folder=None, example="t2_lv_a2_x2_A_fixed", n_true=3, name="uq"):
     return fig, save(fig, name)
 
 
+# --- cohort of published hearts (a report of its own; not in the paper) -------------
+
+COHORT = os.path.join(RESULTS, "cohort3")
+COHORT_GROUP = {
+    "strocchi": ("Strocchi et al. 2020, heart failure (CT)", "#D55E00"),
+    "rodero_ct": ("Rodero et al. 2021, healthy (CT)", "#0072B2"),
+    "rodero_ssm": ("Rodero et al. 2021, shape model (mean, $\\pm$2 SD)", "#56B4E9"),
+    "ukb": ("Ugurlu et al. 2025, UK Biobank group means", "#009E73"),
+    "pfaller": ("Pfaller et al. 2019", "#CC79A7"),
+}
+COHORT_TOP = {"both": 30.0, "lv": 30.0, "rv": 10.0}
+
+
+def save_cohort(fig, name):
+    """The cohort's figures go to results/cohort3/figures (PDF, and PNG for the report)."""
+    d = os.path.join(COHORT, "figures")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, name + ".pdf")
+    fig.savefig(path, metadata={"CreationDate": None})
+    fig.savefig(path[:-4] + ".png", dpi=200, metadata={"Software": None})
+    return path
+
+
+def read_cohort(name):
+    path = os.path.join(COHORT, name)
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        for k, v in r.items():
+            if v in ("True", "False"):
+                r[k] = v == "True"
+            else:
+                try:
+                    r[k] = float(v) if v not in ("",) else np.nan
+                except ValueError:
+                    pass
+    return rows
+
+
+def cohort_legend(fig, groups, extra=(), y=0.0, ncol=3):
+    h = [plt.Line2D([], [], ls="", marker="o", ms=4, color=COHORT_GROUP[g][1]) for g in groups if g in COHORT_GROUP]
+    lab = [COHORT_GROUP[g][0] for g in groups if g in COHORT_GROUP]
+    for handle, label in extra:
+        h.append(handle)
+        lab.append(label)
+    fig.legend(h, lab, loc="lower center", ncol=ncol, bbox_to_anchor=(0.5, y), fontsize=7)
+
+
+def fig_cohort_geometry():
+    """The published hearts in the space of the descriptors. a, equivalent
+    aspect of the left ventricle against its wall ratio Vw/V0, with the nine
+    idealized ventricles of tier 2 (crosses) and the region of their map; b,
+    RV-to-LV cavity volume against the septal curvature of the TriSeg
+    reference (relative to the LV free wall: 1 circular, 0 flat)."""
+    hearts = read_cohort("hearts.csv")
+    if not hearts:
+        return None
+    groups = [g for g in COHORT_GROUP if any(h["group"] == g for h in hearts)]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(FULL, 3.3))
+    a.add_patch(plt.Rectangle((1.5, 1.0), 1.0, 2.0, fill=False, ec="0.6", lw=0.8, ls="--", zorder=1))
+    A, X = np.meshgrid((1.5, 2.0, 2.5), (1.0, 2.0, 3.0))
+    a.plot(A.ravel(), X.ravel(), "x", color="0.4", ms=5, mew=1.0, zorder=2)
+    for g in groups:
+        sel = [h for h in hearts if h["group"] == g]
+        col = COHORT_GROUP[g][1]
+        a.plot([h["aspect_eq"] for h in sel], [h["x_lv"] for h in sel], "o", ms=3.2, color=col, alpha=0.8,
+               mec="white", mew=0.3, zorder=3)
+        b.plot([h["kappa_sw"] for h in sel], [h["rv_lv"] for h in sel], "o", ms=3.2, color=col, alpha=0.8,
+               mec="white", mew=0.3, zorder=3)
+    a.set_xlabel("equivalent aspect of the LV cavity")
+    a.set_ylabel("LV wall ratio $V_w/V_0$")
+    a.set_title(f"{len(hearts)} hearts")
+    b.set_xlabel("septal curvature / LV free-wall curvature")
+    b.set_ylabel("RV / LV cavity volume")
+    b.axvline(0.0, color="0.7", lw=0.8)
+    panel_letter(a, "a")
+    panel_letter(b, "b")
+    cohort_legend(fig, groups, [(plt.Line2D([], [], ls="", marker="x", color="0.4"), "tier 2 (idealized)")])
+    fig.subplots_adjust(left=0.09, right=0.98, top=0.9, bottom=0.3, wspace=0.3)
+    return fig, save_cohort(fig, "cohort_geometry")
+
+
+def cohort_strip(ax, rows, models, metric="err_dV", scale=100.0, bands=None):
+    """One row per model, wall A above and B below, points coloured by source,
+    the median as a bar; bands: {(model, wall): (lo, hi)} drawn grey behind."""
+    y = np.arange(len(models))[::-1].astype(float)
+    rng = np.random.default_rng(5)
+    for yi, m in zip(y, models):
+        for wall, dy in (("A", 0.18), ("B", -0.18)):
+            if bands and (m, wall) in bands:
+                lo, hi = bands[(m, wall)]
+                ax.plot([scale * lo, scale * hi], [yi + dy] * 2, color="0.86", lw=6.0, solid_capstyle="butt",
+                        zorder=1)
+            sel = [r for r in rows if r["model"] == m and r["wall"] == wall and np.isfinite(r[metric])]
+            if not sel:
+                continue
+            v = np.array([scale * r[metric] for r in sel])
+            cols = [COHORT_GROUP.get(r.get("group"), ("", "0.5"))[1] for r in sel]
+            ax.scatter(v, yi + dy + rng.uniform(-0.09, 0.09, len(v)), s=5, c=cols, alpha=0.7, lw=0,
+                       marker="o" if wall == "A" else "s", zorder=3)
+            ax.plot([np.median(v)] * 2, [yi + dy - 0.14, yi + dy + 0.14], color="black", lw=1.6, zorder=4)
+    ax.axvline(0.0, color="black", lw=0.8)
+    ax.set_yticks(y)
+    ax.set_yticklabels([MODEL_STYLE[m]["label"] for m in models])
+    ax.tick_params(axis="y", length=0)
+    ax.spines["left"].set_visible(False)
+    ax.set_ylim(-0.6, len(models) - 0.4)
+
+
+def cohort_rows(load, cavity, level=None):
+    fwd = read_cohort("forward.csv")
+    hearts = read_cohort("hearts.csv") or []
+    if not fwd:
+        return None
+    grp = {h["heart"]: h["group"] for h in hearts}
+    level = COHORT_TOP[load] if level is None else level
+    out = [r for r in fwd if r["load"] == load and r["cavity"] == cavity and r["P_mmHg"] == level]
+    for r in out:
+        r["group"] = grp.get(r["heart"])
+    return out
+
+
+def fig_cohort_errors():
+    """Both cavities loaded (P_RV = P_LV / 3), base fixed: a, error of the LV
+    filling volume at 30 mmHg of every model in every published heart (wall A:
+    circles, above; wall B: squares, below; black bars: medians), against the
+    range of the nine idealized ventricles of tier 2 (grey); b, error of the RV
+    filling of TriSeg with the three closures of the cut base."""
+    lv = cohort_rows("both", "lv")
+    if not lv:
+        return None
+    rv = cohort_rows("both", "rv")
+    t2 = [r for r in (read_forward() or []) if r["base"] == "fixed" and r["P_mmHg"] == 30.0]
+    bands = {}
+    for r in t2:
+        k = (r["model"], r["wall"])
+        lo, hi = bands.get(k, (np.inf, -np.inf))
+        bands[k] = (min(lo, r["err_dV"]), max(hi, r["err_dV"]))
+    fig = plt.figure(figsize=(FULL, 3.6))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.5, 1.0], wspace=0.55)
+    a, b = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
+    cohort_strip(a, lv, ["triseg"] + ROM_ORDER + ["klotz"], bands=bands)
+    a.set_xlabel("error of the LV filling volume at 30 mmHg (%)")
+    n = len({r["heart"] for r in lv})
+    a.set_title(f"LV, {n} hearts")
+    panel_letter(a, "a", dx=-0.45)
+    cohort_strip(b, rv, TRISEG)
+    b.set_yticklabels([{"triseg": "dead area", "triseg_open": "openings", "triseg_nodead": "none"}[m]
+                       for m in TRISEG])
+    b.set_xlabel("error of the RV filling at 10 mmHg (%)")
+    b.set_title("TriSeg, RV (closure of the base)")
+    panel_letter(b, "b", dx=-0.42)
+    groups = [g for g in COHORT_GROUP if any(r["group"] == g for r in lv)]
+    cohort_legend(fig, groups, [(plt.Line2D([], [], ls="", marker="o", color="0.4", ms=3), "wall A"),
+                                (plt.Line2D([], [], ls="", marker="s", color="0.4", ms=3), "wall B"),
+                                (plt.Line2D([], [], color="0.86", lw=6), "tier 2, range")], ncol=4)
+    fig.subplots_adjust(left=0.13, right=0.98, top=0.9, bottom=0.3)
+    return fig, save_cohort(fig, "cohort_errors")
+
+
+def fig_cohort_map():
+    """Does the tier-2 map predict the published hearts? Error of the LV
+    filling volume at 30 mmHg (both cavities loaded) of each LV model against
+    the error that the map of the nine idealized ventricles predicts at the
+    heart's equivalent aspect and wall ratio (bilinear, extended linearly);
+    filled: inside the map, open: outside; circles wall A, squares wall B."""
+    rows = read_cohort("map.csv")
+    if not rows:
+        return None
+    fig, axs = plt.subplots(2, 3, figsize=(FULL, 4.9))
+    for ax, m in zip(axs.ravel(), ROM_ORDER):
+        sel = [r for r in rows if r["model"] == m and np.isfinite(r["err_dV"])]
+        lim = []
+        for r in sel:
+            col = COHORT_GROUP.get(r["group"], ("", "0.5"))[1]
+            ax.plot(100 * r["err_dV_t2map"], 100 * r["err_dV"], "o" if r["wall"] == "A" else "s", ms=3.0,
+                    mec=col, mfc=col if r["inside_map"] else "white", mew=0.7, alpha=0.8)
+            lim += [100 * r["err_dV_t2map"], 100 * r["err_dV"]]
+        if lim:
+            lo, hi = min(lim), max(lim)
+            pad = 0.05 * (hi - lo + 1e-9)
+            ax.plot([lo - pad, hi + pad], [lo - pad, hi + pad], color="black", lw=0.8, zorder=1)
+            ax.set_xlim(lo - pad, hi + pad)
+            ax.set_ylim(lo - pad, hi + pad)
+            e = np.array([r["err_dV"] - r["err_dV_t2map"] for r in sel])
+            ax.text(0.04, 0.96, f"rms {100 * np.sqrt(np.mean(e ** 2)):.1f} %", transform=ax.transAxes,
+                    va="top", fontsize=7)
+        ax.set_box_aspect(1.0)
+        ax.set_title(MODEL_STYLE[m]["label"])
+    for ax in axs[1]:
+        ax.set_xlabel("tier-2 map (%)")
+    for ax in axs[:, 0]:
+        ax.set_ylabel("3D (%)")
+    groups = [g for g in COHORT_GROUP if any(r["group"] == g for r in rows)]
+    cohort_legend(fig, groups, [(plt.Line2D([], [], ls="", marker="o", mfc="white", mec="0.4", ms=3),
+                                 "outside the map")])
+    fig.subplots_adjust(left=0.09, right=0.98, top=0.94, bottom=0.17, hspace=0.45, wspace=0.35)
+    return fig, save_cohort(fig, "cohort_map")
+
+
+def fig_cohort_rv():
+    """The right ventricle loaded alone (to 10 mmHg, P_LV = 0): a, error of
+    the RV filling of the single-chamber models (RV cavity and free wall) and
+    of TriSeg; b, change of the LV volume, 3D against TriSeg (no dead area)."""
+    rv = cohort_rows("rv", "rv")
+    if not rv:
+        return None
+    lv = cohort_rows("rv", "lv")
+    fig = plt.figure(figsize=(FULL, 3.4))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.5, 1.0], wspace=0.5)
+    a, b = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
+    cohort_strip(a, rv, TRISEG + ROM_ORDER)
+    a.set_xlabel("error of the RV filling at 10 mmHg (%)")
+    a.set_title(f"RV alone, {len({r['heart'] for r in rv})} hearts")
+    panel_letter(a, "a", dx=-0.45)
+    lim = []
+    for r in lv:
+        if r["model"] != "triseg_nodead" or not np.isfinite(r["Vrom_mL"]):
+            continue
+        col = COHORT_GROUP.get(r["group"], ("", "0.5"))[1]
+        d3, dr = r["V3D_mL"] - r["V0_mL"], r["Vrom_mL"] - r["V0_mL"]
+        b.plot(d3, dr, "o" if r["wall"] == "A" else "s", ms=3.0, color=col, alpha=0.8)
+        lim += [d3, dr]
+    if lim:
+        lo, hi = min(lim + [0.0]), max(lim + [0.0])
+        b.plot([lo, hi], [lo, hi], color="black", lw=0.8)
+    b.set_box_aspect(1.0)
+    b.set_xlabel("3D: LV volume change (mL)")
+    b.set_ylabel("TriSeg (mL)")
+    b.set_title("LV, septal shift")
+    panel_letter(b, "b", dx=-0.35)
+    groups = [g for g in COHORT_GROUP if any(r["group"] == g for r in rv)]
+    cohort_legend(fig, groups, ncol=3)
+    fig.subplots_adjust(left=0.15, right=0.98, top=0.9, bottom=0.27)
+    return fig, save_cohort(fig, "cohort_rv")
+
+
+def fig_cohort_descriptors(models=("thick_sphere", "thick_cylinder", "triseg"), wall="A"):
+    """Error of the LV filling volume at 30 mmHg (both cavities loaded, wall
+    A) of three models against the four descriptors of each heart."""
+    rows = cohort_rows("both", "lv")
+    hearts = read_cohort("hearts.csv")
+    if not rows or not hearts:
+        return None
+    H = {h["heart"]: h for h in hearts}
+    desc = [("aspect_eq", "equivalent aspect"), ("x_lv", "LV wall ratio"), ("rv_lv", "RV / LV volume"),
+            ("kappa_sw", "septal curvature (rel.)")]
+    fig, axs = plt.subplots(len(models), len(desc), figsize=(FULL, 1.8 * len(models) + 0.8), sharey="row")
+    for i, m in enumerate(models):
+        sel = [r for r in rows if r["model"] == m and r["wall"] == wall and np.isfinite(r["err_dV"])
+               and r["heart"] in H]
+        for j, (k, label) in enumerate(desc):
+            ax = axs[i, j]
+            for r in sel:
+                ax.plot(H[r["heart"]][k], 100 * r["err_dV"], "o", ms=2.6, alpha=0.8,
+                        color=COHORT_GROUP.get(H[r["heart"]]["group"], ("", "0.5"))[1])
+            if i == len(models) - 1:
+                ax.set_xlabel(label)
+            if j == 0:
+                ax.set_ylabel(f"{MODEL_STYLE[m]['label']}\nerror (%)")
+    groups = [g for g in COHORT_GROUP if any(h["group"] == g for h in hearts)]
+    cohort_legend(fig, groups)
+    fig.subplots_adjust(left=0.1, right=0.98, top=0.97, bottom=0.2, hspace=0.35, wspace=0.12)
+    return fig, save_cohort(fig, "cohort_descriptors")
+
+
 FIGURES_BY_GROUP = {
     "methods": [fig_geometry],   # the geometries of tiers 2 to 4
     "tier1":[fig_sphere_verification, fig_land_p2],   # verification against 3D
@@ -1280,6 +1548,8 @@ FIGURES_BY_GROUP = {
     "tier3": [fig_patients],  # patient-specific ventricles
     "tier4": [fig_phantoms, fig_published],  # experiments
     "uq": [fig_uq],  # one 3D run corrects the reduced models for cheap posteriors
+    # the cohort of published hearts: a report of its own, figures in results/cohort3/figures
+    "cohort3": [fig_cohort_geometry, fig_cohort_errors, fig_cohort_map, fig_cohort_rv, fig_cohort_descriptors],
 }
 
 
