@@ -1021,6 +1021,11 @@ def uq():
             if med:
                 num(f"uq.ph.H.{corr}.lo", min(med), 2)
                 num(f"uq.ph.H.{corr}.hi", max(med), 2)
+            # the posterior medians of the modulus relative to the tensile one, over models and phantoms
+            cm = [r["median"] for r in ph if r["model"] in UQ_MODELS and r["correction"] == corr]
+            if cm:
+                num(f"uq.ph.c.{corr}.lo", min(cm), 2)
+                num(f"uq.ph.c.{corr}.hi", max(cm), 2)
 
 
 # --- tier 4: experiments ------------------------------------------------------

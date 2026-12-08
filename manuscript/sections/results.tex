@@ -456,6 +456,78 @@ which the 95\,\% predictive interval contains the measurement.}
 \label{fig:published}
 \end{figure}
 
+\subsection{Correcting a reduced model with one 3D simulation}
+\label{sec:uqres}
+
+The exact 3D posterior is well calibrated: in the \R{uq.lv.n} data sets
+(18 ventricles, two test exponents, three noise realizations) its 95\,\%
+intervals contain the true stiffness factor \R{uq.lv.cov3d.c} times and the
+true exponent factor \R{uq.lv.cov3d.k} times, and its median of $k$ lies
+within \R{uq.lv.kerr.3d}\,\% of the truth (median over the data sets).
+
+Calibrated as they are, the reduced models turn their forward errors into a
+biased exponent (\cref{fig:uq}a, d). None of their posteriors overlaps the
+3D posterior: the median Hellinger distance between the joint distributions
+is \R{uq.lv.H.none.hi} for every model. Their medians of $k$ lie
+\R{uq.lv.kdev.none.lo} to \R{uq.lv.kdev.none.hi}\,\% from the 3D median
+(median over the data sets, by model), and their intervals contain the true
+$k$ in \R{uq.lv.covk.none.lo} to \R{uq.lv.covk.none.hi} of the
+\R{uq.lv.n} data sets.
+
+A correction with one free parameter fits the training run closely but
+leaves the exponent biased. The root-mean-square error in pressure on the
+training curve falls from \R{uq.fit.rmse.none.lo}--\R{uq.fit.rmse.none.hi}\,mmHg
+to \R{uq.fit.rmse.c.lo}--\R{uq.fit.rmse.c.hi}\,mmHg with the stiffness scale
+$s_c$ and to \R{uq.fit.rmse.vw.lo}--\R{uq.fit.rmse.vw.hi}\,mmHg with an
+effective wall volume (medians over the ventricles, by model), yet the medians
+of $k$ stay \R{uq.lv.kdev.c.lo}--\R{uq.lv.kdev.c.hi}\,\% ($s_c$) and
+\R{uq.lv.kdev.vw.lo}--\R{uq.lv.kdev.vw.hi}\,\% (wall volume) from the 3D
+median, and the Hellinger distances \R{uq.lv.H.c.lo}--\R{uq.lv.H.c.hi} and
+\R{uq.lv.H.vw.lo}--\R{uq.lv.H.vw.hi}. Both corrections mainly scale the
+pressure at a given volume, while how fast the curve stiffens is set by the
+exponent.
+
+Scaling both parameters, $s_c$ and $s_k$, corrects the curvature as well, and
+every reduced model then reproduces the 3D posterior (\cref{fig:uq}b, c, e):
+Hellinger distances \R{uq.lv.H.ck.lo} to \R{uq.lv.H.ck.hi}, medians of $k$
+within \R{uq.lv.kdev.ck.lo}--\R{uq.lv.kdev.ck.hi}\,\% of the 3D median, and
+intervals that contain the true $k$ in \R{uq.lv.covk.ck.lo} to
+\R{uq.lv.covk.ck.hi} of the \R{uq.lv.n} data sets, as often as the 3D
+posterior does. The corrected models fit the training run to
+\R{uq.fit.rmse.ck.hi}\,mmHg. The correction transfers from the training
+exponent $k = 1$ to the test exponents $k = 0.71$ and $1.41$, so one 3D run
+suffices for a calibration over this range of wall laws.
+
+For the phantoms, the 3D posterior of the shear modulus has medians of
+\R{uq.ph.3d.c.lo} to \R{uq.ph.3d.c.hi} times the tensile modulus; its
+95\,\% interval contains the tensile modulus for \R{uq.ph.3d.cover} of the
+\R{uq.ph.n} phantoms. The uncorrected reduced models infer
+\R{uq.ph.c.none.lo} to \R{uq.ph.c.none.hi} times the tensile modulus.
+Corrected by the one 3D run with $s_c$ or with an effective wall volume, they
+infer \R{uq.ph.c.c.lo} to \R{uq.ph.c.c.hi} times the tensile modulus, and
+their posteriors lie at Hellinger distances of \R{uq.ph.H.c.lo} to
+\R{uq.ph.H.vw.hi} from the 3D posterior, against \R{uq.ph.H.none.hi}
+uncorrected.
+% TODO after the check runs (uq_check, 48 direct 3D runs): the effective sample size of the
+% importance weights of the grid posterior (uq.check.*), and the imaged hearts if they are run.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/uq.pdf}
+\caption{Correcting a reduced model with one 3D simulation. (a)~Posteriors of
+the exponent factor $k$ of one idealized ventricle (aspect 2, wall ratio 2,
+wall A) from noisy data of its 3D model at $k = 1.41$: the 3D model (black,
+grey area) and the reduced models as they are. (b)~The same after each
+reduced model is scaled by $s_c$ and $s_k$ fitted to the 3D run at $k = 1$.
+(c)~95\,\% credible regions of $(c, k)$ after the correction; the cross marks
+the truth. (d)~Posterior median of $k$ relative to the truth for the 18
+fixed-base ventricles, both test exponents and three noise realizations, by
+model and correction. (e)~Hellinger distance between the posteriors of $k$ of
+each model and of the 3D model: medians (markers) and ranges (lines) over the
+same data sets.}
+\label{fig:uq}
+\end{figure}
+
 \subsection{Cost}
 \label{sec:cost}
 
