@@ -110,6 +110,7 @@ COHORT_LOADS = {"both": (1.0, 1.0 / 3.0), "lv": (1.0, 0.0), "rv": (0.0, 1.0 / 3.
 # vessels and atria; on a biventricular mesh their base is held instead by
 # springs in all directions, those of Brown et al. (2024): k = 1e5 Pa/m.
 BASE_SPRINGS = 1e5
+BC_TEST_HEARTS = ("eva", "strocchi_10")
 BC_MODELS = {
     # Pfaller et al. 2019: springs along the normal, uniform over the epicardium
     "pf19": dict(epi=dict(k_n=2e5), base=dict(kind="energy", moment=True, k=BASE_SPRINGS)),
@@ -302,6 +303,11 @@ def specs():
         for wall in ("A", "B"):
             # FSILS's GMRES stalls or diverges on the imaged hearts: PETSc
             out.append(dict(patient(f"t3_{heart}_{wall}", heart, wall), ls=PETSC_VARIANTS["pfs4"]))
+    # the pericardial models on two hearts of tier 3 (tests of the boundary conditions)
+    for heart in BC_TEST_HEARTS:
+        for bc in BC_MODELS:
+            out.append(dict(cohort(f"bc_{heart}_A_both_{bc}", heart, "A", "both", bc), mesh=heart + ".npz",
+                            ls=PETSC_VARIANTS["pfs4"]))
     # cohort of published hearts, once prepared
     hearts = os.path.join(HERE, "..", "data", "cohort3", "hearts.json")
     if os.path.exists(hearts):
