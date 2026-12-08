@@ -1283,6 +1283,9 @@ COHORT_GROUP = {
     "pfaller": ("Pfaller et al. 2019", "#CC79A7"),
 }
 COHORT_TOP = {"both": 30.0, "lv": 30.0, "rv": 10.0}
+# the pericardial and basal condition of the 3D runs in the cohort's figures
+# (hpc/make_specs.py BC_MODELS; "fixed": the rings at the valves fixed)
+COHORT_BC = "pf19"
 
 
 def save_cohort(fig, name):
@@ -1383,14 +1386,16 @@ def cohort_strip(ax, rows, models, metric="err_dV", scale=100.0, bands=None):
     ax.set_ylim(-0.6, len(models) - 0.4)
 
 
-def cohort_rows(load, cavity, level=None):
+def cohort_rows(load, cavity, level=None, bc=None):
     fwd = read_cohort("forward.csv")
     hearts = read_cohort("hearts.csv") or []
     if not fwd:
         return None
     grp = {h["heart"]: h["group"] for h in hearts}
     level = COHORT_TOP[load] if level is None else level
-    out = [r for r in fwd if r["load"] == load and r["cavity"] == cavity and r["P_mmHg"] == level]
+    bc = COHORT_BC if bc is None else bc
+    out = [r for r in fwd if r["load"] == load and r["cavity"] == cavity and r["P_mmHg"] == level
+           and r.get("bc", "fixed") == bc]
     for r in out:
         r["group"] = grp.get(r["heart"])
     return out
@@ -1440,7 +1445,7 @@ def fig_cohort_map():
     the error that the map of the nine idealized ventricles predicts at the
     heart's equivalent aspect and wall ratio (bilinear, extended linearly);
     filled: inside the map, open: outside; circles wall A, squares wall B."""
-    rows = read_cohort("map.csv")
+    rows = [r for r in (read_cohort("map.csv") or []) if r.get("bc", "fixed") == COHORT_BC]
     if not rows:
         return None
     fig, axs = plt.subplots(2, 3, figsize=(FULL, 4.9))

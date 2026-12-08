@@ -4,8 +4,9 @@ may explain their errors.
 
     python analysis/cohort3.py
 
-For every 3D run results/3d/c3_<heart>_<wall>_<load>/ (hpc/make_specs.py, the
-protocol of tier 3 with walls A and B and three loads):
+For every 3D run results/3d/c3_<heart>_<wall>_<load>_<bc>/ (hpc/make_specs.py, the
+protocol of tier 3 with walls A and B, three loads and the pericardial and basal
+conditions of BC_MODELS; bc "fixed" for runs with the rings of the valves fixed):
 - loads both and lv: the rows of analysis/tier3.py (case_rows): the LV models
   with the LV cavity and the LV wall (free wall and septum), TriSeg with both
   cavities and the EDPVR of Klotz et al. (2006);
@@ -22,16 +23,20 @@ Writes in results/cohort3/:
   curves.csv   TriSeg volumes at every 1 mmHg (as results/tier3/triseg_curves.csv)
   hearts.csv   per heart: group, cavity and wall volumes, wall ratios, equivalent
                aspect, RV-to-LV volume ratio, the septal curvature of the TriSeg
-               reference relative to that of the LV free wall, LV length, mesh
-               size, and per wall and load the highest pressure the run reached
-  summary.csv  per model, load, wall, cavity and group (all: every heart): the
+               reference relative to that of the LV free wall, LV length, mesh size
+  runs.csv     per run (heart, wall, load, bc): the highest pressure it reached,
+               whether it converged and reached the load's top level
+  bc3d.csv     per heart, wall, load and cavity: the 3D volume at the load's top
+               level under each condition, and its change from the median over
+               the conditions (the effect of the boundary condition on the 3D model)
+  summary.csv  per model, load, wall, cavity, bc and group (all: every heart): the
                number of runs at the load's top level, the median and quartiles
                and the extremes of err_dV there (dV_mL for a cavity that is not loaded)
-  map.csv      per heart and wall (load both, LV at 30 mmHg): the error of each LV
-               model against 3D and the error that the tier-2 map predicts at the
+  map.csv      per heart, wall and bc (load both, LV at 30 mmHg): the error of each
+               LV model against 3D and the error that the tier-2 map predicts at the
                heart's equivalent aspect and wall ratio, and whether the heart lies
                inside the map
-  fits.csv     per model, wall and load (LV at the top level; RV for load rv):
+  fits.csv     per model, wall, load and bc (LV at the top level; RV for load rv):
                least-squares fit of err_dV on the descriptors (standardized), R^2
 """
 import csv
@@ -148,16 +153,16 @@ def quartiles(v):
 def summary(rows, groups):
     """At each load's top level: per model, load, wall, cavity and group."""
     out = []
-    keys = sorted({(r["model"], r["load"], r["wall"], r["cavity"]) for r in rows})
-    for model, load, wall, cav in keys:
+    keys = sorted({(r["model"], r["load"], r["wall"], r["cavity"], r["bc"]) for r in rows})
+    for model, load, wall, cav, bc in keys:
         sel = [r for r in rows if r["model"] == model and r["load"] == load and r["wall"] == wall
-               and r["cavity"] == cav and r["P_mmHg"] == TOP[load]]
+               and r["cavity"] == cav and r["bc"] == bc and r["P_mmHg"] == TOP[load]]
         # a cavity that is not loaded fills little: its volume change, not the relative error
         loaded = not ((load == "lv" and cav == "rv") or (load == "rv" and cav == "lv"))
         metric = "err_dV" if loaded else "dV_mL"
         for grp in ["all"] + sorted({groups.get(r["heart"]) or "?" for r in sel}):
             v = [r[metric] for r in sel if grp == "all" or (groups.get(r["heart"]) or "?") == grp]
-            out.append(dict(model=model, load=load, wall=wall, cavity=cav, group=grp, metric=metric,
+            out.append(dict(model=model, load=load, wall=wall, cavity=cav, bc=bc, group=grp, metric=metric,
                             P_mmHg=TOP[load], **quartiles(v)))
     return out
 
@@ -165,18 +170,39 @@ def summary(rows, groups):
 def tier2_map_rows(rows, hearts):
     """The tier-2 map at each heart (load both, LV, 30 mmHg)."""
     out, maps = [], {}
+    bcs = sorted({r["bc"] for r in rows})
     for h in hearts:
         for wall in ("A", "B"):
-            for m in MECHANISTIC:
-                e = [r["err_dV"] for r in rows if r["heart"] == h["heart"] and r["wall"] == wall and r["model"] == m
-                     and r["cavity"] == "lv" and r["load"] == "both" and r["P_mmHg"] == 30.0]
-                if not e:
-                    continue
-                maps.setdefault((wall, m), T3.tier2_map(wall, m))
-                pred = float(maps[(wall, m)]([[h["aspect_eq"], h["x_lv"]]])[0])
-                inside = bool(1.5 <= h["aspect_eq"] <= 2.5 and 1.0 <= h["x_lv"] <= 3.0)
-                out.append(dict(heart=h["heart"], group=h["group"], wall=wall, model=m, aspect_eq=h["aspect_eq"],
-                                x_lv=h["x_lv"], inside_map=inside, err_dV=e[0], err_dV_t2map=pred))
+            for bc in bcs:
+                for m in MECHANISTIC:
+                    e = [r["err_dV"] for r in rows if r["heart"] == h["heart"] and r["wall"] == wall
+                         and r["model"] == m and r["bc"] == bc and r["cavity"] == "lv" and r["load"] == "both"
+                         and r["P_mmHg"] == 30.0]
+                    if not e:
+                        continue
+                    maps.setdefault((wall, m), T3.tier2_map(wall, m))
+                    pred = float(maps[(wall, m)]([[h["aspect_eq"], h["x_lv"]]])[0])
+                    inside = bool(1.5 <= h["aspect_eq"] <= 2.5 and 1.0 <= h["x_lv"] <= 3.0)
+                    out.append(dict(heart=h["heart"], group=h["group"], wall=wall, bc=bc, model=m,
+                                    aspect_eq=h["aspect_eq"], x_lv=h["x_lv"], inside_map=inside, err_dV=e[0],
+                                    err_dV_t2map=pred))
+    return out
+
+
+def bc3d_rows(rows):
+    """The 3D volume at each load's top level per heart, wall, load, cavity and
+    condition, and its change from the median over the conditions."""
+    v3 = {}
+    for r in rows:
+        if r["P_mmHg"] == TOP[r["load"]]:
+            v3[(r["heart"], r["wall"], r["load"], r["cavity"], r["bc"])] = r["V3D_mL"]
+    out = []
+    for key in sorted({k[:4] for k in v3}):
+        vals = {k[4]: v for k, v in v3.items() if k[:4] == key}
+        med = float(np.median(list(vals.values())))
+        for bc, v in sorted(vals.items()):
+            out.append(dict(heart=key[0], wall=key[1], load=key[2], cavity=key[3], bc=bc, P_mmHg=TOP[key[2]],
+                            V3D_mL=v, V3D_median_mL=med, rel_to_median=v / med - 1.0, n_bc=len(vals)))
     return out
 
 
@@ -185,10 +211,10 @@ def fits(rows, hearts):
     H = {h["heart"]: h for h in hearts}
     out = []
     for load, cav in (("both", "lv"), ("lv", "lv"), ("rv", "rv"), ("both", "rv")):
-        for wall in ("A", "B"):
-            for m in sorted({r["model"] for r in rows}):
+        for wall, m, bc in sorted({(r["wall"], r["model"], r["bc"]) for r in rows}):
+            if True:
                 sel = [r for r in rows if r["load"] == load and r["cavity"] == cav and r["wall"] == wall
-                       and r["model"] == m and r["P_mmHg"] == TOP[load] and r["heart"] in H
+                       and r["model"] == m and r["bc"] == bc and r["P_mmHg"] == TOP[load] and r["heart"] in H
                        and np.isfinite(r["err_dV"]) and all(np.isfinite(H[r["heart"]][k]) for k in DESCRIPTORS)]
                 if len(sel) < len(DESCRIPTORS) + 3:
                     continue
@@ -200,7 +226,7 @@ def fits(rows, hearts):
                 coef, *_ = np.linalg.lstsq(A, y, rcond=None)
                 res = y - A @ coef
                 r2 = 1.0 - float(res @ res) / float(((y - y.mean()) ** 2).sum()) if len(y) > 1 else np.nan
-                out.append(dict(load=load, cavity=cav, wall=wall, model=m, n=len(sel), R2=r2,
+                out.append(dict(load=load, cavity=cav, wall=wall, model=m, bc=bc, n=len(sel), R2=r2,
                                 rms_residual=float(np.sqrt(np.mean(res ** 2))), intercept=coef[0],
                                 **{f"coef_{k}": c for k, c in zip(DESCRIPTORS, coef[1:])}))
     return out
@@ -228,33 +254,34 @@ def main():
     geo = json.load(open(GEOMETRY))
     hearts = [descriptors(n, g) for n, g in sorted(geo.items())]
     groups = {h["heart"]: h["group"] for h in hearts}
-    rows, curves, status = [], [], {}
+    rows, curves, runs = [], [], []
     for d in sorted(glob.glob(os.path.join(RES3D, "c3_*"))):
         if not os.path.exists(os.path.join(d, "pv.csv")):
             continue
         s, p_lv, p_rv, conv = reached(d)
-        status[(s["heart"], s["wall"], s["load"])] = (p_lv if s["load"] != "rv" else p_rv, conv)
+        bc = s.get("bc_model", "fixed")
+        p = p_lv if s["load"] != "rv" else p_rv
+        runs.append(dict(case=s["name"], heart=s["heart"], wall=s["wall"], load=s["load"], bc=bc,
+                         P_reached_mmHg=p, converged=conv, full=bool(conv and p >= TOP[s["load"]] * (1 - 1e-6))))
         if s["load"] == "rv":
             r, cu = rv_case_rows(d)
         else:
             r, _, cu = T3.case_rows(d, partial=True)
+        for x in r + cu:
+            x["bc"] = bc
         rows += r
         curves += cu
-    for h in hearts:
-        for wall in ("A", "B"):
-            for load in TOP:
-                p, conv = status.get((h["heart"], wall, load), (np.nan, False))
-                h[f"P_reached_{wall}_{load}"] = p
-                h[f"full_{wall}_{load}"] = bool(conv and p >= TOP[load] * (1 - 1e-6))
     os.makedirs(OUT, exist_ok=True)
     write("hearts.csv", hearts)
+    write("runs.csv", runs)
     write("forward.csv", rows)
     write("curves.csv", curves)
+    write("bc3d.csv", bc3d_rows(rows))
     write("summary.csv", summary(rows, groups))
     write("map.csv", tier2_map_rows(rows, hearts))
     write("fits.csv", fits(rows, hearts))
-    n_full = sum(h[f"full_{w}_{l}"] for h in hearts for w in ("A", "B") for l in TOP)
-    print(f"{len(hearts)} hearts, {len(status)} runs, {n_full} at full pressure, {len(rows)} rows")
+    n_full = sum(r["full"] for r in runs)
+    print(f"{len(hearts)} hearts, {len(runs)} runs, {n_full} at full pressure, {len(rows)} rows")
 
 
 if __name__ == "__main__":
