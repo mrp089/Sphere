@@ -120,25 +120,30 @@ EPI_MODELS = {
     # springs along the normal (penalty 5e7)
     "contact": dict(k_n=5e7, map=dict(kind="regions", xi_eat=0.8, ratio=0.0)),
 }
-# closures of the base. ecb: the pressure of each cavity pulls on the whole base as
-# the energy-consistent traction of Regazzoni et al. (2022), balancing the force and
-# the moment of the pressure on its endocardium (the weights of Piersanti et al.
-# 2022, split between the ventricles, leave a moment that tilts the heart, and with
-# the moment balanced they buckle the base), plus springs in all directions where
-# vessels and atria held the base, those of Brown et al. (2026) on the valve plane.
-# Without the traction nothing carries the pressure on the missing cap: the heart is
-# pushed towards the apex and shortens as it fills (sp5), or the base is nearly held
-# (sp6, the stiffer base of Brown et al. 2026). pub22: Piersanti's split weights.
+# closures of the base. ecb: the pressure of each cavity pulls on the base as the
+# energy-consistent traction of Regazzoni et al. (2022), with the weights of Piersanti
+# et al. (2022) that split the base between the ventricles, balancing the force and,
+# our addition, the moment of the pressure on the endocardium (the split weights
+# alone leave a moment that tilts the heart by some 35 degrees at full load), plus
+# springs in all directions where vessels and atria held the base, those of Brown et
+# al. (2026) on the valve plane. ecb6: their tenfold stiffer base; ecbu: every
+# cavity pulls on the whole base. Without the traction nothing carries the pressure
+# on the missing cap: the heart is pushed towards the apex and shortens as it fills,
+# or the RV collapses under a stiff pericardium (sp5), unless the springs nearly
+# hold the base (sp6, the stiffer base of Brown et al. 2026). pub22: Piersanti's
+# closure as published (no moment, no springs).
 BASE_SPRINGS = 1e5
 BASE_CLOSURES = {
-    "ecb": dict(kind="energy", moment=True, weights="uniform", k=BASE_SPRINGS),
+    "ecb": dict(kind="energy", moment=True, weights="harmonic", k=BASE_SPRINGS),
+    "ecb6": dict(kind="energy", moment=True, weights="harmonic", k=1e6),
+    "ecbu": dict(kind="energy", moment=True, weights="uniform", k=BASE_SPRINGS),
     "sp5": dict(kind="robin", k=1e5),
     "sp6": dict(kind="robin", k=1e6),
     "pub22": dict(kind="energy", moment=False, weights="harmonic"),
 }
 COHORT_CLOSURE = "ecb"
 BC_TEST_HEARTS = ("eva", "strocchi_10")
-BC_TEST_CLOSURES = ("ecb", "sp5", "sp6")
+BC_TEST_CLOSURES = ("ecb", "ecb6", "ecbu", "sp5", "sp6")
 BC_MODELS = {m: dict(epi=EPI_MODELS[m], base=BASE_CLOSURES[COHORT_CLOSURE]) for m in EPI_MODELS}
 
 
