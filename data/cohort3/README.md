@@ -1,9 +1,13 @@
 # Cohort of published hearts
 
-Every public imaged biventricular geometry we know of, run with the protocol of tier 3
-(rings at the valves fixed, the imaged geometry as the unstressed reference, smooth pressure
-ramp, walls A and B) under three loads: both cavities (P_RV = P_LV / 3 up to 30 mmHg in the LV),
-the LV alone (to 30 mmHg) and the RV alone (to 10 mmHg). The meshes are not in git; they are
+Every public imaged biventricular geometry we know of, run with the protocol of tier 3 (the
+imaged geometry as the unstressed reference, smooth pressure ramp, walls A and B) under three
+loads: both cavities (P_RV = P_LV / 3 up to 30 mmHg in the LV), the LV alone (to 30 mmHg) and the
+RV alone (to 10 mmHg), and in place of fixed rings at the valves each published pericardial
+model of `hpc/make_specs.py` (EPI_MODELS: springs on the epicardium) with one closure of the cut
+base (COHORT_CLOSURE: the energy-consistent traction of each cavity, force and moment balanced,
+plus springs on the base). The raw archives (34 GB) are on Bouchet in the project folder
+`/nfs/roberts/project/pi_mp2685/mp2685/cohort_raw`, read by the preparation job. The meshes are not in git; they are
 downloaded and prepared on Bouchet, and only their measures and the results come back.
 
 | group | source | hearts used | licence |
@@ -21,7 +25,7 @@ RV wall volume there is not measured.
 Pipeline:
 
 1. download (a login2 cell; Zenodo is on its allowlist; the UK Biobank meshes are read out of
-   the record's zip files by HTTP range requests) into the work folder's `.cache/cohort_raw/`,
+   the record's zip files by HTTP range requests) into `cohort_raw/` (now in the project folder),
    with `ukb_selection.json` listing every available group mean and the chosen ones;
 2. `hpc/prepare_cohort.py RAW OUT` (a Slurm job): `hpc/prepare_patient.py` with the settings of
    tier 3 on every heart, eva copied from the meshes of tier 3; the hearts of tier 3 prepared
