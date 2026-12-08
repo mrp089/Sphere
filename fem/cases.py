@@ -53,20 +53,41 @@ def solver_xml(case):
                 "      <Impose_on_state_variable_integral> true </Impose_on_state_variable_integral>\n"
                 "   </Add_BC>\n")
 
-    def robin(name, k):
-        return (f'   <Add_BC name="{name}" >\n      <Type> Robin </Type>\n'
-                f"      <Stiffness> {k:.17g} </Stiffness>\n      <Damping> 0.0 </Damping>\n"
-                "   </Add_BC>\n")
+    def robin(name, r):
+        """r: stiffness [Pa/m] (all directions, no damping), or dict(k, c, normal,
+        values): stiffness and damping [Pa s/m], along the normal only or in all
+        directions, uniform or per node from the VTP file values (point arrays
+        Stiffness and Damping in the face's node order)."""
+        if not isinstance(r, dict):
+            r = dict(k=r)
+        normal = ("      <Apply_along_normal_direction> "
+                  f"{'true' if r.get('normal') else 'false'} </Apply_along_normal_direction>\n")
+        if r.get("values"):
+            values = f"      <Spatial_values_file_path> {r['values']} </Spatial_values_file_path>\n"
+        else:
+            values = (f"      <Stiffness> {float(r['k']):.17g} </Stiffness>\n"
+                      f"      <Damping> {float(r.get('c', 0.0)):.17g} </Damping>\n")
+        return f'   <Add_BC name="{name}" >\n      <Type> Robin </Type>\n{values}{normal}   </Add_BC>\n'
 
     bcs = "".join(dirichlet(n, d) for n, d in case["dirichlet"].items())
     bcs += "".join(robin(n, k) for n, k in case.get("robin", {}).items())
-    endo = "".join(
-        f'   <Add_BC name="{face}" >\n      <Type> Neu </Type>\n'
-        "      <Time_dependence> Unsteady </Time_dependence>\n"
-        f"      <Temporal_values_file_path> {dat} </Temporal_values_file_path>\n"
-        f"      <Ramp_function> {'true' if case.get('ramp', 'linear') == 'linear' else 'false'} </Ramp_function>\n"
-        "      <Follower_pressure_load> true </Follower_pressure_load>\n   </Add_BC>\n"
-        for face, dat in case.get("pressures", {"endo": "endo_pressure.dat"}).items())
+    def pressure(face, dat, extra):
+        return (f'   <Add_BC name="{face}" >\n      <Type> Neu </Type>\n'
+                "      <Time_dependence> Unsteady </Time_dependence>\n"
+                f"      <Temporal_values_file_path> {dat} </Temporal_values_file_path>\n"
+                f"      <Ramp_function> {'true' if case.get('ramp', 'linear') == 'linear' else 'false'} </Ramp_function>\n"
+                f"{extra}   </Add_BC>\n")
+
+    endo = "".join(pressure(face, dat, "      <Follower_pressure_load> true </Follower_pressure_load>\n")
+                   for face, dat in case.get("pressures", {"endo": "endo_pressure.dat"}).items())
+    # energy-consistent base: the pressure of each cavity on the base, as a
+    # traction that balances the pressure on its endocardium
+    for name, e in case.get("energy_base", {}).items():
+        extra = f"      <Energy_consistent_base_face> {e['endo']} </Energy_consistent_base_face>\n"
+        if e.get("weights"):
+            extra += (f"      <Energy_consistent_base_weights_file_path> {e['weights']} "
+                      "</Energy_consistent_base_weights_file_path>\n")
+        endo += pressure(name, case["pressures"][e["endo"]], extra)
     ls = case["ls"]
     return f"""<?xml version="1.0" encoding="UTF-8" ?>
 <svMultiPhysicsFile version="0.1">
@@ -370,13 +391,160 @@ def write_phantom_case(case_dir, mesh, material, P_lv, P_rv, dirichlet, n_steps=
     return case
 
 
+def apex_base_coordinate(mesh, face="epi"):
+    """Apico-basal coordinate xi of the nodes of a face (in the face's node
+    order): 0 at the apex (the epicardial node farthest from the centroid of the
+    base nodes), 1 at the height of that centroid, along the line through both;
+    clipped to [0, 1]."""
+    P = mesh["points"]
+    cb = P[np.unique(mesh["faces"]["base"][0])].mean(axis=0)
+    epi = np.unique(mesh["faces"]["epi"][0])
+    apex = P[epi[np.argmax(np.linalg.norm(P[epi] - cb, axis=1))]]
+    L = np.linalg.norm(cb - apex)
+    nodes = np.unique(mesh["faces"][face][0])
+    return np.clip((P[nodes] - apex) @ ((cb - apex) / L) / L, 0.0, 1.0)
+
+
+def pericardium_scale(xi, m):
+    """Scale of the epicardial springs at the apico-basal coordinate xi.
+    m: None or {"kind": "uniform"}: 1; {"kind": "apex_base", "xi_full", "xi_zero"}:
+    1 up to xi_full, linear to 0 at xi_zero (Strocchi et al. 2020: full stiffness
+    at the apex, none at the base); {"kind": "regions", "xi_eat", "ratio"}: 1 below
+    xi_eat, ratio from there to the base (Fedele et al. 2023: pericardial fluid
+    and epicardial adipose tissue)."""
+    kind = (m or {}).get("kind", "uniform")
+    if kind == "uniform":
+        return np.ones_like(xi)
+    if kind == "apex_base":
+        x0, x1 = m["xi_full"], m["xi_zero"]
+        return np.clip((x1 - xi) / (x1 - x0), 0.0, 1.0)
+    if kind == "regions":
+        return np.where(xi < m["xi_eat"], 1.0, m["ratio"])
+    raise ValueError(kind)
+
+
+def write_robin_values(case_dir, mesh, face, name, stiffness, damping):
+    """Per-node stiffness and damping of a Robin condition on a face, as
+    svMultiPhysics reads them (VTP, point arrays Stiffness and Damping in the
+    face's node order); returns the path relative to case_dir."""
+    from svmp_io import write_vtp
+    conn = mesh["faces"][face][0]
+    used = np.unique(conn)
+    tri = np.searchsorted(used, conn[:, :3])
+    path = os.path.join("mesh", f"{name}_robin.vtp")
+    write_vtp(os.path.join(case_dir, path), mesh["points"][used], tri,
+              {"GlobalNodeID": (used + 1, "Int32"), "Stiffness": (np.asarray(stiffness, float), "Float64"),
+               "Damping": (np.asarray(damping, float), "Float64")}, {})
+    return path
+
+
+def pericardium_bcs(case_dir, mesh, faces, epi):
+    """Robin conditions on the epicardium: epi = dict(k_n, k_t=0, c_n=0, c_t=0,
+    map=None) [Pa/m, Pa s/m]: springs and dashpots along the normal (k_n, c_n)
+    and tangential to it (k_t, c_t), scaled per node by pericardium_scale. With
+    k_t > 0 the condition is split into one in all directions (k_t, c_t) on the
+    face epi and one along the normal (k_n - k_t, c_n - c_t) on a second name of
+    the same face, epi_n (the generalized Robin condition of Regazzoni et al.
+    2022). Returns the robin dict of the case."""
+    s = pericardium_scale(apex_base_coordinate(mesh), epi.get("map"))
+    k_n, k_t = float(epi["k_n"]), float(epi.get("k_t", 0.0))
+    c_n, c_t = float(epi.get("c_n", 0.0)), float(epi.get("c_t", 0.0))
+    uniform = np.all(s == s[0])
+    parts = [("epi", k_n, c_n, True)] if k_t == 0.0 else [("epi", k_t, c_t, False), ("epi_n", k_n - k_t, c_n - c_t, True)]
+    robin = {}
+    for name, k, c, normal in parts:
+        faces[name] = faces["epi"]
+        if uniform:
+            robin[name] = dict(k=k * s[0], c=c * s[0], normal=normal)
+        else:
+            robin[name] = dict(values=write_robin_values(case_dir, mesh, "epi", name, k * s, c * s), normal=normal)
+    return robin
+
+
+def base_weights(mesh, endos, face="base"):
+    """Weights of the energy-consistent base between the cavities, per node of
+    the face in its node order: for one cavity 1; for two, w = xi on the first
+    and 1 - xi on the second, with xi harmonic on the base (linear triangles on
+    the corner nodes, mid-edge nodes the mean of their edge), 1 on the rim of
+    the first endocardium (the nodes it shares with the base), 0 on the rim of
+    the second, and zero normal derivative on the epicardial edge."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+    conn = mesh["faces"][face][0]
+    used = np.unique(conn)
+    if len(endos) == 1:
+        return {endos[0]: np.ones(len(used))}
+    if len(endos) != 2:
+        raise ValueError(endos)
+    loc = np.searchsorted(used, conn)
+    tri = loc[:, :3]
+    X = mesh["points"][used]
+    rows, cols, vals = [], [], []
+    for a, b, c in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+        u, v = X[tri[:, a]] - X[tri[:, c]], X[tri[:, b]] - X[tri[:, c]]
+        cot = 0.5 * np.einsum("ij,ij->i", u, v) / np.linalg.norm(np.cross(u, v), axis=1)
+        rows += [tri[:, a], tri[:, b], tri[:, a], tri[:, b]]
+        cols += [tri[:, b], tri[:, a], tri[:, a], tri[:, b]]
+        vals += [-cot, -cot, cot, cot]
+    n = len(used)
+    K = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)).tocsr()
+    rim = [np.isin(used, np.unique(mesh["faces"][f][0])) for f in endos]
+    corner = np.zeros(n, bool)
+    corner[np.unique(tri)] = True
+    fixed = corner & (rim[0] | rim[1])
+    if not (np.any(corner & rim[0]) and np.any(corner & rim[1])):
+        raise ValueError(f"base {face}: no rim of {endos}")
+    xi = np.zeros(n)
+    xi[rim[0]] = 1.0
+    xi[rim[0] & rim[1]] = 0.5
+    free = corner & ~fixed
+    xi[free] = spsolve(K[free][:, free].tocsc(), -K[free][:, fixed] @ xi[fixed])
+    if conn.shape[1] == 6:   # mid-edge nodes of (0,1), (1,2), (2,0)
+        for m, (a, b) in zip((3, 4, 5), ((0, 1), (1, 2), (2, 0))):
+            xi[loc[:, m]] = 0.5 * (xi[loc[:, a]] + xi[loc[:, b]])
+    xi = np.clip(xi, 0.0, 1.0)
+    return {endos[0]: xi, endos[1]: 1.0 - xi}
+
+
+def energy_base_bcs(case_dir, mesh, faces, pressures, face="base"):
+    """Energy-consistent base (Regazzoni et al. 2022; for two ventricles,
+    Piersanti et al. 2022): for each cavity a Neumann condition with its
+    pressure on a second name of the base, base_<cavity>, whose traction
+    p w |J F^-T N| v balances the pressure on its endocardium (svMultiPhysics
+    Energy_consistent_base_face); weights w from base_weights, written as the
+    point array Weight in the face's node order. Returns the energy_base dict
+    of the case."""
+    from svmp_io import write_vtp
+    endos = [f for f in pressures if f in mesh["faces"]]
+    w = base_weights(mesh, endos, face)
+    conn = mesh["faces"][face][0]
+    used = np.unique(conn)
+    tri = np.searchsorted(used, conn[:, :3])
+    out = {}
+    for endo in endos:
+        name = f"{face}_{endo.split('_')[0]}"
+        faces[name] = faces[face]
+        e = dict(endo=endo)
+        if np.any(w[endo] != 1.0):
+            e["weights"] = os.path.join("mesh", f"{name}_weights.vtp")
+            write_vtp(os.path.join(case_dir, e["weights"]), mesh["points"][used], tri,
+                      {"GlobalNodeID": (used + 1, "Int32"), "Weight": (w[endo], "Float64")}, {})
+        out[name] = e
+    return out
+
+
 def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60.0, -60.0),
                    n_steps=80, T=20.0, k_base=1e3, density=1.0, newton_tol=1e-7, ls=None, fibers=None,
-                   ramp="linear"):
+                   ramp="linear", bc=None):
     """Passive inflation of a biventricular mesh with linear pressure ramps to
     P_lv on lv_endo and P_rv on rv_endo; base fixed or sliding (as in
     write_lv_case). fibers: {fiber, sheet} per element, by default those of
-    the idealized geometry (biv_fibers)."""
+    the idealized geometry (biv_fibers). bc: in place of base, the pericardial
+    and basal conditions dict(epi=dict(...) or None (pericardium_bcs),
+    base=dict(kind="fixed" | "free" | "robin" | "energy", k, c)): the epicardium
+    on springs, the base fixed, free, on springs in all directions or loaded by
+    the energy-consistent traction of each cavity (energy_base_bcs), with k > 0
+    also on springs in all directions."""
     os.makedirs(case_dir, exist_ok=True)
     faces = write_mesh(mesh, os.path.join(case_dir, "mesh"))
     if fibers is None:
@@ -389,8 +557,27 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
         with open(os.path.join(case_dir, dat), "w") as f:
             f.write(pressure_curve(T, P, ramp))
         pressures[face] = dat
-    robin = {}
-    if base == "fixed":
+    robin, energy_base = {}, {}
+    if bc is not None:
+        dirichlet = {}
+        if bc.get("epi"):
+            robin.update(pericardium_bcs(case_dir, mesh, faces, bc["epi"]))
+        kind = bc.get("base", {}).get("kind", "fixed")
+        if kind == "fixed":
+            dirichlet = {"base": "(1, 1, 1)"}
+        elif kind == "robin":
+            robin["base"] = dict(k=float(bc["base"]["k"]), c=float(bc["base"].get("c", 0.0)), normal=False)
+        elif kind == "energy":
+            energy_base = energy_base_bcs(case_dir, mesh, faces, pressures)
+            if bc["base"].get("k"):
+                # springs in all directions on the base besides the traction of the
+                # cavities: the atria and vessels that hold the base of a whole heart
+                faces["base_springs"] = faces["base"]
+                robin["base_springs"] = dict(k=float(bc["base"]["k"]), c=float(bc["base"].get("c", 0.0)),
+                                             normal=False)
+        elif kind != "free":
+            raise ValueError(f"base condition {kind}")
+    elif base == "fixed":
         dirichlet = {"base": "(1, 1, 1)"}
     elif base == "sliding":
         dirichlet = {"base": "(0, 0, 1)"}
@@ -401,6 +588,6 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
     case = dict(faces=faces, fiber_files=fiber_files, material=material, n_steps=n_steps,
                 dt=T / n_steps, density=density, dirichlet=dirichlet, newton_tol=newton_tol,
                 ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin, pressures=pressures,
-                ramp=ramp)
+                ramp=ramp, energy_base=energy_base)
     write_solver(case_dir, case)
     return case

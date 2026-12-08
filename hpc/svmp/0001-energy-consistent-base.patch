@@ -1,0 +1,807 @@
+From 004cd59f045ff00407232b21fff04ab24a5afc1c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 8 Dec 2026 00:36:14 -0500
+Subject: [PATCH] Energy-consistent base boundary condition for ustruct
+
+A Neumann boundary condition on the base of a ventricle whose traction
+p w |J F^{-T} N| v, v = int_endo J F^{-T} N dA / int_base w |J F^{-T} N| dA,
+balances the resultant of the pressure on the endocardium and does work
+p dV on the cavity closed by a flat cap (Regazzoni et al. 2022, J Comput
+Phys 457:111083; weights between the ventricles as in Piersanti et al.
+2022, Comput Methods Appl Mech Eng 391:114607).
+
+New parameters of Add_BC (Type Neu, ustruct, 3D):
+  Energy_consistent_base_face: the endocardial face of the cavity
+  Energy_consistent_base_weights_file_path: VTP of the base face with the
+    point array Weight (optional; uniform weights by default)
+
+The local part of the tangent is exact; the dependence of v on the
+displacement is not in the tangent. The vectors v of all bases of an
+equation are accelerated across the Newton iterations of a time step by
+Anderson's method and predicted at each new step by linear extrapolation in
+time; convergence is not declared while the applied v differs from that of
+the iterate (eqType::ecb_ok).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Nzvpp41spY8cdagUSfTjvW
+---
+ Code/Source/solver/ComMod.h                   |  17 ++
+ Code/Source/solver/Integrator.cpp             |   2 +-
+ Code/Source/solver/Parameters.cpp             |   4 +
+ Code/Source/solver/Parameters.h               |   2 +
+ Code/Source/solver/distribute.cpp             |   8 +
+ Code/Source/solver/eq_assem.cpp               | 175 +++++++++++++
+ Code/Source/solver/eq_assem.h                 |  15 ++
+ .../physics/solid/include/solid/ustruct.h     |  16 ++
+ .../solver/physics/solid/src/ustruct.cpp      |  70 +++++
+ Code/Source/solver/read_files.cpp             |  55 +++-
+ Code/Source/solver/set_bc.cpp                 | 244 +++++++++++++++++-
+ 11 files changed, 605 insertions(+), 3 deletions(-)
+
+diff --git a/Code/Source/solver/ComMod.h b/Code/Source/solver/ComMod.h
+index 7b5ed13..c936a64 100644
+--- a/Code/Source/solver/ComMod.h
++++ b/Code/Source/solver/ComMod.h
+@@ -170,6 +170,18 @@ class bcType
+     // Robin BC class
+     RobinBoundaryCondition robin_bc;
+ 
++    // Energy-consistent base (Neu, ustruct): the traction p w |J F^{-T} N| v,
++    // v = int_endo J F^{-T} N dA / int_base w |J F^{-T} N| dA, closes the
++    // cavity bounded by the endocardial face ecbFa of mesh iM.
++    bool ecb = false;
++    int ecbFa = -1;
++
++    // Weights w on the base (point array "Weight"; uniform 1 by default)
++    BoundaryCondition ecb_weights;
++
++    // The vector v applied in the current Newton iteration (set_bc_neu)
++    Vector<double> ecb_v;
++
+     // Coupled BC class
+     CoupledBoundaryCondition coupled_bc;
+ 
+@@ -1103,6 +1115,11 @@ class eqType
+     /// @brief Satisfied/not satisfied
+     bool ok = false;
+ 
++    // False while the energy-consistent base of this equation applies an
++    // extrapolated vector v (not the one of the current iterate): the
++    // residual is then not the true residual, and convergence is not checked
++    bool ecb_ok = true;
++
+     /// @brief Use C++ Trilinos framework for the linear solvers
+     bool useTLS = false;
+ 
+diff --git a/Code/Source/solver/Integrator.cpp b/Code/Source/solver/Integrator.cpp
+index c634027..6cfbc0a 100644
+--- a/Code/Source/solver/Integrator.cpp
++++ b/Code/Source/solver/Integrator.cpp
+@@ -1311,7 +1311,7 @@ void Integrator::finalize_iteration()
+   dmsg << "l4: " << l4;
+   #endif
+ 
+-  if (l1 || ((l2 || l3) && l4)) {
++  if (l1 || ((l2 || l3) && l4 && eq.ecb_ok)) {
+     eq.ok = true;
+     #ifdef debug_corrector
+     dmsg << "eq.ok: " << eq.ok;
+diff --git a/Code/Source/solver/Parameters.cpp b/Code/Source/solver/Parameters.cpp
+index 703585f..e2a34fb 100644
+--- a/Code/Source/solver/Parameters.cpp
++++ b/Code/Source/solver/Parameters.cpp
+@@ -546,6 +546,10 @@ BoundaryConditionParameters::BoundaryConditionParameters() {
+   set_parameter("Distal_pressure", {}, !required, distal_pressure);
+ 
+   set_parameter("Effective_direction", {}, !required, effective_direction);
++  set_parameter("Energy_consistent_base_face", "", !required,
++                energy_consistent_base_face);
++  set_parameter("Energy_consistent_base_weights_file_path", "", !required,
++                energy_consistent_base_weights_file_path);
+   // set_parameter("Effective_direction", {0,0,0}, !required,
+   // effective_direction);
+   set_parameter("Follower_pressure_load", false, !required,
+diff --git a/Code/Source/solver/Parameters.h b/Code/Source/solver/Parameters.h
+index 68d519c..c0347ed 100644
+--- a/Code/Source/solver/Parameters.h
++++ b/Code/Source/solver/Parameters.h
+@@ -874,6 +874,8 @@ class BoundaryConditionParameters : public ParameterLists
+     Parameter<double> damping;
+     Parameter<double> distal_pressure;
+     VectorParameter<int> effective_direction;
++    Parameter<std::string> energy_consistent_base_face;
++    Parameter<std::string> energy_consistent_base_weights_file_path;
+     Parameter<bool> follower_pressure_load;
+     Parameter<std::string> fourier_coefficients_file_path;
+ 
+diff --git a/Code/Source/solver/distribute.cpp b/Code/Source/solver/distribute.cpp
+index 6e91a54..7755a79 100644
+--- a/Code/Source/solver/distribute.cpp
++++ b/Code/Source/solver/distribute.cpp
+@@ -763,6 +763,14 @@ void dist_bc(ComMod& com_mod, const CmMod& cm_mod, const cmType& cm, bcType& lBc
+     lBc.robin_bc.distribute(com_mod, cm_mod, cm, com_mod.msh[lBc.iM].fa[lBc.iFa]);
+   }
+ 
++  // Communicating the energy-consistent base
++  //
++  cm.bcast(cm_mod, &lBc.ecb);
++  cm.bcast(cm_mod, &lBc.ecbFa);
++  if (lBc.ecb) {
++    lBc.ecb_weights.distribute(com_mod, cm_mod, cm, com_mod.msh[lBc.iM].fa[lBc.iFa]);
++  }
++
+   // Communicating Coupled BC
+   //
+   if (utils::btest(lBc.bType, static_cast<int>(BoundaryConditionType::bType_Coupled))) {
+diff --git a/Code/Source/solver/eq_assem.cpp b/Code/Source/solver/eq_assem.cpp
+index cec2a4c..528b8e6 100644
+--- a/Code/Source/solver/eq_assem.cpp
++++ b/Code/Source/solver/eq_assem.cpp
+@@ -6,6 +6,7 @@
+ #include "all_fun.h"
+ #include "consts.h"
+ #include "lhsa.h"
++#include "mat_fun.h"
+ #include "nn.h"
+ #include "utils.h"
+ 
+@@ -164,6 +165,180 @@ void b_assem_neu_bc(ComMod& com_mod, const faceType& lFa, const Vector<double>&
+ /// @param lFa 
+ /// @param hg Pressure magnitude
+ /// @param Dg 
++/// @brief Loop over the Gauss points of a face as b_neu_folw_p() does: for
++/// each, the shape functions N and reference gradients Nx of the volume
++/// element, the weight w (with the area element) and the reference unit
++/// normal nV are passed to fn(e, ptr, N, Nx, w, nV).
++template <typename Fn>
++static void ecb_face_loop(ComMod& com_mod, const faceType& lFa, const SolutionStates& solutions, Fn fn)
++{
++  const int nsd = com_mod.nsd;
++  const int iM = lFa.iM;
++  const auto& msh = com_mod.msh[iM];
++  const int eNoN = msh.eNoN;
++  const int eNoNb = lFa.eNoN;
++
++  Vector<int> ptr(eNoN);
++  Array<double> xl(nsd,eNoN);
++  Vector<double> N(eNoN);
++  Array<double> Nxi(nsd,eNoN);
++  Array<double> Nx(nsd,eNoN);
++
++  // Parametric coordinate to start Newton's iterations from
++  Vector<double> xi0(nsd);
++  for (int g = 0; g < msh.nG; g++) {
++    xi0 = xi0 + msh.xi.col(g);
++  }
++  xi0 = xi0 / static_cast<double>(msh.nG);
++
++  for (int e = 0; e < lFa.nEl; e++) {
++    int Ec = lFa.gE(e);
++
++    for (int a = 0; a < eNoN; a++) {
++      int Ac = msh.IEN(a,Ec);
++      ptr(a) = Ac;
++      for (int i = 0; i < nsd; i++) {
++        xl(i,a) = com_mod.x(i,Ac);
++      }
++    }
++
++    for (int g = 0; g < lFa.nG; g++) {
++      Vector<double> xp(nsd);
++      double Jac;
++
++      for (int a = 0; a < eNoNb; a++) {
++        int Ac = lFa.IEN(a,e);
++        xp = xp + com_mod.x.col(Ac) * lFa.N(a,g);
++      }
++
++      auto xi = xi0;
++      nn::get_nnx(nsd, msh.eType, eNoN, xl, msh.xib, msh.Nb, xp, xi, N, Nxi);
++
++      if (g == 0 || !msh.lShpF) {
++        Array<double> ksix(nsd,nsd);
++        nn::gnn(eNoN, nsd, nsd, Nxi, xl, Nx, Jac, ksix);
++      }
++
++      auto Nx_g = lFa.Nx.rslice(g);
++      Vector<double> nV = nn::gnnb(com_mod, lFa, e, g, Nx_g, solutions);
++      Jac = utils::norm(nV);
++      nV = nV / Jac;
++      double w = lFa.w(g)*Jac;
++
++      fn(e, ptr, N, Nx, w, nV);
++    }
++  }
++}
++
++Vector<double> ecb_face_integrals(ComMod& com_mod, const CmMod& cm_mod, const faceType& lFa,
++    const Vector<double>& wg, const SolutionStates& solutions)
++{
++  const auto& Dg = solutions.intermediate.get_displacement();
++  const int nsd = com_mod.nsd;
++  const int s = com_mod.eq[com_mod.cEq].s;
++  const int eNoN = com_mod.msh[lFa.iM].eNoN;
++
++  if (nsd != 3) {
++    throw std::runtime_error("[ecb_face_integrals] The energy-consistent base is implemented in 3D only.");
++  }
++
++  Vector<double> result(nsd+1);
++
++  ecb_face_loop(com_mod, lFa, solutions,
++      [&](int e, const Vector<int>& ptr, const Vector<double>& N, const Array<double>& Nx,
++          double w, const Vector<double>& nV) {
++    Array<double> F(3,3);
++    F(0,0) = 1.0;
++    F(1,1) = 1.0;
++    F(2,2) = 1.0;
++    double wl = 0.0;
++
++    for (int a = 0; a < eNoN; a++) {
++      int Ac = ptr(a);
++      wl = wl + N(a)*wg(Ac);
++      for (int i = 0; i < 3; i++) {
++        for (int l = 0; l < 3; l++) {
++          F(i,l) = F(i,l) + Nx(l,a)*Dg(s+i,Ac);
++        }
++      }
++    }
++
++    double Jac = mat_fun::mat_det(F, 3);
++    auto Fi = mat_fun::mat_inv(F, 3);
++    double nn = 0.0;
++
++    for (int i = 0; i < 3; i++) {
++      double nFi = nV(0)*Fi(0,i) + nV(1)*Fi(1,i) + nV(2)*Fi(2,i);
++      result(i) = result(i) + w*Jac*nFi;
++      nn = nn + nFi*nFi;
++    }
++    result(nsd) = result(nsd) + w*Jac*sqrt(nn)*wl;
++  });
++
++  return com_mod.cm.reduce(cm_mod, result);
++}
++
++void b_neu_ecb(ComMod& com_mod, const faceType& lFa, const Vector<double>& hg, const Vector<double>& vb,
++    const SolutionStates& solutions)
++{
++  using namespace consts;
++  const auto& Dg = solutions.intermediate.get_displacement();
++
++  const int cEq = com_mod.cEq;
++  const int nsd = com_mod.nsd;
++  const int dof = com_mod.dof;
++  const int tDof = com_mod.tDof;
++  const int iM = lFa.iM;
++  const auto& msh = com_mod.msh[iM];
++  const int eNoN = msh.eNoN;
++  auto& eq = com_mod.eq[cEq];
++  auto& cDmn = com_mod.cDmn;
++
++  if (nsd != 3) {
++    throw std::runtime_error("[b_neu_ecb] The energy-consistent base is implemented in 3D only.");
++  }
++
++  Vector<double> hl(eNoN);
++  Array<double> dl(tDof,eNoN);
++  Array<double> lR(dof,eNoN);
++  Array3<double> lK(dof*dof,eNoN,eNoN);
++  Array3<double> lKd(dof*nsd,eNoN,eNoN);
++  int e_cur = -1;
++  Vector<int> ptr_cur(eNoN);
++
++  auto assemble = [&]() {
++    if (e_cur >= 0) {
++      ustruct::ustruct_do_assem(com_mod, eNoN, ptr_cur, lKd, lK, lR);
++    }
++  };
++
++  ecb_face_loop(com_mod, lFa, solutions,
++      [&](int e, const Vector<int>& ptr, const Vector<double>& N, const Array<double>& Nx,
++          double w, const Vector<double>& nV) {
++    if (e != e_cur) {
++      assemble();
++      e_cur = e;
++      ptr_cur = ptr;
++      cDmn = all_fun::domain(com_mod, msh, cEq, lFa.gE(e));  // Changes global
++      if (eq.dmn[cDmn].phys != EquationType::phys_ustruct) {
++        throw std::runtime_error("[b_neu_ecb] The energy-consistent base is implemented for ustruct only.");
++      }
++      lR = 0.0;
++      lK = 0.0;
++      lKd = 0.0;
++      for (int a = 0; a < eNoN; a++) {
++        int Ac = ptr(a);
++        hl(a) = hg(Ac);
++        for (int i = 0; i < tDof; i++) {
++          dl(i,a) = Dg(i,Ac);
++        }
++      }
++    }
++    ustruct::b_ustruct_ecb_3d(com_mod, eNoN, w, N, Nx, dl, hl, nV, vb, lR, lK, lKd);
++  });
++  assemble();
++}
++
+ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const Vector<double>& hg, const SolutionStates& solutions)
+ {
+   using namespace consts;
+diff --git a/Code/Source/solver/eq_assem.h b/Code/Source/solver/eq_assem.h
+index b9c35ef..431a852 100644
+--- a/Code/Source/solver/eq_assem.h
++++ b/Code/Source/solver/eq_assem.h
+@@ -14,6 +14,21 @@ void b_assem_neu_bc(ComMod& com_mod, const faceType& lFa, const Vector<double>&
+ 
+ void b_neu_folw_p(ComMod& com_mod, const bcType& lBc, const faceType& lFa, const Vector<double>& hg, const SolutionStates& solutions);
+ 
++/// @brief Assemble the energy-consistent base condition on the face lFa
++/// (ustruct, 3D): the traction -h |J F^{-T} N| vb, with h interpolated from
++/// the nodal values hg (-p w) and vb from ecb_face_integrals().
++void b_neu_ecb(ComMod& com_mod, const faceType& lFa, const Vector<double>& hg, const Vector<double>& vb,
++    const SolutionStates& solutions);
++
++/// @brief Integrals over the face lFa, in the intermediate configuration of
++/// the generalized-alpha method and with the quadrature of b_neu_folw_p():
++/// entries 0..nsd-1 hold int J F^{-T} N dA (the area vector of the deformed
++/// face, N the outward unit normal in the reference configuration), entry
++/// nsd holds int wg |J F^{-T} N| dA, with wg interpolated from nodal values.
++/// Summed over all processes.
++Vector<double> ecb_face_integrals(ComMod& com_mod, const CmMod& cm_mod, const faceType& lFa,
++    const Vector<double>& wg, const SolutionStates& solutions);
++
+ /// @brief Update the vectors that the linear solver uses for the tangent
+ /// contribution of a resistance or coupled boundary condition, so that they
+ /// follow the deformed geometry under a follower pressure load.
+diff --git a/Code/Source/solver/physics/solid/include/solid/ustruct.h b/Code/Source/solver/physics/solid/include/solid/ustruct.h
+index e8f85af..9856c48 100644
+--- a/Code/Source/solver/physics/solid/include/solid/ustruct.h
++++ b/Code/Source/solver/physics/solid/include/solid/ustruct.h
+@@ -18,6 +18,22 @@ void b_ustruct_3d(const ComMod& com_mod, const int eNoN, const double w, const V
+     const Array<double>& Nx, const Array<double>& dl, const Vector<double>& hl, const Vector<double>& nV, 
+     Array<double>& lR, Array3<double>& lK, Array3<double>& lKd);
+ 
++/// @brief Contribution of one Gauss point of the base to the residual and
++/// tangent of the energy-consistent base condition, in three dimensions.
++///
++/// The traction on the base is p w |J F^{-T} N| v (Regazzoni et al. 2022,
++/// J. Comput. Phys. 457:111083), with p the cavity pressure, w a weight on the
++/// base, N the unit normal in the reference configuration and
++///   v = int_endo J F^{-T} N dA / int_base w |J F^{-T} N| dA,
++/// so that it balances the resultant of the pressure on the endocardium and
++/// does work p dV on the volume of the cavity closed by a flat cap. hl holds
++/// -p w at the nodes of the element (the sign convention of the Neumann
++/// condition). v is held fixed: its dependence on the displacement is left
++/// out of the tangent.
++void b_ustruct_ecb_3d(const ComMod& com_mod, const int eNoN, const double w, const Vector<double>& N,
++    const Array<double>& Nx, const Array<double>& dl, const Vector<double>& hl, const Vector<double>& nV,
++    const Vector<double>& vb, Array<double>& lR, Array3<double>& lK, Array3<double>& lKd);
++
+ bool constitutive_model_is_valid(consts::ConstitutiveModelType model);
+ 
+ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const SolutionStates& solutions);
+diff --git a/Code/Source/solver/physics/solid/src/ustruct.cpp b/Code/Source/solver/physics/solid/src/ustruct.cpp
+index ab4bdd5..43425d2 100644
+--- a/Code/Source/solver/physics/solid/src/ustruct.cpp
++++ b/Code/Source/solver/physics/solid/src/ustruct.cpp
+@@ -183,6 +183,76 @@ void b_ustruct_3d(const ComMod& com_mod, const int eNoN, const double w, const V
+   }
+ }
+ 
++void b_ustruct_ecb_3d(const ComMod& com_mod, const int eNoN, const double w, const Vector<double>& N,
++    const Array<double>& Nx, const Array<double>& dl, const Vector<double>& hl, const Vector<double>& nV,
++    const Vector<double>& vb, Array<double>& lR, Array3<double>& lK, Array3<double>& lKd)
++{
++  const int cEq = com_mod.cEq;
++  const auto& eq = com_mod.eq[cEq];
++  const double dt = com_mod.dt;
++  const int dof = com_mod.dof;
++
++  const double af = eq.af * eq.gam*dt;
++  const double afm = af / eq.am;
++  const int s = eq.s;
++
++  Array<double> F(3,3);
++  F(0,0) = 1.0;
++  F(1,1) = 1.0;
++  F(2,2) = 1.0;
++  double h = 0.0;
++
++  for (int a = 0; a < eNoN; a++) {
++    h = h + N(a)*hl(a);
++    for (int i = 0; i < 3; i++) {
++      for (int l = 0; l < 3; l++) {
++        F(i,l) = F(i,l) + Nx(l,a)*dl(s+i,a);
++      }
++    }
++  }
++
++  const double Jac = mat_fun::mat_det(F, 3);
++  const auto Fi = mat_fun::mat_inv(F, 3);
++
++  // NxFi(i,a) = dN_a/dx_i, nFi = F^{-T} N
++  Array<double> NxFi(3,eNoN);
++  for (int a = 0; a < eNoN; a++) {
++    for (int i = 0; i < 3; i++) {
++      NxFi(i,a) = Nx(0,a)*Fi(0,i) + Nx(1,a)*Fi(1,i) + Nx(2,a)*Fi(2,i);
++    }
++  }
++
++  Vector<double> nFi(3);
++  for (int i = 0; i < 3; i++) {
++    nFi(i) = nV(0)*Fi(0,i) + nV(1)*Fi(1,i) + nV(2)*Fi(2,i);
++  }
++  const double nn = sqrt(nFi(0)*nFi(0) + nFi(1)*nFi(1) + nFi(2)*nFi(2));
++
++  // Residual: wl N_a |F^{-T} N| v_i, with wl = w J h
++  const double wl = w * Jac * h;
++
++  for (int a = 0; a < eNoN; a++) {
++    for (int i = 0; i < 3; i++) {
++      lR(i,a) = lR(i,a) + wl*N(a)*nn*vb(i);
++    }
++
++    // Tangent: d(J |F^{-T} N|)/du_jb = J (NxFi(j,b) |nFi| - nFi(j) (NxFi(:,b).nFi) / |nFi|)
++    for (int b = 0; b < eNoN; b++) {
++      const double nb = NxFi(0,b)*nFi(0) + NxFi(1,b)*nFi(1) + NxFi(2,b)*nFi(2);
++
++      for (int j = 0; j < 3; j++) {
++        const double dA = NxFi(j,b)*nn - nFi(j)*nb/nn;
++
++        for (int i = 0; i < 3; i++) {
++          const double Ku = wl*af*N(a)*vb(i)*dA;
++          lKd(i*3+j,a,b) = lKd(i*3+j,a,b) + Ku;
++          lK(i*dof+j,a,b) = lK(i*dof+j,a,b) + afm*Ku;
++        }
++      }
++    }
++  }
++}
++
+ /// @brief Check is a constitutive model is valid for the ustruct equation.
+ //
+ bool constitutive_model_is_valid(consts::ConstitutiveModelType model)
+diff --git a/Code/Source/solver/read_files.cpp b/Code/Source/solver/read_files.cpp
+index c17b197..73ba433 100644
+--- a/Code/Source/solver/read_files.cpp
++++ b/Code/Source/solver/read_files.cpp
+@@ -540,7 +540,60 @@ void read_bc(Simulation* simulation, EquationParameters* eq_params, eqType& lEq,
+     }
+   }
+ 
+-  
++
++  // Energy-consistent base: a Neumann condition whose traction closes the
++  // cavity bounded by an endocardial face of the same mesh.
++  lBc.ecb = false;
++  lBc.ecbFa = -1;
++  if (bc_params->energy_consistent_base_face.defined()) {
++    auto& msh = com_mod.msh[lBc.iM];
++    const auto& face = msh.fa[lBc.iFa];
++    auto endo_name = bc_params->energy_consistent_base_face.value();
++
++    if (!std::set<std::string>{"Neumann", "Neu"}.count(bc_type)) {
++      throw std::runtime_error("[read_bc] Energy_consistent_base_face on face '" + face.name +
++          "' needs a Neumann boundary condition.");
++    }
++    if (lEq.phys != Equation_ustruct || com_mod.nsd != 3) {
++      throw std::runtime_error("[read_bc] Energy_consistent_base_face on face '" + face.name +
++          "' is implemented for the 3D ustruct equation only.");
++    }
++    if (bc_params->undeforming_neu_face.value()) {
++      throw std::runtime_error("[read_bc] Energy_consistent_base_face on face '" + face.name +
++          "' cannot be combined with Undeforming_neu_face.");
++    }
++    for (int iFa = 0; iFa < msh.nFa; iFa++) {
++      if (msh.fa[iFa].name == endo_name) {
++        lBc.ecbFa = iFa;
++      }
++    }
++    if (lBc.ecbFa < 0 || lBc.ecbFa == lBc.iFa) {
++      throw std::runtime_error("[read_bc] Energy_consistent_base_face '" + endo_name +
++          "' of face '" + face.name + "' is not another face of mesh '" + msh.name + "'.");
++    }
++    lBc.ecb = true;
++
++    if (bc_params->energy_consistent_base_weights_file_path.defined()) {
++      lBc.ecb_weights = BoundaryCondition(bc_params->energy_consistent_base_weights_file_path.value(),
++          {"Weight"}, {}, face, simulation->logger);
++      double total = 0.0;
++      for (int a = 0; a < face.nNo; a++) {
++        double wa = lBc.ecb_weights.get_value("Weight", a);
++        if (!(wa >= 0.0)) {
++          throw std::runtime_error("[read_bc] Negative Weight in '" +
++              bc_params->energy_consistent_base_weights_file_path.value() + "'.");
++        }
++        total += wa;
++      }
++      if (total <= 0.0) {
++        throw std::runtime_error("[read_bc] All weights are zero in '" +
++            bc_params->energy_consistent_base_weights_file_path.value() + "'.");
++      }
++    } else {
++      lBc.ecb_weights = BoundaryCondition({{"Weight", 1.0}}, {}, face, simulation->logger);
++    }
++  }
++
+   // Coupled BC (svZeroDSolver or svOneDSolver via CoupledBoundaryCondition)
+   bool is_coupled_dir = false;
+   if (utils::btest(lBc.bType, enum_int(BoundaryConditionType::bType_Coupled))) {
+diff --git a/Code/Source/solver/set_bc.cpp b/Code/Source/solver/set_bc.cpp
+index 74e66ea..2e0cc0a 100644
+--- a/Code/Source/solver/set_bc.cpp
++++ b/Code/Source/solver/set_bc.cpp
+@@ -18,6 +18,10 @@
+ #include "solid/ustruct.h"
+ #include "utils.h"
+ #include <cstdio>
++#include <iostream>
++#include <cstdlib>
++#include <map>
++#include <deque>
+ #include <math.h>
+ 
+ namespace set_bc {
+@@ -1456,6 +1460,229 @@ void set_bc_dir_wl(ComMod& com_mod, const bcType& lBc, const mshType& lM, const
+ 
+ /// @brief Set outlet BCs.
+ //
++
++namespace {
++
++/// @brief Weights of the energy-consistent base lBc at the nodes of its face
++/// (a nodal array, zero elsewhere).
++Vector<double> ecb_nodal_weights(const ComMod& com_mod, const bcType& lBc, const faceType& lFa)
++{
++  Vector<double> wg(com_mod.tnNo);
++  for (int a = 0; a < lFa.nNo; a++) {
++    int Ac = lFa.gN(a);
++    wg(Ac) = lBc.ecb_weights.get_value("Weight", lBc.ecb_weights.get_local_index(Ac));
++  }
++  return wg;
++}
++
++/// @brief Anderson acceleration of the vectors v of the energy-consistent
++/// bases of one equation, across the Newton iterations of a time step.
++struct EcbAnderson {
++  int cTS = -1;
++  int itr = -1;
++  Vector<double> x;                 // applied v (all bases stacked)
++  std::deque<Vector<double>> X, G;  // pairs (applied v, v of the next iterate)
++  double f_prev = -1.0;
++  bool ok = true;                   // the applied v is that of the iterate
++  std::deque<Vector<double>> V;     // v at the end of the last two time steps
++  std::deque<double> T;             // and their times
++};
++
++std::map<int, EcbAnderson> ecb_state;
++
++/// @brief Least squares min |b - A gamma| by modified Gram-Schmidt, A given
++/// by its columns; columns that are (nearly) dependent on the previous ones
++/// get gamma = 0.
++Vector<double> ecb_least_squares(const std::vector<Vector<double>>& A, const Vector<double>& b)
++{
++  const int m = A.size();
++  std::vector<Vector<double>> Q;
++  std::vector<int> col;
++  Array<double> R(m, m);
++  for (int j = 0; j < m; j++) {
++    Vector<double> q = A[j];
++    double n0 = sqrt(q*q);
++    Vector<double> r(m);
++    for (size_t k = 0; k < Q.size(); k++) {
++      r(k) = Q[k]*q;
++      q = q - Q[k]*r(k);
++    }
++    double nq = sqrt(q*q);
++    if (n0 > 0.0 && nq > 1.0e-10*n0) {
++      for (size_t k = 0; k < Q.size(); k++) {
++        R(k, Q.size()) = r(k);
++      }
++      R(Q.size(), Q.size()) = nq;
++      Q.push_back(q/nq);
++      col.push_back(j);
++    }
++  }
++  const int p = Q.size();
++  Vector<double> c(p), y(p), gamma(m);
++  for (int k = 0; k < p; k++) {
++    c(k) = Q[k]*b;
++  }
++  for (int k = p-1; k >= 0; k--) {
++    double s = c(k);
++    for (int l = k+1; l < p; l++) {
++      s -= R(k,l)*y(l);
++    }
++    y(k) = s / R(k,k);
++  }
++  for (int k = 0; k < p; k++) {
++    gamma(col[k]) = y(k);
++  }
++  return gamma;
++}
++
++/// @brief Compute the vector v of every energy-consistent base of the
++/// current equation from the current iterate, and the vector to apply:
++/// Anderson's extrapolation from the previous iterations of this time step
++/// (Walker and Ni 2011, SIAM J Numer Anal 49:1715), or that of the current
++/// iterate once the two agree to 1e-8. The dependence of v on the
++/// displacement is not in the tangent, so without the extrapolation Newton's
++/// method converges only linearly. eq.ecb_ok is false while the applied
++/// vector differs from that of the iterate by more than 1e-8 (relative): the
++/// residual is then not the true residual.
++void ecb_update(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solutions)
++{
++  const int cEq = com_mod.cEq;
++  auto& eq = com_mod.eq[cEq];
++  const int nsd = com_mod.nsd;
++  eq.ecb_ok = true;
++
++  std::vector<int> ids;
++  for (int iBc = 0; iBc < eq.nBc; iBc++) {
++    if (eq.bc[iBc].ecb) {
++      ids.push_back(iBc);
++    }
++  }
++  if (ids.empty()) {
++    return;
++  }
++
++  const int n = nsd * ids.size();
++  Vector<double> g(n);
++
++  for (size_t k = 0; k < ids.size(); k++) {
++    auto& bc = eq.bc[ids[k]];
++    const auto& lFa = com_mod.msh[bc.iM].fa[bc.iFa];
++    const auto& endo = com_mod.msh[bc.iM].fa[bc.ecbFa];
++    auto wg = ecb_nodal_weights(com_mod, bc, lFa);
++    auto int_endo = eq_assem::ecb_face_integrals(com_mod, cm_mod, endo, wg, solutions);
++    auto int_base = eq_assem::ecb_face_integrals(com_mod, cm_mod, lFa, wg, solutions);
++    if (!(int_base(nsd) > 0.0)) {
++      throw std::runtime_error("[set_bc_neu] The weighted area of the energy-consistent base '" +
++          lFa.name + "' is not positive.");
++    }
++    for (int i = 0; i < nsd; i++) {
++      g(nsd*k+i) = int_endo(i) / int_base(nsd);
++    }
++  }
++
++  const int memory = std::min(5, n);
++  const double tol = 1.0e-8;
++  auto& st = ecb_state[cEq];
++  if (st.cTS != com_mod.cTS) {
++    // New time step: keep v and the time of the end of the last two
++    auto V = st.V;
++    auto T = st.T;
++    if (st.x.size() == n) {
++      V.push_back(st.x);
++      T.push_back(com_mod.time - com_mod.dt);
++      while (V.size() > 2) {
++        V.pop_front();
++        T.pop_front();
++      }
++    }
++    st = EcbAnderson();
++    st.cTS = com_mod.cTS;
++    st.V = V;
++    st.T = T;
++  }
++
++  int used = 0;
++  double fr = 0.0;
++
++  if (st.x.size() != n) {
++    // First iteration of the time step: v extrapolated linearly in time from
++    // the ends of the last two time steps, if there are two
++    st.x = g;
++    st.itr = eq.itr;
++    if (st.V.size() == 2 && st.V[0].size() == n && st.T[1] > st.T[0]) {
++      double r = (com_mod.time - st.T[1]) / (st.T[1] - st.T[0]);
++      st.x = st.V[1] + (st.V[1] - st.V[0])*r;
++      Vector<double> dx = st.x - g;
++      eq.ecb_ok = (sqrt(dx*dx) <= tol*sqrt(g*g));
++    }
++
++  } else if (st.itr != eq.itr) {
++    st.itr = eq.itr;
++    Vector<double> f = g - st.x;
++    double fn = sqrt(f*f);
++    double gn = sqrt(g*g);
++    fr = fn / gn;
++
++    if (st.f_prev >= 0.0 && fn > st.f_prev) {
++      st.X.clear();
++      st.G.clear();
++    }
++    st.f_prev = fn;
++    st.X.push_back(st.x);
++    st.G.push_back(g);
++    while (static_cast<int>(st.X.size()) > memory+1) {
++      st.X.pop_front();
++      st.G.pop_front();
++    }
++
++    const int p = st.X.size();
++    if (fr <= tol || p < 2) {
++      st.x = g;
++    } else {
++      std::vector<Vector<double>> dF, dG;
++      for (int j = 1; j < p; j++) {
++        dF.push_back((st.G[j] - st.X[j]) - (st.G[j-1] - st.X[j-1]));
++        dG.push_back(st.G[j] - st.G[j-1]);
++      }
++      auto gamma = ecb_least_squares(dF, f);
++      Vector<double> x = g;
++      for (int j = 0; j < p-1; j++) {
++        x = x - dG[j]*gamma(j);
++      }
++      Vector<double> dx = x - g;
++      eq.ecb_ok = (sqrt(dx*dx) <= tol*gn);
++      st.x = x;
++      used = p-1;
++    }
++  } else {
++    // Called again in the same iteration (line search): keep the vector
++    eq.ecb_ok = st.ok;
++  }
++  st.ok = eq.ecb_ok;
++
++  // The same vector on all processes
++  com_mod.cm.bcast(cm_mod, st.x);
++
++  for (size_t k = 0; k < ids.size(); k++) {
++    auto& bc = eq.bc[ids[k]];
++    bc.ecb_v.resize(nsd);
++    for (int i = 0; i < nsd; i++) {
++      bc.ecb_v(i) = st.x(nsd*k+i);
++    }
++  }
++
++  if (std::getenv("SVMP_ECB_LOG") != nullptr && com_mod.cm.mas(cm_mod)) {
++    std::cout << " ECB " << com_mod.cTS << "-" << eq.itr << "  |v - v_applied|/|v| " << fr
++              << "  memory " << used;
++    for (int i = 0; i < n; i++) {
++      std::cout << " " << g(i);
++    }
++    std::cout << std::endl;
++  }
++}
++
++}  // namespace
++
+ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solutions)
+ {
+   const auto& Yn = solutions.current.get_velocity();
+@@ -1475,6 +1702,9 @@ void set_bc_neu(ComMod& com_mod, const CmMod& cm_mod, const SolutionStates& solu
+   dmsg << "cEq: " << cEq;
+   #endif
+ 
++  // Vectors v of the energy-consistent bases
++  ecb_update(com_mod, cm_mod, solutions);
++
+   for (int iBc = 0; iBc < eq.nBc; iBc++) {
+     auto& bc = eq.bc[iBc];
+     int iFa = bc.iFa;
+@@ -1633,7 +1863,19 @@ void set_bc_neu_l(ComMod& com_mod, const CmMod& cm_mod, const bcType& lBc, const
+ 
+   // Add Neumann BCs contribution to the residual (and tangent if flwP)
+   //
+-  if (lBc.flwP) {
++  if (lBc.ecb) {
++    // Energy-consistent base: hg = -p w, v from ecb_update
++    auto wg = ecb_nodal_weights(com_mod, lBc, lFa);
++    for (int a = 0; a < nNo; a++) {
++      int Ac = lFa.gN(a);
++      hg(Ac) = hg(Ac) * wg(Ac);
++    }
++    if (lBc.ecb_v.size() != nsd) {
++      throw std::runtime_error("[set_bc_neu_l] No vector v for the energy-consistent base '" + lFa.name + "'.");
++    }
++    eq_assem::b_neu_ecb(com_mod, lFa, hg, lBc.ecb_v, solutions);
++
++  } else if (lBc.flwP) {
+     eq_assem::b_neu_folw_p(com_mod, lBc, lFa, hg, solutions);
+ 
+   } else {
+-- 
+2.43.0
+

@@ -98,14 +98,37 @@ def patient(name, heart, wall, n_steps=80):
 COHORT_LOADS = {"both": (1.0, 1.0 / 3.0), "lv": (1.0, 0.0), "rv": (0.0, 1.0 / 3.0)}
 
 
-def cohort(name, heart, wall, load, n_steps=80):
-    """A heart of the published cohort with the protocol of tier 3 (rings at the
-    valves fixed, the imaged geometry unstressed, smooth ramp): both cavities
-    (P_rv = P_lv / 3 up to 30 mmHg in the LV), the LV alone (P_rv = 0) or the RV
-    alone (to 10 mmHg, as in the loading of both)."""
+# pericardial and basal boundary conditions of the cohort (fem.cases.write_biv_case,
+# bc): springs on the epicardium as published, adapted to the ventricles alone; the
+# dashpots carry no force in quasi-static inflation and are left out [Pa/m]
+BC_MODELS = {
+    # Pfaller et al. 2019: springs along the normal, uniform over the epicardium
+    "pf19": dict(epi=dict(k_n=2e5), base=dict(kind="energy")),
+    # Strocchi et al. 2020: along the normal, 50 kPa/mm at the apex, none at the base
+    "st20": dict(epi=dict(k_n=5e7, map=dict(kind="apex_base", xi_full=0.6, xi_zero=1.0)), base=dict(kind="energy")),
+    # Fedele et al. 2023: along the normal, pericardial fluid 2e5, adipose tissue at the base 2e2
+    "fe23": dict(epi=dict(k_n=2e5, map=dict(kind="regions", xi_eat=0.8, ratio=1e-3)), base=dict(kind="energy")),
+    # Regazzoni et al. 2022, Piersanti et al. 2022: normal 2e5, tangential 2e4
+    "re22": dict(epi=dict(k_n=2e5, k_t=2e4), base=dict(kind="energy")),
+    # Brown et al. 2024 (svMultiPhysics): along the normal 1e8, base in all directions 1e5
+    "br24": dict(epi=dict(k_n=1e8), base=dict(kind="robin", k=1e5)),
+    # contact with the pericardial sac (Fritz et al. 2014; penalty of Krauss et al. 2023),
+    # adipose tissue at the base free: stiff springs along the normal while the epicardium moves out
+    "contact": dict(epi=dict(k_n=5e7, map=dict(kind="regions", xi_eat=0.8, ratio=0.0)), base=dict(kind="energy")),
+}
+
+
+def cohort(name, heart, wall, load, bc="fixed", n_steps=80):
+    """A heart of the published cohort, the imaged geometry unstressed, smooth
+    ramp: both cavities (P_rv = P_lv / 3 up to 30 mmHg in the LV), the LV alone
+    (P_rv = 0) or the RV alone (to 10 mmHg, as in the loading of both); bc: the
+    rings at the valves fixed (protocol of tier 3) or one of BC_MODELS."""
     f_lv, f_rv = COHORT_LOADS[load]
-    return dict(patient(name, heart, wall, n_steps), tier="c3", load=load, P_lv_max=f_lv * P_MAX,
-                P_rv_max=f_rv * P_MAX, P_max=max(f_lv, f_rv) * P_MAX)
+    out = dict(patient(name, heart, wall, n_steps), tier="c3", load=load, P_lv_max=f_lv * P_MAX,
+               P_rv_max=f_rv * P_MAX, P_max=max(f_lv, f_rv) * P_MAX)
+    if bc != "fixed":
+        out.update(bc_model=bc, bc=BC_MODELS[bc])
+    return out
 
 
 # silicone phantoms of Kolawole et al. (2023): folder of each in the data archive
@@ -273,7 +296,9 @@ def specs():
         for heart in json.load(open(hearts))["hearts"]:
             for wall in ("A", "B"):
                 for load in COHORT_LOADS:
-                    out.append(dict(cohort(f"c3_{heart}_{wall}_{load}", heart, wall, load), ls=PETSC_VARIANTS["pfs4"]))
+                    for bc in BC_MODELS:
+                        out.append(dict(cohort(f"c3_{heart}_{wall}_{load}_{bc}", heart, wall, load, bc),
+                                        ls=PETSC_VARIANTS["pfs4"]))
     # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
     for label in PHANTOMS:
         out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))

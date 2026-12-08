@@ -77,14 +77,15 @@ def build(spec, case_dir, data=None):
         mesh = biv_idealized(g, spec["h"], order=spec.get("order", 2))
         write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
                        base=spec.get("base", "fixed"), alpha=tuple(spec.get("alpha", (60.0, -60.0))),
-                       k_base=spec.get("k_base", 1e3), ramp=spec.get("ramp", "linear"), **kw)
+                       k_base=spec.get("k_base", 1e3), ramp=spec.get("ramp", "linear"), bc=spec.get("bc"), **kw)
         b = biv_measures_patient(mesh)
         info = dict(factor=1.0, origin=(0.0, 0.0, g["z_b"]), V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b,
                     biv_ellipsoidal=biv_measures(mesh), endo="lv_endo", P_max=spec["P_lv_max"])
     elif spec["kind"] == "biv_patient":
         mesh = load_patient(os.path.join(data or os.environ.get("PATIENT_DATA", "."), spec["mesh"]))
         write_biv_case(case_dir, mesh, spec["material"], spec["P_lv_max"], spec["P_rv_max"],
-                       base=spec.get("base", "fixed"), fibers=mesh, ramp=spec.get("ramp", "linear"), **kw)
+                       base=spec.get("base", "fixed"), fibers=mesh, ramp=spec.get("ramp", "linear"),
+                       bc=spec.get("bc"), **kw)
         b = mesh["measures"]
         info = dict(factor=1.0, origin=None, V0=b["V_lv0"], Vw=b["Vw_lv"], biv=b, endo="lv_endo",
                     P_max=spec["P_lv_max"], capped=True)
@@ -262,8 +263,10 @@ def main():
             for p in files[:-1]:
                 os.remove(p)
     elif files and "biv" in info:
-        if info.get("capped"):
+        moving_base = (spec.get("bc") or {}).get("base", {}).get("kind", "fixed") != "fixed"
+        if info.get("capped") or moving_base:
             # cavities closed by fans over their rims; the wall is enclosed by all faces
+            # (also on idealized hearts whose base moves: a fixed origin is no longer on the cap)
             lv0, VL = (-v for v in capped_volumes(case_dir, ["mesh-surfaces/lv_endo.vtu"]))
             rv0, VR = (-v for v in capped_volumes(case_dir, ["mesh-surfaces/rv_endo.vtu"]))
             w0, W = capped_volumes(case_dir, [f"mesh-surfaces/{n}.vtu" for n in ("lv_endo", "rv_endo", "epi", "base")])
