@@ -144,11 +144,11 @@ def newton_report(log_path, tol, min_iter=2):
     # or an unconverged linear solve
     num = r"[^\s\[\]!]+"
     pat = re.compile(rf"^\s*ST\s+(\d+)-(\d+)(s?)\s+\S+\s+[\[!]\s*-?\d+\s+({num})\s+({num})\s+{num}\s*[\]!]"
-                     r"(?:\s*[\[!]\s*(-?\d+)\s+(-?\d+))?")
+                     r"(?:\s*([\[!])\s*(-?\d+)\s+(-?\d+))?")
     # PETSc with -ksp_converged_reason: "Linear solve converged due to CONVERGED_RTOL iterations 34",
     # "Linear solve did not converge due to DIVERGED_ITS iterations 500"
     ksp = re.compile(r"Linear solve (converged|did not converge) due to (\S+) iterations (\d+)")
-    last, ls_warn, ls_its, reasons, growth = {}, 0, [], {}, 0
+    last, ls_warn, ls_its, reasons, growth, failed, last_lin_bad = {}, 0, [], {}, 0, {}, {}
     try:
         with open(log_path, errors="replace") as f:
             for line in f:
@@ -159,17 +159,30 @@ def newton_report(log_path, tol, min_iter=2):
                     continue
                 m = pat.match(line)
                 if m:
-                    last[int(m.group(1))] = (int(m.group(2)), float(m.group(4)), float(m.group(5)))
+                    st = int(m.group(1))
+                    last[st] = (int(m.group(2)), float(m.group(4)), float(m.group(5)))
                     # a Newton residual far above the step's first one: the solve blew up
-                    growth += not (float(m.group(4)) < 1e3)
-                    if m.group(6) is not None:
-                        ls_its.append(abs(int(m.group(6))))
+                    grew = not (float(m.group(4)) < 1e3)
+                    growth += grew
+                    if m.group(7) is not None:
+                        ls_its.append(abs(int(m.group(7))))
+                    # the step failed if any iteration blew up or met a linear solve without
+                    # iterations (non-finite system), or if its last linear solve failed
+                    lin_bad = m.group(6) == "!"
+                    nan_ls = lin_bad and int(m.group(7)) == 0
+                    failed[st] = failed.get(st, False) or grew or nan_ls
+                    last_lin_bad[st] = lin_bad
     except OSError:
         pass
     bad = [k for k, (it, r1, r0) in sorted(last.items())
            if not (it >= min_iter and min(r1, r0) <= tol * (1.0 + 1e-9))]
     nonfinite = sum(1 for it, r1, r0 in last.values() if not (math.isfinite(r1) and math.isfinite(r0)))
+    # last_good: the last step before the first that is unconverged, failed or not finite (svMultiPhysics
+    # goes on after a non-finite solve and prints residuals that pass the tolerance)
+    worse = sorted(set(bad) | {k for k in last if failed.get(k) or last_lin_bad.get(k)
+                               or not all(math.isfinite(x) for x in last[k][1:])})
     return dict(steps=len(last), unconverged=len(bad), first_unconverged=bad[0] if bad else None,
+                last_good=(worse[0] - 1) if worse else len(last),
                 max_iterations=max((it for it, _, _ in last.values()), default=0),
                 newton_iterations=int(sum(it for it, _, _ in last.values())),
                 linear_solves=len(ls_its), linear_its_mean=float(sum(ls_its) / len(ls_its)) if ls_its else None,
@@ -292,7 +305,7 @@ def main():
             w.writerows(rows)
         if moving_base:
             # motion of the base at the last step before the first unconverged one
-            last = len(files) if nr["first_unconverged"] is None else nr["first_unconverged"] - 1
+            last = min(len(files), nr["last_good"])
             if last >= 1:
                 try:
                     meta["base_motion"] = dict(step=last, **(base_motion(case_dir, files[last - 1]) or {}))
