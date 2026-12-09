@@ -8,13 +8,16 @@ mesh_whole_region_groups.csv (per cohort group, size and region class). The
 section figure is drawn from the *_sections.npz files by the caller, with the helpers here
 (region_class, section_polygons).
 
-Region classes of the four-chamber sources (Strocchi et al. 2020, Rodero et al. 2021):
-1 LV, 2 RV, 3 LA, 4 RA myocardium and 5 aorta, 6 pulmonary artery in every heart; the
-other tags differ between the sources (Strocchi: valve planes 14-17, Rodero: 7-10; two
-Strocchi hearts have one vein fewer), so they are classed by which tags they touch: a
-tag between two of the six (LV-LA mitral, RV-RA tricuspid, LV-aorta aortic, RV-pulmonary
-artery pulmonary) is a valve plane, every other one a vein ring or stub. UK Biobank: 1 LV,
-0 RV.
+Region classes. Four-chamber sources (Strocchi et al. 2020, Rodero et al. 2021): 1 LV, 2 RV,
+3 LA, 4 RA myocardium and 5 aorta, 6 pulmonary artery in every heart; the other tags are
+numbered differently by the two sources (Strocchi: valve planes 14-17, Rodero: 7-10; two
+Strocchi hearts have one vein fewer), so they are classed by which tags they touch: each
+valve plane is the tag with the largest contact with both of its pair (LV-LA mitral, RV-RA
+tricuspid, LV-aorta aortic, RV-pulmonary artery pulmonary), every other tag a vein ring or
+stub (some rings touch a ventricle too). UK Biobank: 1 LV, 0 RV, 4-7 valve planes (lids
+that touch one ventricle each). eva (Pfaller et al. 2019; its preparation took tag 1 as
+both ventricles, 2-4 as the base, 3 as the aorta): 1 ventricles, 2 atria, 3 aorta,
+4 pulmonary artery, 5 a layer outside the wall (left as other).
 """
 import json
 import os
@@ -22,13 +25,15 @@ import sys
 
 import numpy as np
 
-CLASSES = ("LV", "RV", "LA", "RA", "arteries", "valve planes", "vein rings and stubs", "other")
+CLASSES = ("LV", "RV", "ventricles", "LA", "RA", "atria", "arteries", "valve planes", "vein rings and stubs", "other")
 FIXED = {1: "LV", 2: "RV", 3: "LA", 4: "RA", 5: "arteries", 6: "arteries"}
 VALVES = {(1, 3): "mitral", (2, 4): "tricuspid", (1, 5): "aortic", (2, 6): "pulmonary"}
 FOUR_CHAMBER_GROUPS = ("strocchi", "rodero_ct", "rodero_ssm")
+EVA = {1: ("ventricles", "LV and RV"), 2: ("atria", "LA and RA"), 3: ("arteries", "aorta"),
+       4: ("arteries", "pulmonary artery"), 5: ("other", "layer outside the wall")}
 
 
-def touching(adj, min_faces=5):
+def touching(adj, min_faces=1):
     """{tag: {other tag: shared faces}} from tag_adjacency's 'a-b' counts (free faces left out)."""
     out = {}
     for k, v in adj.items():
@@ -41,20 +46,29 @@ def touching(adj, min_faces=5):
 
 
 def classify_tags(group, adj):
-    """{tag: (class, name)} of one heart from which tags touch which."""
-    out = {}
+    """{tag: (class, name)} of one heart, from which tags touch which."""
+    nb = touching(adj)
     if group == "ukb":
-        return {1: ("LV", "LV"), 0: ("RV", "RV")}
+        out = {1: ("LV", "LV"), 0: ("RV", "RV")}
+        for t, n in nb.items():
+            if t not in out:
+                side = [u for u in n if u in (0, 1)]
+                out[t] = ("valve planes", "valve plane of the " + "/".join(out[u][1] for u in sorted(side))) if side \
+                    else ("other", "")
+        return out
+    if group == "pfaller":
+        return dict(EVA)
     if group not in FOUR_CHAMBER_GROUPS:
         return {1: ("LV", "myocardium")}
-    nb = touching(adj)
-    for t in nb:
-        if t in FIXED:
-            out[t] = (FIXED[t], {5: "aorta", 6: "pulmonary artery"}.get(t, FIXED[t]))
-            continue
-        main = tuple(sorted(u for u in nb[t] if u in FIXED))
-        valve = next((VALVES[p] for p in VALVES if set(p) <= set(main)), None)
-        out[t] = ("valve planes", valve + " valve plane") if valve else ("vein rings and stubs", "vein")
+    out = {t: (FIXED[t], {5: "aorta", 6: "pulmonary artery"}.get(t, FIXED[t])) for t in nb if t in FIXED}
+    free = [t for t in nb if t not in FIXED]
+    for (a, b), valve in VALVES.items():
+        cand = [(min(nb[t].get(a, 0), nb[t].get(b, 0)), t) for t in free if t not in out]
+        best = max(cand, default=(0, None))
+        if best[0] > 0:
+            out[best[1]] = ("valve planes", valve + " valve plane")
+    for t in free:
+        out.setdefault(t, ("vein rings and stubs", "vein"))
     return out
 
 
@@ -183,7 +197,7 @@ def view_basis(z):
     up = U[:, -1]
     e_up = up[0] * a + up[1] * b
     e_side = np.cross(n, e_up)
-    tag = np.repeat(z["source_tag"], np.diff(z["source_offsets"]))   # atria: 3, 4 in every four-chamber source
+    tag = np.repeat(z["source_tag"], np.diff(z["source_offsets"]))   # 3, 4: atria, or (eva, UKB) vessels and lids at the base
     s = (z["source_xyz"] - z["origin"]) @ e_up
     atria = np.isin(tag, (3, 4))
     if atria.sum() > 10:
