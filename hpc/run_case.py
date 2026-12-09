@@ -43,7 +43,7 @@ from cases import sphere_fibers, write_biv_case, write_case, write_lv_case  # no
 from meshes import (biv_geometry, biv_idealized, biv_measures, lv_ellipsoid, lv_volumes,  # noqa: E402
                     sphere_octant)
 from patient import biv_measures_patient, load as load_patient  # noqa: E402
-from post import applied_values, base_motion, capped_volumes, cavity_volumes, result_files  # noqa: E402
+from post import applied_values, base_motion, capped_volumes, cavity_volumes, result_files, surface_snapshot  # noqa: E402
 from svmp_io import read_vtu_arrays  # noqa: E402
 
 
@@ -311,6 +311,14 @@ def main():
                     meta["base_motion"] = dict(step=last, **(base_motion(case_dir, files[last - 1]) or {}))
                 except Exception as e:   # the metrics must not cost the run its report
                     meta["base_motion"] = dict(step=last, error=str(e)[:200])
+                # surfaces at a quarter, half, three quarters and all of the converged
+                # load, for pictures of the deformed heart (surf.npz, under 1 MB)
+                try:
+                    steps = sorted({max(1, last * q // 4) for q in (1, 2, 3, 4)})
+                    np.savez_compressed(os.path.join(case_dir, "surf.npz"),
+                                        **surface_snapshot(case_dir, files, steps))
+                except Exception as e:
+                    meta["snapshot_error"] = str(e)[:200]
         if not a.keep_all:
             for p in files[:-1]:
                 os.remove(p)

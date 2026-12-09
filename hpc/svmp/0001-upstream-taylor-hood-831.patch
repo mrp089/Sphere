@@ -1,0 +1,174 @@
+Upstream svMultiPhysics #831 (c96d958, "Taylor hood fix for ustruct, stokes, FSI physics", merged 2026-12-08) on main 7c8561a,
+for a source tree at 7c8561a: the pressure gradients and weights of Taylor-Hood elements from the curved (quadratic) geometry.
+Apply in the svMultiPhysics source folder, before 0002: patch -p1 < 0001-upstream-taylor-hood-831.patch
+
+diff --git a/Code/Source/solver/fsi.cpp b/Code/Source/solver/fsi.cpp
+index 7c28ab1..a616c67 100644
+--- a/Code/Source/solver/fsi.cpp
++++ b/Code/Source/solver/fsi.cpp
+@@ -9,6 +9,7 @@
+ #include "fluid/fluid.h"
+ #include "fs.h"
+ #include "lhsa.h"
++#include "mat_fun.h"
+ #include "nn.h"
+ #include "solid/mat_models.h"
+ #include "solid/sv_struct.h"
+@@ -150,19 +151,12 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
+     Array<double> xwl(nsd,fs_1[0].eNoN);
+     Array<double> Nwx(nsd,fs_1[0].eNoN);
+     Array<double> Nwxx(l,fs_1[0].eNoN);
+-    Array<double> xql(nsd,fs_1[1].eNoN);
+     Array<double> Nqx(nsd,fs_1[1].eNoN);
+ 
+     const bool prestrained = lM.prestrain.has_prestrain() && cPhys == Equation_struct;
+ 
+     xwl = xl;
+ 
+-    for (int i = 0; i < xql.nrows(); i++) {
+-      for (int j = 0; j < fs_1[1].eNoN; j++) {
+-        xql(i,j) = xl(i,j);
+-      }
+-    }
+-
+     // Gauss integration 1
+     //
+     double Jac{0.0};
+@@ -185,14 +179,6 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
+       }
+       auto fibers = mat_fun::eigen_view_mutable(fiber_values);
+ 
+-      if (g == 0 || !fs_1[1].lShpF) {
+-        auto Nx = fs_1[1].Nx.rslice(g);
+-        nn::gnn(fs_1[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
+-        if (utils::is_zero(Jac)) {
+-           throw std::runtime_error("[construct_fsi] Jacobian for element " + std::to_string(e) + " is < 0.");
+-        }
+-      }
+-
+       // Shape function gradients and the viscous response are constant
+       // within linear triangles and tetrahedra.
+       bool recompute_visc = (g == 0 || !fs_1[0].lShpF);
+@@ -208,6 +194,13 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
+         nn::gn_nxx(l, fs_1[0].eNoN, nsd, nsd, Nx, Nxx, xwl, Nwx, Nwxx);
+       }
+ 
++      if (vmsStab) {
++        Nqx = Nwx;
++      } else {
++        mat_fun::eigen_view_mutable(Nqx).noalias() =
++            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
++      }
++
+       if (prestrained) {
+         const Eigen::MatrixXd F0_g = lM.prestrain.get(g, e);
+         recompute_visc = recompute_visc || F0_g != F0;
+@@ -304,13 +297,11 @@ void construct_fsi(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const So
+         }
+       }
+ 
+-      if (g == 0 || !fs_2[1].lShpF) {
+-        auto Nx = fs_2[1].Nx.rslice(g);
+-        nn::gnn(fs_2[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
+-
+-        if (utils::is_zero(Jac)) {
+-           throw std::runtime_error("[construct_fsi] Jacobian for element " + std::to_string(e) + " is < 0.");
+-        }
++      if (vmsStab) {
++        Nqx = Nwx;
++      } else {
++        mat_fun::eigen_view_mutable(Nqx).noalias() =
++            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
+       }
+       double w = fs_2[1].w(g) * Jac;
+ 
+diff --git a/Code/Source/solver/physics/fluid/src/stokes.cpp b/Code/Source/solver/physics/fluid/src/stokes.cpp
+index 62370b3..f4c28a5 100644
+--- a/Code/Source/solver/physics/fluid/src/stokes.cpp
++++ b/Code/Source/solver/physics/fluid/src/stokes.cpp
+@@ -7,6 +7,7 @@
+ #include "consts.h"
+ #include "fs.h"
+ #include "lhsa.h"
++#include "mat_fun.h"
+ #include "nn.h"
+ #include "utils.h"
+ //
+@@ -116,18 +117,10 @@ void construct_stokes(ComMod& com_mod, const mshType& lM, const SolutionStates&
+     // Define element coordinates appropriate for function spaces
+     Array<double> xwl(nsd,fs[0].eNoN); 
+     Array<double> Nwx(nsd,fs[0].eNoN); 
+-
+-    Array<double> xql(nsd,fs[1].eNoN); 
+     Array<double> Nqx(nsd,fs[1].eNoN);
+ 
+     xwl = xl;
+ 
+-    for (int i = 0; i < nsd; i++) { 
+-      for (int j = 0; j < fs[1].eNoN; j++) { 
+-        xql(i,j) = xl(i,j);
+-      }
+-    }
+-
+     // Gauss integration 1
+     //
+     double Jac{0.0};
+@@ -175,13 +168,11 @@ void construct_stokes(ComMod& com_mod, const mshType& lM, const SolutionStates&
+         }
+       }
+ 
+-      if (g == 0 || !fs[1].lShpF) {
+-        auto Nx = fs[1].Nx.slice(g);
+-        nn::gnn(fs[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
+-
+-        if (utils::is_zero(Jac)) {
+-           throw std::runtime_error("[construct_stokes] Jacobian for element " + std::to_string(e) + " is < 0.");
+-        }
++      if (lStab) {
++        Nqx = Nwx;
++      } else {
++        mat_fun::eigen_view_mutable(Nqx).noalias() =
++            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
+       }
+ 
+       double w = fs[1].w(g) * Jac;
+diff --git a/Code/Source/solver/physics/solid/src/ustruct.cpp b/Code/Source/solver/physics/solid/src/ustruct.cpp
+index ab4bdd5..0a43581 100644
+--- a/Code/Source/solver/physics/solid/src/ustruct.cpp
++++ b/Code/Source/solver/physics/solid/src/ustruct.cpp
+@@ -298,17 +298,10 @@ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const
+     // Define element coordinates appropriate for function spaces
+     Array<double> xwl(nsd,fs[0].eNoN);
+     Array<double> Nwx(nsd,fs[0].eNoN);
+-    Array<double> xql(nsd,fs[1].eNoN);
+     Array<double> Nqx(nsd,fs[1].eNoN);
+ 
+     xwl = xl;
+ 
+-    for (int i = 0; i < nsd; i++) {
+-      for (int j = 0; j < fs[1].eNoN; j++) {
+-        xql(i,j) = xl(i,j);
+-      }
+-    }
+-
+     // Gauss integration 1
+     //
+     double Jac{0.0};
+@@ -367,12 +360,11 @@ void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const
+         }
+       }
+ 
+-      if (g == 0 || !fs[1].lShpF) {
+-        auto Nx = fs[1].Nx.slice(g);
+-        nn::gnn(fs[1].eNoN, nsd, nsd, Nx, xql, Nqx, Jac, ksix);
+-        if (utils::is_zero(Jac)) {
+-           throw std::runtime_error("[construct_usolid] Jacobian for element " + std::to_string(e) + " is < 0.");
+-        }
++      if (vmsStab) {
++        Nqx = Nwx;
++      } else {
++        mat_fun::eigen_view_mutable(Nqx).noalias() =
++            mat_fun::eigen_view(Nwx) * mat_fun::eigen_view(lM.pressure_node_weights).transpose();
+       }
+ 
+       double w = fs[1].w(g) * Jac;

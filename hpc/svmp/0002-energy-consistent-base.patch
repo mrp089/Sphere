@@ -1,6 +1,7 @@
 Energy-consistent base for ustruct; consistent, non-negative tangent of spatially varying Robin conditions
-(svMultiPhysics branch claude/energy-consistent-base, commits 1743c3d 8349afe 0c1a208 ce8068b on SimVascular/svMultiPhysics main 7c8561a).
-Apply in the svMultiPhysics source folder: patch -p1 < 0001-energy-consistent-base.patch
+(svMultiPhysics commits 1b9f986 6b84713 41f5559 61ca396 on SimVascular/svMultiPhysics main c96d958;
+on mrp089/svMultiPhysics as the branches claude/energy-consistent-base, claude/fix-robin-tangent and claude/fix-robin-negative-springs).
+Apply in the svMultiPhysics source folder, after 0001: patch -p1 < 0002-energy-consistent-base.patch
 
 diff --git a/Code/Source/linear_solver/add_bc_mul.cpp b/Code/Source/linear_solver/add_bc_mul.cpp
 index f0fffab..539482b 100644
@@ -1013,7 +1014,7 @@ index e8f85af..1fa45c1 100644
  
  void construct_usolid(ComMod& com_mod, CepMod& cep_mod, const mshType& lM, const SolutionStates& solutions);
 diff --git a/Code/Source/solver/physics/solid/src/ustruct.cpp b/Code/Source/solver/physics/solid/src/ustruct.cpp
-index ab4bdd5..d5f7e97 100644
+index 0a43581..df3a51e 100644
 --- a/Code/Source/solver/physics/solid/src/ustruct.cpp
 +++ b/Code/Source/solver/physics/solid/src/ustruct.cpp
 @@ -183,6 +183,86 @@ void b_ustruct_3d(const ComMod& com_mod, const int eNoN, const double w, const V

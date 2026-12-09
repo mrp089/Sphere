@@ -3,10 +3,12 @@
 Every public imaged biventricular geometry we know of, run with the protocol of tier 3 (the
 imaged geometry as the unstressed reference, smooth pressure ramp, walls A and B) under three
 loads: both cavities (P_RV = P_LV / 3 up to 30 mmHg in the LV), the LV alone (to 30 mmHg) and the
-RV alone (to 10 mmHg), and in place of fixed rings at the valves each published pericardial
-model of `hpc/make_specs.py` (EPI_MODELS: springs on the epicardium) with one closure of the cut
-base (COHORT_CLOSURE: the energy-consistent traction of each cavity, force and moment balanced,
-plus springs on the base). The raw archives (34 GB) are on Bouchet in the project folder
+RV alone (to 10 mmHg), and in place of fixed rings at the valves one pericardium, the springs
+along the normal of Brown et al. 2026 (`hpc/make_specs.py` COHORT_MODEL `br26`: stiff at the apex,
+falling towards the base, a tenth on the RV), with one closure of the cut base (COHORT_CLOSURE:
+the energy-consistent traction of each cavity, force and moment balanced, plus springs on the
+base). make_specs explains the choice among the published models (EPI_MODELS) tested on the
+idealized heart. The raw archives (34 GB) are on Bouchet in the project folder
 `/nfs/roberts/project/pi_mp2685/mp2685/cohort_raw`, read by the preparation job. The meshes are not in git; they are
 downloaded and prepared on Bouchet, and only their measures and the results come back.
 
@@ -31,8 +33,13 @@ Pipeline:
    tier 3 on every heart, eva copied from the meshes of tier 3; the hearts of tier 3 prepared
    again are compared with their tier-3 meshes; writes the meshes (`cohort3meshes.tar.gz`, input
    of the runs), `summary.json` and `hearts.json`; `hearts.json` goes to this folder, where
-   `hpc/make_specs.py` reads it to add the runs `c3_<heart>_<wall>_<load>`;
+   `hpc/make_specs.py` reads it to add the runs `c3_<heart>_<wall>_<load>_br26`; the preparation
+   of 2026-12-08 meshed 144 of the 161 hearts (tetgen failed on strocchi_07, 19, 21, 22, the
+   shape-model modes 8 and 9 at +2 SD and 11 UK Biobank meshes; to be fixed);
 3. `analysis/cohort3_geometry.py MESHES` on the prepared meshes: `results/cohort3/geometry.json`;
-4. the runs (`hpc/make_job.py` with `cohort3meshes.tar.gz` as an input), transferred like the
-   paper's runs into `results/3d/c3_*`;
-5. `analysis/cohort3.py`, then `python plots/make_figures.py cohort3`.
+4. the check: the runs of one heart of each group and eva (make_specs CHECK_HEARTS) with
+   `hpc/cohort_job.sh` (a Slurm job: svMultiPhysics built from `hpc/svmp/` unless given, the
+   hearts taken from `cohort3meshes.tar.gz`), pictures and table by `analysis/pericardium_check.py`;
+5. the runs of all hearts with `hpc/cohort_job.sh`, transferred like the paper's runs into
+   `results/3d/c3_*`;
+6. `analysis/cohort3.py`, then `python plots/make_figures.py cohort3`.

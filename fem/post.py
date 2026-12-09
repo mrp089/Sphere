@@ -97,6 +97,43 @@ def base_motion(case_dir, result):
                     -1.0, 1.0)))))
 
 
+def surface_snapshot(case_dir, files, steps, faces=("epi", "lv_endo", "rv_endo", "base")):
+    """Data for pictures of a deformed biventricular run: the corner triangles
+    of the named faces (tri_<face>, indices into points), the reference
+    position of their nodes (points), the displacement of those nodes at the
+    given result steps (disp[i] at steps[i], 1-based), and the stiffness of
+    every per-node Robin map written by the case (k_<name> from
+    mesh/<name>_robin.vtp, NaN off that face), all float32."""
+    from vtkmodules.vtkIOXML import vtkXMLPolyDataReader
+    from vtkmodules.util.numpy_support import vtk_to_numpy
+    tris = {f: read_face_conn(case_dir, f"mesh-surfaces/{f}.vtu")[:, :3] for f in faces
+            if os.path.exists(os.path.join(case_dir, "mesh", "mesh-surfaces", f + ".vtu"))}
+    nodes = np.unique(np.concatenate([t.ravel() for t in tris.values()]))
+    local = np.full(int(nodes.max()) + 1, -1, np.int64)
+    local[nodes] = np.arange(len(nodes))
+    out = {"steps": np.asarray(steps, np.int32)}
+    disp = []
+    for s in steps:
+        d = read_vtu_arrays(files[s - 1], ("Displacement",))
+        out.setdefault("points", d["points"][nodes].astype(np.float32))
+        disp.append(d["Displacement"][nodes])
+    out["disp"] = np.asarray(disp, np.float32)
+    for f, t in tris.items():
+        out["tri_" + f] = local[t].astype(np.int32)
+    for p in sorted(glob.glob(os.path.join(case_dir, "mesh", "*_robin.vtp"))):
+        r = vtkXMLPolyDataReader()
+        r.SetFileName(p)
+        r.Update()
+        pd = r.GetOutput().GetPointData()
+        gid = vtk_to_numpy(pd.GetArray("GlobalNodeID")).astype(np.int64) - 1
+        ks = vtk_to_numpy(pd.GetArray("Stiffness"))
+        k = np.full(len(nodes), np.nan, np.float32)
+        on = (gid < len(local)) & (local[np.minimum(gid, len(local) - 1)] >= 0)
+        k[local[gid[on]]] = ks[on]
+        out["k_" + os.path.basename(p)[:-len("_robin.vtp")]] = k
+    return out
+
+
 def cavity_volumes(case_dir, endo_path, factor=1.0, origin=(0.0, 0.0, 0.0)):
     """Cavity volume of every result step (x factor for symmetry sectors).
 

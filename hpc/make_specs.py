@@ -98,10 +98,11 @@ def patient(name, heart, wall, n_steps=80):
 COHORT_LOADS = {"both": (1.0, 1.0 / 3.0), "lv": (1.0, 0.0), "rv": (0.0, 1.0 / 3.0)}
 
 
-# pericardial and basal boundary conditions of the cohort (fem.cases.write_biv_case,
-# bc = dict(epi, base)): springs on the epicardium as published, adapted to the
-# ventricles alone (the dashpots carry no force in quasi-static inflation and are
-# left out) [Pa/m], and one closure of the cut base for every model.
+# pericardial and basal boundary conditions (fem.cases.write_biv_case, bc = dict(epi,
+# base)): the published pericardial models tested on the idealized heart, springs
+# on the epicardium as published, adapted to the ventricles alone (the dashpots
+# carry no force in quasi-static inflation and are left out) [Pa/m], and the
+# closures of the cut base; the cohort runs COHORT_MODEL with COHORT_CLOSURE.
 EPI_MODELS = {
     # Pfaller et al. 2019: springs along the normal, uniform over the epicardium
     "pf19": dict(k_n=2e5),
@@ -142,9 +143,19 @@ BASE_CLOSURES = {
     "pub22": dict(kind="energy", moment=False, weights="harmonic"),
 }
 COHORT_CLOSURE = "ecb"
-BC_TEST_HEARTS = ("eva", "strocchi_10")
-BC_TEST_CLOSURES = ("ecb", "ecb6", "ecbu", "sp5", "sp6")
-BC_MODELS = {m: dict(epi=EPI_MODELS[m], base=BASE_CLOSURES[COHORT_CLOSURE]) for m in EPI_MODELS}
+# the one pericardium of the cohort: Brown et al. (2026), made for truncated
+# biventricular models in svMultiPhysics. On the idealized heart (h = 6 mm, 30/10
+# mmHg, closure ecb) it holds the apex and lets the base and the RV free wall
+# move (base up 8 mm, tilt 2.5 deg); the uniform soft springs of pf19 let the
+# truncated heart turn (tilt 25 deg: in the whole heart of Pfaller et al. the
+# vessels held it), st20 and contact pin the lower 60-80 % of the epicardium so
+# that the RV hardly fills without atria to make room, fe23 needs a tenfold
+# stiffer base and re22 resists sliding (tangential springs)
+COHORT_MODEL = "br26"
+BC_MODELS = {COHORT_MODEL: dict(epi=EPI_MODELS[COHORT_MODEL], base=BASE_CLOSURES[COHORT_CLOSURE])}
+# check of the cohort's boundary conditions before the whole cohort: eva and
+# one heart of each group (Strocchi CT, Rodero CT, Rodero shape-model mean, UK Biobank)
+CHECK_HEARTS = ("eva", "strocchi_10", "rodero_12", "rodero_ssm_average", "ukb_male_age_60_bmi_26")
 
 
 def cohort(name, heart, wall, load, bc="fixed", n_steps=80, closure=COHORT_CLOSURE):
@@ -320,12 +331,6 @@ def specs():
         for wall in ("A", "B"):
             # FSILS's GMRES stalls or diverges on the imaged hearts: PETSc
             out.append(dict(patient(f"t3_{heart}_{wall}", heart, wall), ls=PETSC_VARIANTS["pfs4"]))
-    # the pericardial models on two hearts of tier 3 (tests of the boundary conditions)
-    for heart in BC_TEST_HEARTS:
-        tests = [(bc, c) for bc in EPI_MODELS for c in BC_TEST_CLOSURES] + [("re22", "pub22")]
-        for bc, c in tests:
-            out.append(dict(cohort(f"bc_{heart}_A_both_{bc}_{c}", heart, "A", "both", bc, closure=c),
-                            mesh=heart + ".npz", ls=PETSC_VARIANTS["pfs4"]))
     # cohort of published hearts, once prepared
     hearts = os.path.join(HERE, "..", "data", "cohort3", "hearts.json")
     if os.path.exists(hearts):
