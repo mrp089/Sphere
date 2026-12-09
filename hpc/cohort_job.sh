@@ -1,7 +1,9 @@
 #!/bin/bash
 # Runs of the cohort (or any runs of make_specs) on one node, as a job of the
 # claude-science plugin at a Slurm site: inputs in $CS_INPUTS, outputs in the
-# job's folder ($PWD at the start), scratch on node-local $TMPDIR.
+# job's folder ($PWD at the start), scratch on node-local $TMPDIR. The staged
+# copies of the inputs in the home directory are deleted once everything is
+# unpacked (hpc/free_inputs.sh); raw solver output stays on node-local disk.
 #
 #   code: code_c3.tar.gz (this repository), pyvendor.tar.gz (Python packages)
 #   svMultiPhysics: bin_petsc_c3.tar.gz if given, else built from bundle_src.tar.gz
@@ -96,6 +98,12 @@ if [ -n "$HEARTS" ]; then
     || { echo "FAILED: meshes of $HEARTS"; exit 1; }
 fi
 echo "$(echo $CASES | wc -w) runs; hearts: ${HEARTS:-none}"
+# everything the runs read is on node-local disk now (the phantoms' archive too):
+# delete the staged copies of the inputs in the home directory
+if [ -n "${PHANTOM_DATA:-}" ] && [ -f "$PHANTOM_DATA" ]; then
+  cp "$PHANTOM_DATA" $TMPDIR/ && export PHANTOM_DATA=$TMPDIR/$(basename "$PHANTOM_DATA")
+fi
+source $TMPDIR/c/hpc/free_inputs.sh && free_inputs
 RUNS=$TMPDIR/runs_$TAG
 export OUT TMPDIR TAG RUNS NRANK
 mkdir -p $OUT/runs_$TAG $RUNS

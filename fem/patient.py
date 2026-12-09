@@ -836,6 +836,248 @@ def remesh_mmg(surface, mesh, h, order=2, hausd=None, hgrad=1.3, log=None, verbo
     return _finish_remesh(X, T, Fm[:, :3].astype(np.int64), fref.astype(np.int64), surface, mesh, order, log, t0)
 
 
+# --- the whole heart, no cut ------------------------------------------------------
+
+def region_faces(tets, tags):
+    """Faces of a tagged mesh: the outer boundary (faces of one element) and
+    the interfaces between tags (faces of two elements of different tags).
+    Returns (tri (F,3) node triples, ref (F,): 0 on the outer boundary,
+    1000 (a + 1) + (b + 1) between tags a < b, the tag of the first element
+    owning each face, area weights are left to the caller)."""
+    tets = np.asarray(tets)[:, :4]
+    tags = np.asarray(tags).astype(np.int64)
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    F = np.concatenate([tets[:, f] for f in lf])
+    owner = np.tile(np.arange(len(tets)), 4)
+    key = _keys(np.sort(F, axis=1), int(tets.max()) + 1)
+    o = np.argsort(key, kind="stable")
+    key, owner, F = key[o], owner[o], F[o]
+    idx = np.flatnonzero(np.r_[True, key[1:] != key[:-1]])
+    cnt = np.diff(np.r_[idx, len(key)])
+    one = idx[cnt == 1]
+    two = idx[cnt == 2]
+    ta, tb = tags[owner[two]], tags[owner[two + 1]]
+    d = ta != tb
+    tri = np.concatenate([F[one], F[two[d]]])
+    ref = np.concatenate([np.zeros(len(one), np.int64),
+                          1000 * (np.minimum(ta[d], tb[d]) + 1) + np.maximum(ta[d], tb[d]) + 1])
+    return tri, ref, np.concatenate([tags[owner[one]], ta[d]])
+
+
+def _face_neighbors(tets):
+    """The face neighbor of each element across each of its four faces (-1 on
+    the boundary), shape (E, 4)."""
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    E = len(tets)
+    key = _keys(np.sort(np.concatenate([tets[:, f] for f in lf]), axis=1), int(tets.max()) + 1)
+    slot = np.arange(4 * E)
+    o = np.argsort(key, kind="stable")
+    ks, so = key[o], slot[o]
+    nb = -np.ones(4 * E, np.int64)
+    same = np.flatnonzero(ks[1:] == ks[:-1])
+    a, b = so[same], so[same + 1]
+    nb[a], nb[b] = b % E, a % E
+    return nb.reshape(4, E).T
+
+
+def clean_whole(mesh, strength=1, max_iter=20, log=None):
+    """Prepare a tagged whole-heart mesh for MMG: make its outer boundary a
+    closed manifold (clean_elements: drop the elements at non-manifold edges
+    and nodes, keep the largest face-connected part), then smooth the tags
+    where they interleave: an element whose own tag is on fewer than
+    strength + 1 of its face neighbors takes the tag that most of them have
+    (if at least 2 + strength do; repeated until nothing changes), which
+    removes single elements and thin chains of one tag inside another, the
+    cause of interfaces that are not manifold. Returns (mesh with the kept
+    elements and new tags, dropped, retagged)."""
+    log = log or (lambda *a: None)
+    T = np.asarray(mesh["tets"])[:, :4]
+    keep, dropped = clean_elements(T, np.ones(len(T), bool), max_iter=max_iter, log=log)
+    T = T[keep]
+    tag = np.asarray(mesh["tags"]).astype(np.int64)[keep].copy()
+    nb = _face_neighbors(T)
+    changed = 0
+    for it in range(max_iter):
+        nt = np.where(nb >= 0, tag[np.maximum(nb, 0)], -10 ** 9)
+        own = (nt == tag[:, None]).sum(axis=1)
+        cand = np.flatnonzero(own <= strength)
+        if len(cand) == 0:
+            break
+        sub = nt[cand]
+        best = np.empty(len(cand), np.int64)
+        cnt = np.zeros(len(cand), np.int64)
+        for j in range(4):   # the most frequent neighbor tag (ties: first seen)
+            c = (sub == sub[:, [j]]).sum(axis=1)
+            better = (c > cnt) & (sub[:, j] > -10 ** 9)
+            best[better], cnt[better] = sub[better, j], c[better]
+        flip = cnt >= 2 + strength
+        flip &= best != tag[cand]
+        if not flip.any():
+            break
+        tag[cand[flip]] = best[flip]
+        changed += int(flip.sum())
+    if dropped or changed:
+        log(f"clean: dropped {dropped} elements at non-manifold boundary edges and nodes, retagged {changed}")
+    out = dict(mesh, tets=T, tags=tag)
+    for k in ("cell",):
+        if k in mesh:
+            out[k] = {n: np.asarray(v)[keep] for n, v in mesh[k].items()}
+    return out, dropped, changed
+
+
+def remesh_whole(mesh, h, hausd=None, hgrad=1.3, hmin=None, order=1, log=None, verbose=False):
+    """Remesh a whole heart with MMG3D (mmgpy) at the uniform size h [m], with
+    no cut: every element keeps its tag (four chambers, valve planes, vessel
+    stubs: whatever the source labels) as MMG's reference, and the outer
+    boundary and the surfaces between tags go in as referenced triangles
+    (region_faces), so MMG adapts the elements while it keeps each surface
+    and the curves where surfaces meet. hausd (default h/10) bounds the
+    distance of a new surface from the old one; hmin (default none) bounds
+    how far it may refine to do so. Returns dict(points [m], tets (E,4), or
+    (E,10) straight-sided for order 2, tags (E,), tri (F,3), tri_ref (F,) as
+    in region_faces, quality (E,) MMG's measure, 1 for the regular
+    tetrahedron, stats, t [s])."""
+    import time
+    from mmgpy import MmgMesh3D
+    log = log or (lambda *a: None)
+    t0 = time.time()
+    s = 1e3                                    # MMG in mm: sizes and hausd
+    T = np.asarray(mesh["tets"])[:, :4]
+    tag = np.asarray(mesh["tags"]).astype(np.int64)
+    used = np.unique(T)
+    rmp = -np.ones(len(mesh["points"]), np.int64)
+    rmp[used] = np.arange(len(used))
+    V = np.ascontiguousarray(mesh["points"][used] * s, dtype=np.float64)
+    K = rmp[T]
+    x = V[K]
+    neg = np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0])) < 0.0
+    del x
+    K[neg] = K[neg][:, [0, 2, 1, 3]]
+    tri, ref, _ = region_faces(K, tag)
+    log(f"mmg input: {len(K)} elements ({int(neg.sum())} reoriented), {len(V)} nodes, tags "
+        f"{dict(zip(*[v.tolist() for v in np.unique(tag, return_counts=True)]))}, {int((ref == 0).sum())} outer and "
+        f"{int((ref > 0).sum())} interface triangles")
+    mm = MmgMesh3D()
+    mm.set_mesh_size(vertices=len(V), tetrahedra=len(K), triangles=len(tri))
+    mm.set_vertices(V)
+    mm.set_tetrahedra(K.astype(np.int32), (tag + 1).astype(np.int32))   # MMG references > 0
+    mm.set_triangles(tri.astype(np.int32), ref.astype(np.int32))
+    opts = dict(hsiz=float(h * s), hausd=float((0.1 * h if hausd is None else hausd) * s), hgrad=float(hgrad),
+                verbose=3 if verbose else -1)
+    if hmin is not None:
+        opts["hmin"] = float(hmin * s)
+    stats = mm.remesh(**opts)
+    X = np.asarray(mm.get_vertices(), dtype=float) / s
+    Tn, tref = (np.asarray(v) for v in mm.get_tetrahedra_with_refs())
+    Fm, fref = (np.asarray(v) for v in mm.get_triangles_with_refs())
+    q = np.asarray(mm.get_element_qualities(), dtype=float)
+    Tn = Tn[:, :4].astype(np.int64)
+    out = dict(points=X, tets=Tn, tags=tref.astype(np.int64) - 1, tri=Fm[:, :3].astype(np.int64),
+               tri_ref=fref.astype(np.int64), quality=q, stats=stats, order=1)
+    log(f"mmg: {len(Tn)} elements, {len(X)} nodes, {len(Fm)} triangles, quality min {q.min():.3f} "
+        f"mean {q.mean():.3f}, {time.time() - t0:.1f} s")
+    if order == 2:
+        out["points"], out["tets"] = straight_tet10(X, Tn)
+        out["order"] = 2
+    out["t"] = time.time() - t0
+    return out
+
+
+def _tet_volumes(P, T):
+    x = P[T[:, :4]]
+    return np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0])) / 6.0
+
+
+def _surface_samples(P, tri):
+    """Corners, mid-edges and centroids of triangles: points on the surface
+    about a third of an edge apart."""
+    a, b, c = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]
+    return np.unique(np.concatenate([P[np.unique(tri)], (a + b) / 2, (b + c) / 2, (a + c) / 2, (a + b + c) / 3]),
+                     axis=0)
+
+
+def _components_of(T, mask):
+    """Number of face-connected components of the elements in mask."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    idx = np.flatnonzero(mask)
+    if len(idx) == 0:
+        return 0
+    sub = np.asarray(T)[idx][:, :4]
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    key = _keys(np.sort(np.concatenate([sub[:, f] for f in lf]), axis=1), int(sub.max()) + 1)
+    owner = np.tile(np.arange(len(sub)), 4)
+    o = np.argsort(key, kind="stable")
+    key, owner = key[o], owner[o]
+    same = np.flatnonzero(key[1:] == key[:-1])
+    g = sp.coo_matrix((np.ones(len(same)), (owner[same], owner[same + 1])), shape=(len(sub), len(sub)))
+    return int(connected_components(g, directed=False)[0])
+
+
+def whole_metrics(src, new, h):
+    """How a whole-heart remesh (remesh_whole) compares with its source:
+    element quality and edge lengths of the new mesh; per tag the elements,
+    volumes, a wall thickness estimate (2 V / A, A the area of the tag's
+    whole boundary, which for a thin wall counts both sides), elements across
+    that thickness, the share of the tag's nodes inside its region (0 for a
+    wall one element thick) and face-connected components; the distance
+    between the old and new surfaces (outer boundary and interfaces) both
+    ways; inverted elements. Lengths in mm, volumes in mL."""
+    from scipy.spatial import cKDTree
+    P0, T0, g0 = src["points"], np.asarray(src["tets"])[:, :4], np.asarray(src["tags"]).astype(np.int64)
+    P1, T1, g1 = new["points"], np.asarray(new["tets"])[:, :4], np.asarray(new["tags"]).astype(np.int64)
+    v0, v1 = np.abs(_tet_volumes(P0, T0)), _tet_volumes(P1, T1)
+    q = np.asarray(new["quality"])
+    pairs = ((0, 1), (1, 2), (0, 2), (0, 3), (1, 3), (2, 3))
+    e = np.unique(_keys(np.sort(np.concatenate([T1[:, list(p)] for p in pairs]), axis=1), len(P1)))
+    ea, eb = e // len(P1), e % len(P1)
+    L = np.linalg.norm(P1[ea] - P1[eb], axis=1) * 1e3
+    tri0, ref0, own0 = region_faces(T0, g0)
+    tri1, ref1, own1 = region_faces(T1, g1)
+
+    def areas(P, tri):
+        return 0.5 * np.linalg.norm(np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]]), axis=1)
+    a1 = areas(P1, tri1)
+    bnd_nodes = {}
+    for t in np.unique(g1):
+        # the tag's boundary: its outer faces and every interface it shares
+        a, b = ref1 // 1000 - 1, ref1 % 1000 - 1
+        mine = ((ref1 == 0) & (own1 == t)) | ((ref1 > 0) & ((a == t) | (b == t)))
+        bnd_nodes[int(t)] = (mine, np.unique(tri1[mine]))
+    per_tag = {}
+    hmean = float(np.median(L))
+    for t in np.unique(np.concatenate([g0, g1])):
+        m0, m1 = g0 == t, g1 == t
+        rec = dict(n_src=int(m0.sum()), n_new=int(m1.sum()), vol_src_mL=float(v0[m0].sum() * 1e6),
+                   vol_new_mL=float(v1[m1].sum() * 1e6))
+        if m1.any():
+            mine, bn = bnd_nodes[int(t)]
+            nodes = np.unique(T1[m1])
+            A = float(a1[mine].sum())
+            thick = 2.0 * v1[m1].sum() / A * 1e3 if A > 0 else float("nan")
+            rec.update(thickness_mm=thick, across=thick / hmean, interior_node_share=float(1.0 - np.isin(nodes, bn).mean()),
+                       quality_min=float(q[m1].min()), quality_p01=float(np.quantile(q[m1], 0.01)),
+                       components=_components_of(T1, m1))
+        per_tag[int(t)] = rec
+    s0, s1 = _surface_samples(P0, tri0), _surface_samples(P1, tri1)
+    d10 = cKDTree(s0).query(P1[np.unique(tri1)])[0] * 1e3
+    d01 = cKDTree(s1).query(P0[np.unique(tri0)])[0] * 1e3
+    return dict(h_mm=h * 1e3, n_tets=int(len(T1)), n_nodes_p1=int(len(np.unique(T1))), n_edges=int(len(e)),
+                n_nodes_p2=int(len(np.unique(T1)) + len(e)),
+                quality=dict(min=float(q.min()), p01=float(np.quantile(q, 0.01)), p05=float(np.quantile(q, 0.05)),
+                             mean=float(q.mean()), below_0_1=float((q < 0.1).mean()), below_0_2=float((q < 0.2).mean())),
+                edge_mm=dict(p05=float(np.quantile(L, 0.05)), median=hmean, p95=float(np.quantile(L, 0.95)),
+                             min=float(L.min()), max=float(L.max())),
+                inverted=int((v1 <= 0).sum()), components=_components_of(T1, np.ones(len(T1), bool)),
+                volume_ratio=float(v1.sum() / v0.sum()),
+                surface_mm=dict(new_to_old_p95=float(np.quantile(d10, 0.95)), new_to_old_max=float(d10.max()),
+                                old_to_new_p95=float(np.quantile(d01, 0.95)), old_to_new_max=float(d01.max())),
+                interfaces_src=int((ref0 > 0).sum()), interfaces_new=int((ref1 > 0).sum()),
+                interface_pairs_src=sorted({int(r) for r in np.unique(ref0[ref0 > 0])}),
+                interface_pairs_new=sorted({int(r) for r in np.unique(ref1[ref1 > 0])}),
+                tags=per_tag)
+
+
 def remesh(surface, mesh, h, order=2, angle=40.0, lv_tags=(1,), coarsen=0.5, log=None, verbose=False,
            method="patches", hausd=None):
     """Remesh the ventricles inside their boundary, as straight-sided
