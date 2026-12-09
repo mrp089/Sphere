@@ -3,15 +3,18 @@
     python analysis/mesh_whole_report.py MESH_WHOLE_DIR OUT_DIR
 
 writes OUT_DIR/mesh_whole_hearts.csv (one row per heart and size), mesh_whole_groups.csv
-(per cohort group) and mesh_whole_regions.csv (per heart, size and region class). The
+(per cohort group), mesh_whole_regions.csv (per heart, size and tag) and
+mesh_whole_region_groups.csv (per cohort group, size and region class). The
 section figure is drawn from the *_sections.npz files by the caller, with the helpers here
 (region_class, section_polygons).
 
-Region classes follow the labels of the four-chamber sources (Strocchi et al. 2020 and
-Rodero et al. 2021 share them; checked against which tags touch which in each heart):
-1 LV, 2 RV, 3 LA, 4 RA myocardium; 5 aorta, 6 pulmonary artery; 14-17 the valve planes
-(mitral 14 between LV and LA, tricuspid 15, aortic 16, pulmonary 17); 7-13 the thin rings
-where the veins join the atria and 18-24 the vein stubs beyond them. UK Biobank: 1 LV, 0 RV.
+Region classes of the four-chamber sources (Strocchi et al. 2020, Rodero et al. 2021):
+1 LV, 2 RV, 3 LA, 4 RA myocardium and 5 aorta, 6 pulmonary artery in every heart; the
+other tags differ between the sources (Strocchi: valve planes 14-17, Rodero: 7-10; two
+Strocchi hearts have one vein fewer), so they are classed by which tags they touch: a
+tag between two of the six (LV-LA mitral, RV-RA tricuspid, LV-aorta aortic, RV-pulmonary
+artery pulmonary) is a valve plane, every other one a vein ring or stub. UK Biobank: 1 LV,
+0 RV.
 """
 import json
 import os
@@ -20,28 +23,51 @@ import sys
 import numpy as np
 
 CLASSES = ("LV", "RV", "LA", "RA", "arteries", "valve planes", "vein rings and stubs", "other")
-FOUR_CHAMBER = {1: "LV", 2: "RV", 3: "LA", 4: "RA", 5: "arteries", 6: "arteries",
-                **{t: "valve planes" for t in (14, 15, 16, 17)},
-                **{t: "vein rings and stubs" for t in list(range(7, 14)) + list(range(18, 25))}}
+FIXED = {1: "LV", 2: "RV", 3: "LA", 4: "RA", 5: "arteries", 6: "arteries"}
+VALVES = {(1, 3): "mitral", (2, 4): "tricuspid", (1, 5): "aortic", (2, 6): "pulmonary"}
+FOUR_CHAMBER_GROUPS = ("strocchi", "rodero_ct", "rodero_ssm")
 
 
-def region_class(group, tag):
-    tag = int(tag)
+def touching(adj, min_faces=5):
+    """{tag: {other tag: shared faces}} from tag_adjacency's 'a-b' counts (free faces left out)."""
+    out = {}
+    for k, v in adj.items():
+        if k.endswith("--1") or v < min_faces:
+            continue
+        a, b = (int(x) for x in k.split("-"))
+        out.setdefault(a, {})[b] = v
+        out.setdefault(b, {})[a] = v
+    return out
+
+
+def classify_tags(group, adj):
+    """{tag: (class, name)} of one heart from which tags touch which."""
+    out = {}
     if group == "ukb":
-        return {1: "LV", 0: "RV"}.get(tag, "other")
-    if group in ("strocchi", "rodero_ct", "rodero_ssm"):
-        return FOUR_CHAMBER.get(tag, "other")
-    return "LV" if tag == 1 else "other"
+        return {1: ("LV", "LV"), 0: ("RV", "RV")}
+    if group not in FOUR_CHAMBER_GROUPS:
+        return {1: ("LV", "myocardium")}
+    nb = touching(adj)
+    for t in nb:
+        if t in FIXED:
+            out[t] = (FIXED[t], {5: "aorta", 6: "pulmonary artery"}.get(t, FIXED[t]))
+            continue
+        main = tuple(sorted(u for u in nb[t] if u in FIXED))
+        valve = next((VALVES[p] for p in VALVES if set(p) <= set(main)), None)
+        out[t] = ("valve planes", valve + " valve plane") if valve else ("vein rings and stubs", "vein")
+    return out
+
+
+def region_class(group, tag, classes=None):
+    if classes is not None:
+        return classes.get(int(tag), ("other", ""))[0]
+    return {"ukb": {1: "LV", 0: "RV"}}.get(group, {1: "LV"}).get(int(tag), "other")
 
 
 def check_labels(rec):
-    """Whether the tags touch as the four-chamber labels say: each valve plane between its
-    chamber and its atrium or artery, each ring between an atrium and a stub."""
-    adj = rec.get("source", {}).get("faces_between_tags", {})
-    pairs = {tuple(sorted(int(x) for x in k.split("-") if x)) for k, v in adj.items()
-             if not k.endswith("--1") and v > 0}
-    want = [(1, 14), (3, 14), (2, 15), (4, 15), (1, 16), (5, 16), (2, 17), (6, 17)]
-    return all(p in pairs for p in want)
+    """Whether a four-chamber heart has the four valve planes, each between its pair."""
+    cl = classify_tags(rec["group"], rec.get("source", {}).get("faces_between_tags", {}))
+    return sorted(n for c, n in cl.values() if c == "valve planes") == sorted(v + " valve plane" for v in VALVES.values())
 
 
 def uniform_count(volume_mL, h_mm):
@@ -55,10 +81,11 @@ def rows(summary):
         src = r.get("source", {})
         vol = sum(t["volume_mL"] for t in src.get("tags", {}).values())
         base = dict(name=r["name"], group=r["group"], source_tets=src.get("n_tets"), volume_mL=round(vol, 1),
-                    n_tags=len(src.get("tags", {})), labels_as_documented=check_labels(r) if r["group"] in
-                    ("strocchi", "rodero_ct", "rodero_ssm") else None,
+                    n_tags=len(src.get("tags", {})), four_valve_planes=check_labels(r) if r["group"] in
+                    FOUR_CHAMBER_GROUPS else None,
                     cut_mmg_ok=r.get("cut_mmg", {}).get("ok"), cut_mmg_tets=r.get("cut_mmg", {}).get("n_tets"),
                     cut_mmg_error=r.get("cut_mmg", {}).get("error"), error=r.get("error"))
+        classes = classify_tags(r["group"], src.get("faces_between_tags", {}))
         for h, w in r.get("whole", {}).items():
             row = dict(base, h_mm=float(h), ok=w.get("ok"), first_try=bool(w.get("ok") and len(w["tries"]) == 1),
                        tries=len(w.get("tries", [])))
@@ -74,8 +101,9 @@ def rows(summary):
                            dropped=w.get("dropped"), retagged=w.get("retagged"), t_mmg=w.get("t_mmg"))
                 acc = {}
                 for t, tr in w["tags"].items():
-                    c = region_class(r["group"], t)
+                    c = region_class(r["group"], t, classes)
                     regions.append(dict(name=r["name"], group=r["group"], h_mm=float(h), tag=int(t), region=c,
+                                        region_name=classes.get(int(t), ("", ""))[1], heart_tets=w["n_tets"],
                                         tets=tr.get("n_new"), vol_src_mL=tr.get("vol_src_mL"),
                                         vol_new_mL=tr.get("vol_new_mL"), thickness_mm=tr.get("thickness_mm"),
                                         across=tr.get("across"), interior_node_share=tr.get("interior_node_share"),
@@ -100,7 +128,8 @@ def groups(hearts):
         ok = d[d.ok == True]   # noqa: E712
         rec = dict(group=g, h_mm=h, hearts=len(d), meshed=int(len(ok)), first_try=int(d.first_try.sum()),
                    cut_mmg_ok=int(d.cut_mmg_ok.fillna(False).sum()) if h == d.h_mm.min() else None)
-        for k in ("tets", "excess", "q_min", "q_p01", "edge_p05", "edge_median", "volume_ratio", "surface_p95",
+        for k in ("tets", "excess", "q_min", "q_p01", "q_below_0_1", "edge_p05", "edge_median", "volume_ratio",
+                  "surface_p95", "surface_max", "t_mmg",
                   "across_LV", "across_RV", "across_LA", "across_RA", "across_valve planes",
                   "across_vein rings and stubs"):
             if k in ok and ok[k].notna().any():
@@ -108,6 +137,27 @@ def groups(hearts):
                 rec[k + "_min"] = float(ok[k].min())
                 rec[k + "_max"] = float(ok[k].max())
         out.append(rec)
+    return out
+
+
+def region_groups(regions):
+    """Per cohort group, size and region class: the class's share of each heart's elements,
+    its volume-weighted wall thickness 2V/A and elements across it, as medians over hearts."""
+    import pandas as pd
+    df = pd.DataFrame(regions)
+    df = df[df.tets.notna() & (df.vol_new_mL > 0)]
+    per = []
+    for (g, h, n, c), d in df.groupby(["group", "h_mm", "name", "region"]):
+        w = d.vol_new_mL
+        per.append(dict(group=g, h_mm=h, name=n, region=c, tets=d.tets.sum(), share=d.tets.sum() / d.heart_tets.iloc[0],
+                        vol_mL=w.sum(), thickness_mm=np.average(d.thickness_mm, weights=w),
+                        across=np.average(d.across, weights=w), q_min=d.q_min.min()))
+    per = pd.DataFrame(per)
+    out = per.groupby(["group", "h_mm", "region"]).agg(
+        hearts=("name", "nunique"), tets_median=("tets", "median"), share_median=("share", "median"),
+        vol_mL_median=("vol_mL", "median"), thickness_mm_median=("thickness_mm", "median"),
+        thickness_mm_min=("thickness_mm", "min"), across_median=("across", "median"), across_min=("across", "min"),
+        q_min_min=("q_min", "min")).reset_index()
     return out
 
 
@@ -133,7 +183,7 @@ def view_basis(z):
     up = U[:, -1]
     e_up = up[0] * a + up[1] * b
     e_side = np.cross(n, e_up)
-    tag = np.repeat(z["source_tag"], np.diff(z["source_offsets"]))
+    tag = np.repeat(z["source_tag"], np.diff(z["source_offsets"]))   # atria: 3, 4 in every four-chamber source
     s = (z["source_xyz"] - z["origin"]) @ e_up
     atria = np.isin(tag, (3, 4))
     if atria.sum() > 10:
@@ -156,6 +206,7 @@ def main():
     pd.DataFrame(hearts).to_csv(os.path.join(out, "mesh_whole_hearts.csv"), index=False)
     pd.DataFrame(regions).to_csv(os.path.join(out, "mesh_whole_regions.csv"), index=False)
     pd.DataFrame(groups(hearts)).to_csv(os.path.join(out, "mesh_whole_groups.csv"), index=False)
+    region_groups(regions).to_csv(os.path.join(out, "mesh_whole_region_groups.csv"), index=False)
     print(pd.DataFrame(groups(hearts)).to_string())
 
 
