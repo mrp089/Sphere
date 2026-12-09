@@ -22,7 +22,8 @@ EVA=
 if [ -f "$(input eva.vtu)" ]; then cp "$(input eva.vtu)" $TMPDIR/eva.vtu && EVA="--eva $TMPDIR/eva.vtu"; fi
 [ -n "${MW_VENDOR:-}" ] && tar -xzf "$(input $MW_VENDOR)" -C pyv
 free_inputs
-export PYTHONPATH=$TMPDIR/pyv/vendor OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
+python_paths $TMPDIR/pyv/vendor
+export OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
 python -c "import mmgpy, vtkmodules, scipy; print('mmgpy', mmgpy.__version__)" || { echo "FAILED: imports"; exit 1; }
 echo "host $(hostname), $(nproc) cpus, raw $RAW"
 python c/hpc/mesh_whole.py "$RAW" $OUT/mesh_whole --jobs ${MW_JOBS:-12} --h ${MW_H:-3e-3 2e-3} \

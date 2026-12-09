@@ -78,7 +78,8 @@ else
   tar -czf $OUT/bin_petsc_c3.tar.gz -C bin svmultiphysics && ls -la $OUT/bin_petsc_c3.tar.gz
   rm -rf build-vtk build-svmp vtk src
 fi
-export PYTHONPATH=$TMPDIR/pyv/vendor PATIENT_DATA=$TMPDIR/cohort3 OMP_NUM_THREADS=1 \
+python_paths $TMPDIR/pyv/vendor
+export PATIENT_DATA=$TMPDIR/cohort3 OMP_NUM_THREADS=1 \
   OMPI_MCA_hwloc_base_binding_policy=none UCX_LOG_LEVEL=fatal PYTHONUNBUFFERED=1
 read -r CASES < <(cd c && python - "$COHORT_SELECT" "${COHORT_EXTRA:-}" <<'EOF'
 import sys

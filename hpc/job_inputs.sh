@@ -28,3 +28,15 @@ free_inputs() {
     *) echo "staged inputs kept: $d is not a job's own inputs folder" ;;
   esac
 }
+# python_paths DIR: DIR first on PYTHONPATH and, as cells have it, the environment's pip
+# layer (<prefix>/pypi, which the plugin puts on sys.path for cells but not for a plain
+# `python` in a job) at the end of sys.path, through a sitecustomize.py in DIR.
+python_paths() {
+  local v=$1 prefix
+  prefix=$(python -c "import sys; print(sys.prefix)")
+  mkdir -p "$v"
+  if [ -d "$prefix/pypi" ]; then
+    printf 'import sys\np = %s\nif p not in sys.path:\n    sys.path.append(p)\n' "'$prefix/pypi'" > "$v/sitecustomize.py"
+  fi
+  export PYTHONPATH=$v${PYTHONPATH:+:$PYTHONPATH}
+}
