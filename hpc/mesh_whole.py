@@ -39,6 +39,12 @@ import prepare_cohort as pc                # noqa: E402
 TRIES = ((1, 0.1), (1, 0.3), (2, 0.3), (3, 0.5))
 
 
+def source_of(group):
+    """Tags of the ventricles and how to read a heart of this group; eva (group
+    pfaller) has both ventricles under tag 1."""
+    return pc.SOURCES.get(group, dict(lv=[1], rv=[1] if group == "pfaller" else [2], tag_name=None, scale=None))
+
+
 def whole(m, h, log):
     import patient
     tries = []
@@ -74,20 +80,30 @@ def cut(m, src, h, log):
 
 def view_plane(m, src):
     """A long-axis plane through both ventricles (a four-chamber view where
-    the heart has four): through the midpoint of the LV and RV centroids,
-    containing the principal axis of the whole mesh and the LV-RV direction
-    (with no RV tag, the plane of the two largest principal axes)."""
+    the heart has four): it holds the LV's long axis (the principal axis of
+    its elements, weighted by volume) and the direction from the LV to the RV
+    centroid, and passes through the midpoint of the two centroids. With the
+    ventricles under one tag (eva) or no RV tag, it holds the two largest
+    principal axes of the LV tag's elements and passes through their centroid.
+    (The principal axis of the whole mesh is no long axis where the heart is
+    wider than long, as the UK Biobank ventricles cut at the base are.)"""
     P, T, g = m["points"], np.asarray(m["tets"])[:, :4], np.asarray(m["tags"])
-    c = P[T].mean(axis=1)
-    w, U = np.linalg.eigh(np.cov((c - c.mean(axis=0)).T))
-    axis = U[:, -1]
+    x = P[T]
+    c = x.mean(axis=1)
+    vol = np.abs(np.einsum("ij,ij->i", x[:, 1] - x[:, 0], np.cross(x[:, 2] - x[:, 0], x[:, 3] - x[:, 0]))) / 6.0
     lv, rv = np.isin(g, src["lv"]), np.isin(g, src["rv"])
-    if lv.any() and rv.any():
-        d = c[rv].mean(axis=0) - c[lv].mean(axis=0)
-        n = np.cross(axis, d)
-        o = 0.5 * (c[rv].mean(axis=0) + c[lv].mean(axis=0))
+    if not lv.any():
+        lv = np.ones(len(g), bool)
+    o_lv = np.average(c[lv], axis=0, weights=vol[lv])
+    w, U = np.linalg.eigh(np.cov((c[lv] - o_lv).T, aweights=vol[lv]))
+    axis = U[:, -1]
+    if rv.any() and not set(src["lv"]) & set(src["rv"]):
+        o_rv = np.average(c[rv], axis=0, weights=vol[rv])
+        d = o_rv - o_lv
+        d -= (d @ axis) * axis
+        n, o = np.cross(axis, d), 0.5 * (o_lv + o_rv)
     else:
-        n, o = U[:, 0], c.mean(axis=0)
+        n, o = U[:, 0], o_lv
     return o, n / np.linalg.norm(n)
 
 
@@ -145,7 +161,7 @@ def one(task, out, hs, cut_h, examples, tmproot):
             rec["mesh_in_archive"] = os.path.relpath(path, tmp)
         else:
             path = task["mesh"]
-        src = pc.SOURCES.get(group, dict(lv=[1], rv=[2], tag_name=None, scale=None))
+        src = source_of(group)
         m = patient.read_mesh(path, tag_name=src["tag_name"], scale=src["scale"])
         stats, adj = patient.tag_adjacency(m)
         pts = m["points"]
