@@ -98,7 +98,10 @@ def build(spec, case_dir, data=None):
         import zipfile
         from cases import write_phantom_case
         from febio import phantom_mesh, read_feb
-        with zipfile.ZipFile(data or os.environ.get("PHANTOM_DATA", "kolawole23.zip")) as z:
+        # --data names the archive only when it is one: the cohort jobs pass the folder
+        # of the patient meshes there for every run
+        archive = data if data and data.endswith(".zip") else os.environ.get("PHANTOM_DATA", "kolawole23.zip")
+        with zipfile.ZipFile(archive) as z:
             feb = read_feb(z.read(f"{spec['folder']}/FEBio_models/model.feb").decode("utf-8", "replace"))
         mesh = phantom_mesh(feb)
         G = spec["material"].get("G") or feb["material"]["G"]
