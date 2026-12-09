@@ -1,7 +1,8 @@
 #!/bin/bash
 # The whole-heart meshing test (hpc/mesh_whole.py) as a job of the claude-science
-# plugin at a Slurm site: inputs in $CS_INPUTS (code_mw.tar.gz: this repository;
-# pyvendor.tar.gz: Python packages; eva.vtu if given), the cohort's raw archives
+# plugin at a Slurm site: inputs bound ($CS_INPUTS) or in INPUT_DIRS (attached
+# read-only): code_mw.tar.gz (this repository, bound), pyvendor.tar.gz (Python
+# packages; MW_VENDOR names one more such archive), eva.vtu if given; the cohort's raw archives
 # read where they lie (COHORT_RAW, attached read-only), all work on node-local
 # $TMPDIR. Outputs in the job's folder: mesh_whole.tar.gz (one JSON and log per
 # heart, summary.json, the example hearts' meshes and sections).
@@ -14,10 +15,13 @@ OUT=$PWD
 RAW=${COHORT_RAW:?}
 cd $TMPDIR
 mkdir -p c pyv
-tar -xzf $CS_INPUTS/code_mw.tar.gz -C c && tar -xzf $CS_INPUTS/pyvendor.tar.gz -C pyv || { echo "FAILED: unpack"; exit 1; }
+tar -xzf $CS_INPUTS/code_mw.tar.gz -C c || { echo "FAILED: code_mw.tar.gz"; exit 1; }
+source c/hpc/job_inputs.sh    # input NAME: bound, or in INPUT_DIRS (attached read-only)
+tar -xzf "$(input pyvendor.tar.gz)" -C pyv || { echo "FAILED: pyvendor.tar.gz"; exit 1; }
 EVA=
-if [ -f "$CS_INPUTS/eva.vtu" ]; then cp $CS_INPUTS/eva.vtu $TMPDIR/eva.vtu && EVA="--eva $TMPDIR/eva.vtu"; fi
-source c/hpc/free_inputs.sh && free_inputs
+if [ -f "$(input eva.vtu)" ]; then cp "$(input eva.vtu)" $TMPDIR/eva.vtu && EVA="--eva $TMPDIR/eva.vtu"; fi
+[ -n "${MW_VENDOR:-}" ] && tar -xzf "$(input $MW_VENDOR)" -C pyv
+free_inputs
 export PYTHONPATH=$TMPDIR/pyv/vendor OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
 python -c "import mmgpy, vtkmodules, scipy; print('mmgpy', mmgpy.__version__)" || { echo "FAILED: imports"; exit 1; }
 echo "host $(hostname), $(nproc) cpus, raw $RAW"

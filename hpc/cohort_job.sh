@@ -3,7 +3,9 @@
 # claude-science plugin at a Slurm site: inputs in $CS_INPUTS, outputs in the
 # job's folder ($PWD at the start), scratch on node-local $TMPDIR. The staged
 # copies of the inputs in the home directory are deleted once everything is
-# unpacked (hpc/free_inputs.sh); raw solver output stays on node-local disk.
+# unpacked (hpc/job_inputs.sh); raw solver output stays on node-local disk.
+# Inputs other than the code may lie in folders attached read-only (INPUT_DIRS)
+# instead of being bound, so they are not copied into the job at all.
 #
 #   code: code_c3.tar.gz (this repository), pyvendor.tar.gz (Python packages)
 #   svMultiPhysics: bin_petsc_c3.tar.gz if given, else built from bundle_src.tar.gz
@@ -38,14 +40,15 @@ echo "host $(hostname) cpus $NCPU; runs $TAG, $NPAR at a time on $NRANK ranks"
 cd $TMPDIR
 mkdir -p logs bin c pyv
 fail() { echo "FAILED: $1"; grep -n -i "error" "$2" | head -30; tail -25 "$2"; mkdir -p $OUT/logs_$TAG; cp -r logs/* $OUT/logs_$TAG/ 2>/dev/null; cpu_report; exit 1; }
-tar -xzf $CS_INPUTS/code_c3.tar.gz -C c && tar -xzf $CS_INPUTS/pyvendor.tar.gz -C pyv
-tar -xzf $CS_INPUTS/petsc_dist.tar.gz
+tar -xzf $CS_INPUTS/code_c3.tar.gz -C c || { echo "FAILED: code_c3.tar.gz"; exit 1; }
+source $TMPDIR/c/hpc/job_inputs.sh    # input NAME: bound, or in INPUT_DIRS (attached read-only)
+tar -xzf "$(input pyvendor.tar.gz)" -C pyv && tar -xzf "$(input petsc_dist.tar.gz)" || { echo "FAILED: pyvendor/petsc_dist"; exit 1; }
 PREFIX=$(python -c "import sys; print(sys.prefix)")
 export LD_LIBRARY_PATH="$PREFIX/lib:$TMPDIR/petsc/lib:${LD_LIBRARY_PATH:-}"
-if [ -f "$CS_INPUTS/bin_petsc_c3.tar.gz" ]; then
-  tar -xzf $CS_INPUTS/bin_petsc_c3.tar.gz -C bin && echo "svMultiPhysics from bin_petsc_c3.tar.gz"
+if [ -f "$(input bin_petsc_c3.tar.gz)" ]; then
+  tar -xzf "$(input bin_petsc_c3.tar.gz)" -C bin && echo "svMultiPhysics from $(input bin_petsc_c3.tar.gz)"
 else
-  tar -xzf $CS_INPUTS/bundle_src.tar.gz && tar -xzf $CS_INPUTS/vtk_src.tar.gz
+  tar -xzf "$(input bundle_src.tar.gz)" && tar -xzf "$(input vtk_src.tar.gz)"
   (cd src/svMultiPhysics && patch -p1 --forward < $TMPDIR/c/hpc/svmp/0001-upstream-taylor-hood-831.patch \
      && patch -p1 --forward < $TMPDIR/c/hpc/svmp/0002-energy-consistent-base.patch) > logs/patch.txt 2>&1 \
     || { echo "FAILED: patch"; cat logs/patch.txt; exit 1; }
@@ -94,7 +97,7 @@ print(" ".join(sorted({s["heart"] for s in M.specs() if s["name"] in want and s.
 EOF
 )
 if [ -n "$HEARTS" ]; then
-  tar -xzf $CS_INPUTS/cohort3meshes.tar.gz $(for h in $HEARTS; do echo cohort3/$h.npz cohort3/$h.json; done) \
+  tar -xzf "$(input cohort3meshes.tar.gz)" $(for h in $HEARTS; do echo cohort3/$h.npz cohort3/$h.json; done) \
     || { echo "FAILED: meshes of $HEARTS"; exit 1; }
 fi
 echo "$(echo $CASES | wc -w) runs; hearts: ${HEARTS:-none}"
@@ -103,7 +106,7 @@ echo "$(echo $CASES | wc -w) runs; hearts: ${HEARTS:-none}"
 if [ -n "${PHANTOM_DATA:-}" ] && [ -f "$PHANTOM_DATA" ]; then
   cp "$PHANTOM_DATA" $TMPDIR/ && export PHANTOM_DATA=$TMPDIR/$(basename "$PHANTOM_DATA")
 fi
-source $TMPDIR/c/hpc/free_inputs.sh && free_inputs
+free_inputs
 RUNS=$TMPDIR/runs_$TAG
 export OUT TMPDIR TAG RUNS NRANK
 mkdir -p $OUT/runs_$TAG $RUNS
