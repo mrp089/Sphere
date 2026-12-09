@@ -182,11 +182,12 @@ def section_polygons(z, key, origin, basis):
     return [uv[off[i]:off[i + 1]] for i in range(len(off) - 1)], tag
 
 
-def view_basis(z, lv_tags=(1,), base_tags=(3, 4)):
+def view_basis(z, lv_tags=(1,), base_tags=(3, 4), rv_tags=()):
     """In-plane axes for one heart's sections, shared by all its sections: up
     along the long axis (the principal direction of the source section's
     lv_tags points), the base on top (the side of base_tags: atria, vessels,
-    valve planes or lids; else the wider end)."""
+    valve planes or lids; else the wider end) and the RV (rv_tags) on the
+    right, as in the paper's biventricular sections."""
     n = z["normal"] / np.linalg.norm(z["normal"])
     a = np.cross(n, [1.0, 0.0, 0.0])
     if np.linalg.norm(a) < 0.1:
@@ -212,7 +213,15 @@ def view_basis(z, lv_tags=(1,), base_tags=(3, 4)):
         flip = np.ptp(side[hi]) < np.ptp(side[lo])
     if flip:
         e_up, e_side = -e_up, -e_side
+    rv = np.isin(tag, rv_tags)
+    if rv.sum() > 10 and lv.sum() > 10 and (xyz[rv] @ e_side).mean() < (xyz[lv] @ e_side).mean():
+        e_side = -e_side                       # seen from the other side of the plane
     return z["origin"], np.stack([e_side, e_up])
+
+
+def rv_tags(classes):
+    """The RV's tags, from classify_tags (none where both ventricles are one tag)."""
+    return tuple(t for t, (c, _) in classes.items() if c == "RV")
 
 
 def base_tags(classes):
