@@ -3,11 +3,11 @@
 # claude-science plugin at a Slurm site: inputs in $CS_INPUTS, outputs in the
 # job's folder ($PWD at the start), scratch on node-local $TMPDIR.
 #
-#   svMultiPhysics: bin_petsc_c3.tar.gz if given, else built from bundle_src.tar.gz
-#     (SimVascular/svMultiPhysics main 7c8561a) with hpc/svmp/0001 (upstream #831)
-#     and 0002 (energy-consistent base, Robin fixes), VTK from vtk_src.tar.gz and
-#     PETSc from petsc_dist.tar.gz; a build is saved as bin_petsc_c3.tar.gz
 #   code: code_c3.tar.gz (this repository), pyvendor.tar.gz (Python packages)
+#   svMultiPhysics: bin_petsc_c3.tar.gz if given, else built from bundle_src.tar.gz
+#     (SimVascular/svMultiPhysics main 7c8561a) with the code's hpc/svmp/0001 (upstream
+#     #831) and 0002 (energy-consistent base, Robin fixes), VTK from vtk_src.tar.gz and
+#     PETSc from petsc_dist.tar.gz; a build is saved as bin_petsc_c3.tar.gz
 #   meshes: the hearts of the selected runs from cohort3meshes.tar.gz
 #     (hpc/prepare_cohort.py: cohort3/<heart>.npz and .json)
 #
@@ -36,6 +36,7 @@ echo "host $(hostname) cpus $NCPU; runs $TAG, $NPAR at a time on $NRANK ranks"
 cd $TMPDIR
 mkdir -p logs bin c pyv
 fail() { echo "FAILED: $1"; grep -n -i "error" "$2" | head -30; tail -25 "$2"; mkdir -p $OUT/logs_$TAG; cp -r logs/* $OUT/logs_$TAG/ 2>/dev/null; cpu_report; exit 1; }
+tar -xzf $CS_INPUTS/code_c3.tar.gz -C c && tar -xzf $CS_INPUTS/pyvendor.tar.gz -C pyv
 tar -xzf $CS_INPUTS/petsc_dist.tar.gz
 PREFIX=$(python -c "import sys; print(sys.prefix)")
 export LD_LIBRARY_PATH="$PREFIX/lib:$TMPDIR/petsc/lib:${LD_LIBRARY_PATH:-}"
@@ -43,8 +44,8 @@ if [ -f "$CS_INPUTS/bin_petsc_c3.tar.gz" ]; then
   tar -xzf $CS_INPUTS/bin_petsc_c3.tar.gz -C bin && echo "svMultiPhysics from bin_petsc_c3.tar.gz"
 else
   tar -xzf $CS_INPUTS/bundle_src.tar.gz && tar -xzf $CS_INPUTS/vtk_src.tar.gz
-  (cd src/svMultiPhysics && patch -p1 --forward < $CS_INPUTS/0001-upstream-taylor-hood-831.patch \
-     && patch -p1 --forward < $CS_INPUTS/0002-energy-consistent-base.patch) > logs/patch.txt 2>&1 \
+  (cd src/svMultiPhysics && patch -p1 --forward < $TMPDIR/c/hpc/svmp/0001-upstream-taylor-hood-831.patch \
+     && patch -p1 --forward < $TMPDIR/c/hpc/svmp/0002-energy-consistent-base.patch) > logs/patch.txt 2>&1 \
     || { echo "FAILED: patch"; cat logs/patch.txt; exit 1; }
   echo "patched: $(grep -c pressure_node_weights src/svMultiPhysics/Code/Source/solver/physics/solid/src/ustruct.cpp) lines of #831 in ustruct.cpp," \
        "$(grep -c Energy_consistent_base src/svMultiPhysics/Code/Source/solver/Parameters.cpp) of the energy-consistent base in Parameters.cpp"
@@ -72,7 +73,6 @@ else
   tar -czf $OUT/bin_petsc_c3.tar.gz -C bin svmultiphysics && ls -la $OUT/bin_petsc_c3.tar.gz
   rm -rf build-vtk build-svmp vtk src
 fi
-tar -xzf $CS_INPUTS/code_c3.tar.gz -C c && tar -xzf $CS_INPUTS/pyvendor.tar.gz -C pyv
 export PYTHONPATH=$TMPDIR/pyv/vendor PATIENT_DATA=$TMPDIR/cohort3 OMP_NUM_THREADS=1 \
   OMPI_MCA_hwloc_base_binding_policy=none UCX_LOG_LEVEL=fatal PYTHONUNBUFFERED=1
 read -r CASES < <(cd c && python - "$COHORT_SELECT" "${COHORT_EXTRA:-}" <<'EOF'
