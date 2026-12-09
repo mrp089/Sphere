@@ -182,9 +182,11 @@ def section_polygons(z, key, origin, basis):
     return [uv[off[i]:off[i + 1]] for i in range(len(off) - 1)], tag
 
 
-def view_basis(z):
-    """In-plane axes for one heart's sections: the long axis of the source section up,
-    base up (the end with the atria, or the wider end), shared by all its sections."""
+def view_basis(z, lv_tags=(1,), base_tags=(3, 4)):
+    """In-plane axes for one heart's sections, shared by all its sections: up
+    along the long axis (the principal direction of the source section's
+    lv_tags points), the base on top (the side of base_tags: atria, vessels,
+    valve planes or lids; else the wider end)."""
     n = z["normal"] / np.linalg.norm(z["normal"])
     a = np.cross(n, [1.0, 0.0, 0.0])
     if np.linalg.norm(a) < 0.1:
@@ -192,23 +194,30 @@ def view_basis(z):
     a /= np.linalg.norm(a)
     b = np.cross(n, a)
     xyz = z["source_xyz"] - z["origin"]
-    uv = np.stack([xyz @ a, xyz @ b], 1)
+    tag = np.repeat(z["source_tag"], np.diff(z["source_offsets"]))
+    lv = np.isin(tag, lv_tags)
+    pick = xyz[lv] if lv.sum() > 10 else xyz
+    uv = np.stack([pick @ a, pick @ b], 1)
     w, U = np.linalg.eigh(np.cov(uv.T))
     up = U[:, -1]
     e_up = up[0] * a + up[1] * b
     e_side = np.cross(n, e_up)
-    tag = np.repeat(z["source_tag"], np.diff(z["source_offsets"]))   # 3, 4: atria, or (eva, UKB) vessels and lids at the base
-    s = (z["source_xyz"] - z["origin"]) @ e_up
-    atria = np.isin(tag, (3, 4))
-    if atria.sum() > 10:
-        flip = s[atria].mean() < s.mean()
+    s = xyz @ e_up
+    base = np.isin(tag, base_tags)
+    if base.sum() > 10:
+        flip = s[base].mean() < s[lv if lv.sum() > 10 else slice(None)].mean()
     else:
         hi, lo = s > np.quantile(s, 0.8), s < np.quantile(s, 0.2)
-        side = (z["source_xyz"] - z["origin"]) @ e_side
+        side = xyz @ e_side
         flip = np.ptp(side[hi]) < np.ptp(side[lo])
     if flip:
         e_up, e_side = -e_up, -e_side
     return z["origin"], np.stack([e_side, e_up])
+
+
+def base_tags(classes):
+    """Tags at the base of a heart, from classify_tags: atria, vessels, valve planes and lids."""
+    return tuple(t for t, (c, _) in classes.items() if c not in ("LV", "RV", "ventricles", "other"))
 
 
 def main():
