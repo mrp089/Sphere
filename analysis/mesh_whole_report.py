@@ -17,7 +17,7 @@ tricuspid, LV-aorta aortic, RV-pulmonary artery pulmonary), every other tag a ve
 stub (some rings touch a ventricle too). UK Biobank: 1 LV, 0 RV, 4-7 valve planes (lids
 that touch one ventricle each). eva (Pfaller et al. 2019; its preparation took tag 1 as
 both ventricles, 2-4 as the base, 3 as the aorta): 1 ventricles, 2 atria, 3 aorta,
-4 pulmonary artery, 5 a layer outside the wall (left as other).
+4 pulmonary artery, 5 epicardial fat.
 """
 import json
 import os
@@ -25,12 +25,13 @@ import sys
 
 import numpy as np
 
-CLASSES = ("LV", "RV", "ventricles", "LA", "RA", "atria", "arteries", "valve planes", "vein rings and stubs", "other")
+CLASSES = ("LV", "RV", "ventricles", "LA", "RA", "atria", "arteries", "valve planes", "vein rings and stubs",
+           "epicardial fat", "other")
 FIXED = {1: "LV", 2: "RV", 3: "LA", 4: "RA", 5: "arteries", 6: "arteries"}
 VALVES = {(1, 3): "mitral", (2, 4): "tricuspid", (1, 5): "aortic", (2, 6): "pulmonary"}
 FOUR_CHAMBER_GROUPS = ("strocchi", "rodero_ct", "rodero_ssm")
 EVA = {1: ("ventricles", "LV and RV"), 2: ("atria", "LA and RA"), 3: ("arteries", "aorta"),
-       4: ("arteries", "pulmonary artery"), 5: ("other", "layer outside the wall")}
+       4: ("arteries", "pulmonary artery"), 5: ("epicardial fat", "epicardial fat")}
 
 
 def touching(adj, min_faces=1):
@@ -226,7 +227,7 @@ def rv_tags(classes):
 
 def base_tags(classes):
     """Tags at the base of a heart, from classify_tags: atria, vessels, valve planes and lids."""
-    return tuple(t for t, (c, _) in classes.items() if c not in ("LV", "RV", "ventricles", "other"))
+    return tuple(t for t, (c, _) in classes.items() if c not in ("LV", "RV", "ventricles", "epicardial fat", "other"))
 
 
 def main():
