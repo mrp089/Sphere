@@ -12,7 +12,7 @@ ventricles out and meshed them with gmsh patches and tetgen, which failed on
 
 RAW is the folder of the raw archives (hpc/prepare_cohort.py). Each heart
 runs in a subprocess of its own (MMG can abort the process) and writes
-OUT/<heart>.json and .log; the examples also OUT/<heart>_whole_<h mm>.npz
+OUT/<heart>.json and .log; the examples (--examples all: every heart) also OUT/<heart>_whole_<h mm>.npz
 (linear mesh: points [m], tets, tags, tri, tri_ref). OUT/summary.json lists
 them all. In each try, a heart's mesh is cleaned (patient.clean_whole, which
 keeps the cavities closed unless --old-clean), then remeshed
@@ -170,6 +170,8 @@ def one(task, out, hs, cut_h, examples, tmproot, optim=None, gentle=True):
     def log(msg):
         print(f"[{time.time() - t0:7.1f} s] {msg}", flush=True)
     rec = dict(name=name, group=group)
+    if "all" in examples:
+        examples = set(examples) | {name}
     tmp = None
     try:
         if "archive" in task:
