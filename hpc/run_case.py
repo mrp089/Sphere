@@ -329,7 +329,7 @@ def main():
             try:
                 steps = sorted({max(1, last * q // 4) for q in (1, 2, 3, 4)})
                 np.savez_compressed(os.path.join(case_dir, "surf.npz"), **surface_snapshot(
-                    case_dir, files, steps, faces=("epi", "cav_LV", "cav_RV", "cav_LA", "cav_RA", "springs")))
+                    case_dir, files, steps, faces=("outer", "cav_LV", "cav_RV", "cav_LA", "cav_RA", "epi", "springs")))
             except Exception as e:
                 meta["snapshot_error"] = str(e)[:200]
         if not a.keep_all:

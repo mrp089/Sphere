@@ -122,8 +122,8 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     (classify) as domains (DOMAIN), its four closed cavities, the faces
     cav_LV, cav_RV, cav_LA, cav_RA (all of each cavity's surface, valve and
     vein planes included), epi (the outer surface of the ventricles, for the
-    pericardium) and springs (the outer surface of the rings named in
-    springs), rule-based fibers in the ventricles (+60 to -60 degrees, the
+    pericardium), springs (the outer surface of the rings named in springs)
+    and outer (the whole outer surface, which carries no condition), rule-based fibers in the ventricles (+60 to -60 degrees, the
     LV long axis from its apex to the valve planes' centroid; elsewhere an
     arbitrary orthonormal pair, which the isotropic tissues do not use), and
     for order 2 straight-sided quadratic elements. Returns dict(points,
@@ -161,6 +161,7 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     ring_tags = [t for t, c in classes.items() if c["tissue"] == "rings" and any(c.get(s) for s in springs)]
     sp = outer & np.isin(own, ring_tags)
     faces["springs"] = (v["tri"][sp], v["owner"][sp])
+    faces["outer"] = (v["tri"][outer], v["owner"][outer])        # no condition: for pictures
     # LV long axis: apex = the LV epicardial node farthest from the centroid of the valve planes
     vp = [t for t, c in classes.items() if c["tissue"] == "valve planes" and c.get("between", (0, 0))[0] in (1, 2)
           and c["between"][1] in (3, 4)]
