@@ -954,10 +954,11 @@ def boundary_voids(points, tets, keep=None):
                 ntri=np.bincount(part, minlength=n), cavities=cav)
 
 
-def cavity_table(points, tets, tags, keep=None, chambers=(1, 2, 3, 4), voids=None):
+def cavity_table(points, tets, tags, keep=None, chambers=(0, 1, 2, 3, 4), voids=None):
     """The closed cavities of a tagged mesh, largest first: volume [mL], area
     [cm^2], triangles, the share of the lining (by area) of each tag, and the
-    chamber: the tag of chambers that lines most of it (None if none does)."""
+    chamber: the tag of chambers that lines most of it (None if none does;
+    tag 0 is the RV of the UK Biobank meshes, whose septum is LV tissue)."""
     v = boundary_voids(points, tets, keep) if voids is None else voids
     P = np.asarray(points, dtype=float)
     tri, tags = v["tri"], np.asarray(tags)
@@ -1280,7 +1281,7 @@ def _largest_part(T, keep):
     return keep, len(parts) - 1
 
 
-def clean_whole(mesh, strength=1, max_iter=20, log=None, gentle=True, fill_below=1e-7, chambers=(1, 2, 3, 4)):
+def clean_whole(mesh, strength=1, max_iter=20, log=None, gentle=True, fill_below=1e-7, chambers=(0, 1, 2, 3, 4)):
     """Prepare a tagged whole-heart mesh for MMG: make its outer boundary a
     closed manifold, then smooth the tags where they interleave. With
     gentle (the default) the cavities stay closed: voids under fill_below
@@ -1447,13 +1448,15 @@ def remesh_whole(mesh, h, hausd=None, hgrad=1.3, hmin=None, order=1, log=None, v
 
 def cavities_match(before, after, min_mL=1.0, rtol=0.05):
     """Whether remeshing kept the cavities (cavity_table rows) of at least
-    min_mL: the same chambers, each volume within rtol. Returns (ok, text)."""
-    b = {r["chamber"]: r["volume_mL"] for r in before if r["volume_mL"] >= min_mL}
-    a = {r["chamber"]: r["volume_mL"] for r in after if r["volume_mL"] >= min_mL}
-    n_b, n_a = sum(r["volume_mL"] >= min_mL for r in before), sum(r["volume_mL"] >= min_mL for r in after)
-    txt = (f"{n_b} cavities before ({', '.join(f'{k}: {v:.2f}' for k, v in sorted(b.items(), key=str))} mL), "
-           f"{n_a} after ({', '.join(f'{k}: {v:.2f}' for k, v in sorted(a.items(), key=str))} mL)")
-    ok = n_a == n_b == len(b) == len(a) and set(a) == set(b) and all(abs(a[k] / b[k] - 1.0) <= rtol for k in b)
+    min_mL: as many, paired by chamber and then by size, each pair of the
+    same chamber with volumes within rtol. Returns (ok, text)."""
+    key = lambda r: (str(r["chamber"]), -r["volume_mL"])   # noqa: E731
+    b = sorted((r for r in before if r["volume_mL"] >= min_mL), key=key)
+    a = sorted((r for r in after if r["volume_mL"] >= min_mL), key=key)
+    fmt = lambda rows: ", ".join(f"{r['chamber']}: {r['volume_mL']:.2f}" for r in rows)   # noqa: E731
+    txt = f"{len(b)} cavities before ({fmt(b)} mL), {len(a)} after ({fmt(a)} mL)"
+    ok = len(a) == len(b) and all(x["chamber"] == y["chamber"] and abs(y["volume_mL"] / x["volume_mL"] - 1.0) <= rtol
+                                  for x, y in zip(b, a))
     return ok, txt
 
 

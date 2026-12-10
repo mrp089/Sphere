@@ -136,15 +136,18 @@ def rows(summary):
     return hearts, regions
 
 
-def cavity_rows(summary, min_mL=1.0):
-    """The closure table: per heart and size, the closed cavities of at least
-    min_mL in the source, after cleaning (patient.clean_whole) and after
-    remeshing, the volume of each chamber's cavity (mL; UK Biobank's RV,
-    tag 0, as chamber 0), its largest relative change, what the cleaning did
-    (cones over pinched walls, elements dropped, small voids filled, nodes left
-    non-manifold) and the quality of the first MMG pass and of the optimized mesh."""
+def cavity_rows(summary):
+    """The closure table: per heart and size, the volume (mL) of each
+    chamber's cavity (the largest lined mostly by it) in the source, after
+    cleaning (patient.clean_whole) and after remeshing, its largest relative
+    change, the other cavities (pockets that structures enclose where they
+    touch; small voids filled by the cleaning are not among them), what the
+    cleaning did (cones over pinched walls, elements dropped, small voids
+    filled, nodes left non-manifold) and the quality of the first MMG pass and
+    of the optimized mesh."""
     out = []
     for r in summary:
+        names = {0: "RV", 1: "LV"} if r["group"] == "ukb" else CHAMBERS
         for h, w in r.get("whole", {}).items():
             row = dict(name=r["name"], group=r["group"], h_mm=float(h), ok=w.get("ok"))
             cav = w.get("cavities") or {}
@@ -152,13 +155,18 @@ def cavity_rows(summary, min_mL=1.0):
                 out.append(row)
                 continue
 
-            def big(rows_):
-                return {("RV" if (x["chamber"] is None and r["group"] == "ukb") else
-                         CHAMBERS.get(x["chamber"], str(x["chamber"]))): x["volume_mL"]
-                        for x in rows_ or [] if x["volume_mL"] >= min_mL}
-            s, c, n = big(cav.get("src")), big(cav.get("clean")), big(cav.get("new"))
-            row.update(cavities_src=len(s), cavities_clean=len(c), cavities_new=len(n),
-                       closed=bool(len(s) == len(n) and set(s) == set(n)))
+            def split(rows_):
+                ch, rest = {}, []
+                for x in sorted(rows_ or [], key=lambda x: -x["volume_mL"]):
+                    n = names.get(x["chamber"])
+                    if n is None or n in ch:
+                        rest.append(x["volume_mL"])
+                    else:
+                        ch[n] = x["volume_mL"]
+                return ch, rest
+            (s, ps), (c, pc), (n, pn) = split(cav.get("src")), split(cav.get("clean")), split(cav.get("new"))
+            row.update(chambers_src=len(s), chambers_new=len(n), closed=bool(set(s) == set(n) and len(s) > 0),
+                       pockets_src=len(ps), pockets_new=len(pn), pocket_mL_new=round(sum(pn), 4))
             for ch in sorted(set(s) | set(n)):
                 row[f"V_{ch}_src"], row[f"V_{ch}_new"] = s.get(ch), n.get(ch)
             rel = [abs(n[k] / s[k] - 1.0) for k in s if k in n]

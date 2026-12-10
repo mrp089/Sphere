@@ -128,7 +128,8 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     arbitrary orthonormal pair, which the isotropic tissues do not use), and
     for order 2 straight-sided quadratic elements. Returns dict(points,
     cells, order, faces {name: (conn, parent)}, domain (E,), tags, fibers,
-    classes, cavities {chamber: volume [m^3]}, axis, base_center, apex)."""
+    classes, cavities {chamber: volume [m^3]}, pockets (volumes [m^3] of the
+    other cavities, which carry no load), axis, base_center, apex)."""
     log = log or (lambda *a: None)
     P = np.asarray(mesh["points"], float)
     T = np.asarray(mesh["tets"])[:, :4].astype(np.int64)
@@ -137,19 +138,19 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     classes = classify(P, T, tags, v, lining_min=lining_min)
     own = tags[v["owner"]]
     tissue = np.array([DOMAIN[classes[int(t)]["tissue"]] for t in tags])
-    # cavities: each lined mostly by one chamber, each chamber once
-    cav = {}
+    # cavities: a chamber's is the largest lined mostly by it; the others are
+    # pockets of the outside that structures enclose where they touch (no load)
+    cav, pockets = {}, []
     A = _areas(P, v["tri"])
-    for k in range(1, len(v["cavities"]) + 1):
+    for k in range(1, len(v["cavities"]) + 1):          # largest first
         sel = v["void"] == k
         vol = -float(v["volume"][v["cavities"][k - 1]])
-        if vol < 1e-6:               # below 1 mL: no chamber
-            continue
         share = {c: A[sel & (own == c)].sum() for c in CHAMBERS}
-        ch = CHAMBERS[max(share, key=share.get)]
-        if ch in cav:
-            raise ValueError(f"two cavities lined by the {ch}")
-        cav[ch] = dict(sel=sel, volume=vol)
+        ch = CHAMBERS[max(share, key=share.get)] if max(share.values()) > 0 else None
+        if ch is None or ch in cav:
+            pockets.append(vol)
+        else:
+            cav[ch] = dict(sel=sel, volume=vol)
     missing = [c for c in CHAMBERS.values() if c not in cav]
     if missing:
         raise ValueError(f"no closed cavity of the {', '.join(missing)}")
@@ -178,7 +179,8 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     sheet = np.tile([0.0, 1.0, 0.0], (len(T), 1))
     fiber[ve], sheet[ve] = fib["fiber"], fib["sheet"]
     out = dict(points=P, cells=T, order=1, domain=tissue, tags=tags, classes=classes, axis=axis, base_center=cb,
-               apex=apex, cavities={c: d["volume"] for c, d in cav.items()}, fibers=dict(fiber=fiber, sheet=sheet))
+               apex=apex, cavities={c: d["volume"] for c, d in cav.items()}, pockets=pockets,
+               fibers=dict(fiber=fiber, sheet=sheet))
     if order == 2:
         X2, T2 = patient.straight_tet10(P, T)
         out.update(points=X2, cells=T2, order=2)
@@ -186,7 +188,8 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     out["faces"] = faces
     log(f"whole heart: {len(T)} elements, domains "
         f"{ {TISSUES[d - 1]: int(n) for d, n in zip(*np.unique(tissue, return_counts=True))} }, cavities "
-        f"{ {c: round(x * 1e6, 2) for c, x in out['cavities'].items()} } mL, faces "
+        f"{ {c: round(x * 1e6, 2) for c, x in out['cavities'].items()} } mL, {len(pockets)} pockets "
+        f"({sum(pockets) * 1e6:.3f} mL), faces "
         f"{ {n: len(c) for n, (c, _) in faces.items()} }, spring rings {ring_tags}")
     return out
 
