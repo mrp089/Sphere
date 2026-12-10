@@ -7,15 +7,20 @@ ventricles out and meshed them with gmsh patches and tetgen, which failed on
 17 of 161 hearts.
 
     python hpc/mesh_whole.py RAW OUT [--h 3e-3 2e-3] [--cut-h 3e-3] [--jobs 12]
-                             [--only GLOB] [--eva PATH] [--examples NAME ...]
+                             [--only GLOB ...] [--eva PATH] [--examples NAME ...]
+                             [--optim none|optim|nosurf] [--old-clean]
 
 RAW is the folder of the raw archives (hpc/prepare_cohort.py). Each heart
 runs in a subprocess of its own (MMG can abort the process) and writes
 OUT/<heart>.json and .log; the examples also OUT/<heart>_whole_<h mm>.npz
 (linear mesh: points [m], tets, tags, tri, tri_ref). OUT/summary.json lists
-them all. In each try, a heart's mesh is cleaned (patient.clean_whole), then
-remeshed (patient.remesh_whole); a failed try is followed by one with looser
-settings, and the record says which try worked.
+them all. In each try, a heart's mesh is cleaned (patient.clean_whole, which
+keeps the cavities closed unless --old-clean), then remeshed
+(patient.remesh_whole, with a second MMG pass that optimizes the mesh, by
+default with its surfaces kept); a try fails if MMG fails or the cavities
+change, and is followed by one with looser settings; the record says which
+try worked and holds the cavities (chamber, volume) of the source, the
+cleaned and the remeshed mesh.
 """
 import argparse
 import concurrent.futures as cf
@@ -45,17 +50,30 @@ def source_of(group):
     return pc.SOURCES.get(group, dict(lv=[1], rv=[1] if group == "pfaller" else [2], tag_name=None, scale=None))
 
 
-def whole(m, h, log):
+def whole(m, h, log, optim=None, gentle=True):
+    """Clean and remesh a heart at size h, trying TRIES in turn; a try fails if
+    MMG fails or if the remeshed mesh does not have the cavities (chambers and
+    volumes, patient.cavities_match) that the cleaned mesh has."""
     import patient
     tries = []
     for strength, hf in TRIES:
         t0 = time.time()
         try:
-            cl, dropped, retagged = patient.clean_whole(m, strength=strength, log=log)
-            new = patient.remesh_whole(cl, h, hausd=hf * h, log=log)
+            cl, dropped, retagged = patient.clean_whole(m, strength=strength, log=log, gentle=gentle)
+            new = patient.remesh_whole(cl, h, hausd=hf * h, log=log, optim=optim)
+            cav = patient.cavity_table(new["points"], new["tets"], new["tags"])
+            info = cl.get("clean", {})
+            if gentle:
+                ok, txt = patient.cavities_match(info["cavities"], cav)
+                log(f"cavities: {txt}")
+                if not ok:
+                    raise RuntimeError(f"cavities changed: {txt}")
             met = patient.whole_metrics(m, new, h)
             tries.append(dict(strength=strength, hausd_h=hf, ok=True, t=time.time() - t0))
-            met.update(ok=True, tries=tries, dropped=int(dropped), retagged=int(retagged), t_mmg=new["t"])
+            met.update(ok=True, tries=tries, dropped=int(dropped), retagged=int(retagged), t_mmg=new["t"],
+                       optim=optim, quality_first=new.get("quality_first"),
+                       clean={k: v for k, v in info.items() if not k.startswith("cavities")},
+                       cavities=dict(src=info.get("cavities_src"), clean=info.get("cavities"), new=cav))
             return met, new
         except Exception as e:   # MMG raises RuntimeError; anything else is recorded too
             tries.append(dict(strength=strength, hausd_h=hf, ok=False, t=time.time() - t0,
@@ -144,7 +162,7 @@ def section(points, tets, tags, origin, normal):
     return dict(xyz=X[con].astype(np.float32), offsets=off, tag=vtk_to_numpy(pd.GetCellData().GetArray("tag")).astype(np.int32))
 
 
-def one(task, out, hs, cut_h, examples, tmproot):
+def one(task, out, hs, cut_h, examples, tmproot, optim=None, gentle=True):
     import patient
     name, group = task["name"], task["group"]
     t0 = time.time()
@@ -178,7 +196,7 @@ def one(task, out, hs, cut_h, examples, tmproot):
                 sections[f"source_{k}"] = v
         rec["whole"] = {}
         for h in hs:
-            met, new = whole(m, h, log)
+            met, new = whole(m, h, log, optim=optim, gentle=gentle)
             rec["whole"][f"{h * 1e3:g}"] = met
             if new is not None and name in examples:
                 np.savez_compressed(os.path.join(out, f"{name}_whole_{h * 1e3:g}mm.npz"), points=new["points"],
@@ -213,7 +231,10 @@ def main():
     ap.add_argument("--h", type=float, nargs="+", default=[3e-3, 2e-3])
     ap.add_argument("--cut-h", type=float, default=3e-3, help="0: no cut-out comparison")
     ap.add_argument("--jobs", type=int, default=12)
-    ap.add_argument("--only", default="*")
+    ap.add_argument("--only", nargs="+", default=["*"], help="globs on the hearts' names")
+    ap.add_argument("--optim", choices=("none", "optim", "nosurf"), default="nosurf",
+                    help="second MMG pass that optimizes the mesh at its sizes (nosurf: surfaces kept)")
+    ap.add_argument("--old-clean", action="store_true", help="drop elements at non-manifold nodes (opens cavities)")
     ap.add_argument("--eva", default=None, help="eva's mesh (tier 3), a heart with no archive")
     ap.add_argument("--examples", nargs="*", default=[])
     ap.add_argument("--timeout", type=float, default=5400.0, help="per heart [s]")
@@ -222,16 +243,19 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     if a.one:
-        rec = one(json.loads(a.one), a.out, a.h, a.cut_h, set(a.examples), a.tmp)
+        rec = one(json.loads(a.one), a.out, a.h, a.cut_h, set(a.examples), a.tmp,
+                  optim=None if a.optim == "none" else a.optim, gentle=not a.old_clean)
         sys.exit(0 if rec["ok"] else 1)
-    todo = [t for t in pc.tasks(a.raw) if fnmatch.fnmatch(t["name"], a.only)] if a.raw else []
-    if a.eva and os.path.exists(a.eva) and fnmatch.fnmatch("eva", a.only):
+    match = lambda n: any(fnmatch.fnmatch(n, g) for g in a.only)    # noqa: E731
+    todo = [t for t in pc.tasks(a.raw) if match(t["name"])] if a.raw else []
+    if a.eva and os.path.exists(a.eva) and match("eva"):
         todo.append(dict(name="eva", group="pfaller", mesh=a.eva))
     print(f"{len(todo)} hearts, {a.jobs} at a time, h {a.h}, cut-out comparison at {a.cut_h}", flush=True)
 
     def run(task):
         cmd = [sys.executable, os.path.abspath(__file__), "--one", json.dumps(task), a.out, "--h", *map(repr, a.h),
-               "--cut-h", repr(a.cut_h), "--tmp", a.tmp, "--examples", *a.examples]
+               "--cut-h", repr(a.cut_h), "--tmp", a.tmp, "--optim", a.optim, *(["--old-clean"] if a.old_clean else []),
+               "--examples", *a.examples]
         if os.path.exists("/usr/bin/time"):
             cmd = ["/usr/bin/time", "-f", "# %e s, %M kB max"] + cmd
         t0 = time.time()

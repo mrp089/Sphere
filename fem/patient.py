@@ -880,21 +880,450 @@ def _face_neighbors(tets):
     return nb.reshape(4, E).T
 
 
-def clean_whole(mesh, strength=1, max_iter=20, log=None):
-    """Prepare a tagged whole-heart mesh for MMG: make its outer boundary a
-    closed manifold (clean_elements: drop the elements at non-manifold edges
-    and nodes, keep the largest face-connected part), then smooth the tags
-    where they interleave: an element whose own tag is on fewer than
-    strength + 1 of its face neighbors takes the tag that most of them have
-    (if at least 2 + strength do; repeated until nothing changes), which
-    removes single elements and thin chains of one tag inside another, the
-    cause of interfaces that are not manifold. Returns (mesh with the kept
-    elements and new tags, dropped, retagged)."""
+# --- whole hearts: cavities, and a boundary made manifold without opening them --------
+
+_KN = 2_000_000          # key base of edges and faces: node indices below it, (2e6)^3 < 2^63
+
+
+def _fkeys(F):
+    """One int64 key per face (rows of 3 node indices, any order)."""
+    F = np.sort(np.asarray(F, dtype=np.int64), axis=1)
+    return (F[:, 0] * _KN + F[:, 1]) * _KN + F[:, 2]
+
+
+def outward_boundary(points, tets, keep=None):
+    """Boundary faces of a tetrahedral mesh (of its kept elements), each
+    oriented with its normal out of the solid, and the element owning each:
+    (tri (F,3), owner (F,))."""
+    P = np.asarray(points, dtype=float)
+    T = np.asarray(tets)[:, :4]
+    keep = np.ones(len(T), bool) if keep is None else np.asarray(keep, bool)
+    tri, owner, opp, _ = _boundary(T, keep)
+    tri = np.array(tri, dtype=np.int64)
+    n = np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]])
+    flip = np.einsum("ij,ij->i", n, P[opp] - P[tri[:, 0]]) > 0.0
+    tri[flip] = tri[flip][:, [0, 2, 1]]
+    return tri, owner
+
+
+def surface_parts(tri):
+    """Parts of a triangulated surface: triangles joined across the edges
+    that exactly two of them share (an edge of three or more triangles joins
+    none, so sheets that touch along an edge or at a node stay apart).
+    Returns (part (F,), number of parts)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tri = np.asarray(tri, dtype=np.int64)
+    if len(tri) == 0:
+        return np.zeros(0, np.int64), 0
+    e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    k = e[:, 0] * _KN + e[:, 1]
+    t = np.tile(np.arange(len(tri)), 3)
+    o = np.argsort(k, kind="stable")
+    k, t = k[o], t[o]
+    start = np.flatnonzero(np.r_[True, k[1:] != k[:-1]])
+    cnt = np.diff(np.r_[start, len(k)])
+    two = start[cnt == 2]
+    g = coo_matrix((np.ones(len(two)), (t[two], t[two + 1])), shape=(len(tri), len(tri)))
+    n, part = connected_components(g, directed=False)
+    return part.astype(np.int64), int(n)
+
+
+def boundary_voids(points, tets, keep=None):
+    """The boundary of a tetrahedral mesh in its parts (surface_parts), each
+    with its volume by the divergence theorem with the normals out of the
+    solid: positive for the outer surface (the part of largest volume) and
+    for the surface of an island, negative for the surface of a cavity, a
+    void that the solid encloses. Returns dict(tri (F,3) oriented out of the
+    solid, owner (F,), part (F,), void (F,): 0 for the outside, k >= 1 for
+    the k-th cavity part, volume (parts,) [m^3], area (parts,) [m^2], ntri
+    (parts,), cavities: the part of each void k >= 1)."""
+    P = np.asarray(points, dtype=float)
+    tri, owner = outward_boundary(P, tets, keep)
+    part, n = surface_parts(tri)
+    c0 = P[np.unique(tri)].mean(axis=0) if len(tri) else np.zeros(3)
+    a, b, c = P[tri[:, 0]] - c0, P[tri[:, 1]] - c0, P[tri[:, 2]] - c0
+    cr = np.cross(b - a, c - a)
+    vol = np.bincount(part, weights=np.einsum("ij,ij->i", a, cr) / 6.0, minlength=n)
+    area = np.bincount(part, weights=0.5 * np.linalg.norm(cr, axis=1), minlength=n)
+    cav = np.flatnonzero(vol < 0.0)
+    cav = cav[np.argsort(vol[cav])]                 # largest cavity first
+    vid = np.zeros(n, np.int64)
+    vid[cav] = np.arange(1, len(cav) + 1)
+    return dict(tri=tri, owner=owner, part=part, void=vid[part], volume=vol, area=area,
+                ntri=np.bincount(part, minlength=n), cavities=cav)
+
+
+def cavity_table(points, tets, tags, keep=None, chambers=(1, 2, 3, 4), voids=None):
+    """The closed cavities of a tagged mesh, largest first: volume [mL], area
+    [cm^2], triangles, the share of the lining (by area) of each tag, and the
+    chamber: the tag of chambers that lines most of it (None if none does)."""
+    v = boundary_voids(points, tets, keep) if voids is None else voids
+    P = np.asarray(points, dtype=float)
+    tri, tags = v["tri"], np.asarray(tags)
+    A = 0.5 * np.linalg.norm(np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]]), axis=1)
+    rows = []
+    for k, p in enumerate(v["cavities"], start=1):
+        sel = v["void"] == k
+        tg, a = tags[v["owner"][sel]], A[sel]
+        share = {int(t): float(a[tg == t].sum() / a.sum()) for t in np.unique(tg)}
+        ch = [t for t in chambers if t in share]
+        rows.append(dict(void=k, volume_mL=float(-v["volume"][p] * 1e6), area_cm2=float(v["area"][p] * 1e4),
+                         ntri=int(v["ntri"][p]), lining=share,
+                         chamber=int(max(ch, key=lambda t: share[t])) if ch else None))
+    return rows
+
+
+def _node_fans(tri, nodes):
+    """The fans of the triangles around each of the given nodes: lists of
+    triangle indices joined across the manifold edges (of exactly two
+    triangles) that hold the node."""
+    tri = np.asarray(tri, dtype=np.int64)
+    e = np.sort(np.concatenate([tri[:, [0, 1]], tri[:, [1, 2]], tri[:, [2, 0]]]), axis=1)
+    uk, cnt = np.unique(e[:, 0] * _KN + e[:, 1], return_counts=True)
+    nodes = set(int(v) for v in nodes)
+    at = {v: [] for v in nodes}
+    for t in np.flatnonzero(np.isin(tri, list(nodes)).any(axis=1)).tolist():
+        for v in tri[t].tolist():
+            if v in nodes:
+                at[v].append(t)
+    fans = {}
+    for v, ts in at.items():
+        parent = {t: t for t in ts}
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        by_edge = {}
+        for t in ts:
+            for x in tri[t].tolist():
+                if x != v:
+                    by_edge.setdefault((min(v, x), max(v, x)), []).append(t)
+        for (p, q), lst in by_edge.items():
+            j = np.searchsorted(uk, p * _KN + q)
+            if len(lst) == 2 and cnt[j] == 2:
+                ra, rb = find(lst[0]), find(lst[1])
+                if ra != rb:
+                    parent[ra] = rb
+        groups = {}
+        for t in ts:
+            groups.setdefault(find(t), []).append(t)
+        fans[v] = list(groups.values())
+    return fans
+
+
+def _node_lobes(T, keep, nodes):
+    """The lobes of the kept elements around each of the given nodes: groups
+    of elements that hold the node, joined across faces that hold it (the
+    solid around a node where two parts touch splits into lobes)."""
+    nodes = set(int(v) for v in nodes)
+    E = np.flatnonzero(keep & np.isin(T, list(nodes)).any(axis=1))
+    star = {v: [] for v in nodes}
+    for e in E.tolist():
+        for v in T[e].tolist():
+            if v in nodes:
+                star[v].append(e)
+    lobes = {}
+    for v, es in star.items():
+        parent = {e: e for e in es}
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+        by_face = {}
+        for e in es:
+            o = [x for x in T[e].tolist() if x != v]
+            for f in ((o[0], o[1]), (o[0], o[2]), (o[1], o[2])):
+                by_face.setdefault(tuple(sorted(f)), []).append(e)
+        for lst in by_face.values():
+            for e in lst[1:]:
+                ra, rb = find(lst[0]), find(e)
+                if ra != rb:
+                    parent[ra] = rb
+        groups = {}
+        for e in es:
+            groups.setdefault(find(e), []).append(e)
+        lobes[v] = list(groups.values())
+    return lobes
+
+
+def _set_parts(T, elems):
+    """Face-connected parts of a set of elements: lists of element ids."""
+    elems = np.asarray(sorted(elems), dtype=np.int64)
+    if len(elems) == 0:
+        return []
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    lf = np.array([[0, 1, 2], [0, 1, 3], [1, 2, 3], [0, 2, 3]])
+    k = _fkeys(np.concatenate([T[elems][:, f] for f in lf]))
+    own = np.tile(np.arange(len(elems)), 4)
+    o = np.argsort(k, kind="stable")
+    k, own = k[o], own[o]
+    s = np.flatnonzero(k[1:] == k[:-1])
+    g = coo_matrix((np.ones(len(s)), (own[s], own[s + 1])), shape=(len(elems), len(elems)))
+    n, lab = connected_components(g, directed=False)
+    return [elems[lab == i].tolist() for i in range(n)]
+
+
+def _cone_apex(P, tri, bnd_pts, eta=0.15, max_height=1.0):
+    """The apex of a cone of new elements over a patch of boundary triangles
+    oriented out of the solid (into the void that the cone fills): on the
+    patch's mean normal through its centroid, as near to the patch as it can
+    be while every element (triangle, apex) has a height of at least eta
+    times the mean edge length above its triangle (within max_height times
+    that length of the centroid, either way);
+    None if no such point exists, or if a boundary node outside the patch
+    (bnd_pts) lies within 0.4 edge lengths of the apex or inside a new
+    element."""
+    a, b, c = P[tri[:, 0]], P[tri[:, 1]], P[tri[:, 2]]
+    cr = np.cross(b - a, c - a)
+    A = np.maximum(0.5 * np.linalg.norm(cr, axis=1), 1e-30)
+    n = cr / (2.0 * A)[:, None]
+    ell = float(np.mean(np.linalg.norm(np.concatenate([b - a, c - b, a - c]), axis=1)))
+    nb = (A[:, None] * n).sum(axis=0)
+    if np.linalg.norm(nb) < 1e-12:
+        return None
+    nb /= np.linalg.norm(nb)
+    cen = (A[:, None] * (a + b + c) / 3.0).sum(axis=0) / A.sum()
+    h0, s = np.einsum("ij,ij->i", n, cen - a), n @ nb
+    need = eta * ell
+    lo, hi = -max_height * ell, max_height * ell
+    for h, si in zip(h0.tolist(), s.tolist()):
+        if si > 1e-9:
+            lo = max(lo, (need - h) / si)
+        elif si < -1e-9:
+            hi = min(hi, (h - need) / -si)
+        elif h < need:
+            return None
+    if lo > hi:
+        return None
+    p = cen + lo * nb
+    if len(bnd_pts):
+        d = np.linalg.norm(bnd_pts - p, axis=1)
+        if d.min() < 0.4 * ell:
+            return None
+        near = bnd_pts[d < 2.0 * ell]
+        for i in range(len(tri)):          # boundary nodes inside a new element
+            M = np.column_stack([b[i] - a[i], c[i] - a[i], p - a[i]])
+            lam = np.linalg.solve(M, (near - a[i]).T).T
+            if len(near) and ((lam > 1e-9).all(axis=1) & (lam.sum(axis=1) < 1 - 1e-9)).any():
+                return None
+    return p
+
+
+def _append(P, T, tag, cells, keep, new_pts, new_tets, src_elems):
+    """Append nodes and elements; each new element takes the tag and the
+    cell data of a source element."""
+    src = np.asarray(src_elems, dtype=np.int64)
+    if len(new_pts):
+        P = np.vstack([P, np.asarray(new_pts, dtype=float)])
+    T = np.vstack([T, np.asarray(new_tets, dtype=np.int64).reshape(-1, 4)])
+    tag = np.concatenate([tag, tag[src]])
+    cells = {k: np.concatenate([v, v[src]]) for k, v in cells.items()}
+    keep = np.concatenate([keep, np.ones(len(src), bool)])
+    return P, T, tag, cells, keep
+
+
+def fill_small_voids(P, T, tag, cells, keep, below, log=None):
+    """Fill the cavities smaller than below [m^3] (an element missing from
+    the source, say): one element where four triangles bound the void,
+    otherwise a cone from the void's nodes' mean, if every new element is
+    positive. Returns (P, T, tag, cells, keep, filled, left)."""
     log = log or (lambda *a: None)
-    T = np.asarray(mesh["tets"])[:, :4]
-    keep, dropped = clean_elements(T, np.ones(len(T), bool), max_iter=max_iter, log=log)
-    T = T[keep]
-    tag = np.asarray(mesh["tags"]).astype(np.int64)[keep].copy()
+    v = boundary_voids(P, T, keep)
+    filled, left = 0, 0
+    new_pts, new_tets, srcs = [], [], []
+    n0 = len(P)
+    for k, p in enumerate(v["cavities"], start=1):
+        if -v["volume"][p] >= below:
+            continue
+        sel = np.flatnonzero(v["void"] == k)
+        f = v["tri"][sel]
+        nodes = np.unique(f)
+        own = v["owner"][sel]
+        if len(f) == 4 and len(nodes) == 4:
+            t = nodes.copy()
+            x = P[t]
+            if np.dot(x[1] - x[0], np.cross(x[2] - x[0], x[3] - x[0])) < 0:
+                t[[1, 2]] = t[[2, 1]]
+            new_tets.append(t)
+            srcs.append(own[0])
+            filled += 1
+            continue
+        apex = P[nodes].mean(axis=0)
+        a, b, c = P[f[:, 0]], P[f[:, 1]], P[f[:, 2]]
+        if (np.einsum("ij,ij->i", np.cross(b - a, c - a), apex - a) <= 0).any():
+            left += 1
+            continue
+        j = n0 + len(new_pts)
+        new_pts.append(apex)
+        for row, o in zip(f, own):
+            new_tets.append([row[0], row[1], row[2], j])
+            srcs.append(o)
+        filled += 1
+    if new_tets:
+        P, T, tag, cells, keep = _append(P, T, tag, cells, keep, new_pts, new_tets, srcs)
+    if filled or left:
+        log(f"small voids (under {below * 1e9:g} mm^3): {filled} filled, {left} left")
+    return P, T, tag, cells, keep, filled, left
+
+
+def make_manifold(P, T, tag, cells, keep, max_iter=20, log=None):
+    """Make the boundary of the kept elements manifold without joining two
+    voids (the outside and a cavity, or two cavities). At each node where
+    the boundary is not manifold:
+    - where its fans of boundary triangles face two or more voids (a pinch:
+      a wall that touches the outside and a cavity at the node, one element
+      thick), the fans that face a cavity (all but the largest where none
+      faces the outside) are covered by a cone of new elements into the
+      cavity (_cone_apex), which thickens the wall there by a fraction of an
+      element (the patches of neighboring nodes cone together);
+    - where they face one void (two parts of the solid that touch at the
+      node, its lobes), the lobes are dropped but the one that touches the
+      most voids (then the largest), as long as each dropped lobe touches
+      one void and the dropped elements, taken together, join no two voids.
+    Repeated until no such node is left or nothing changes. Returns (P, T,
+    tag, cells, keep, stats)."""
+    log = log or (lambda *a: None)
+    st = dict(rounds=0, dropped=0, cones=0, cone_elements=0, stuck=[])
+    for it in range(max_iter):
+        v = boundary_voids(P, T, keep)
+        tri, owner, void = v["tri"], v["owner"], v["void"]
+        bad = _nonmanifold(tri)
+        if len(bad) == 0:
+            st["stuck"] = []
+            break
+        st["rounds"] = it + 1
+        fans = _node_fans(tri, bad)
+        lobes = _node_lobes(T, keep, bad)
+        A = 0.5 * np.linalg.norm(np.cross(P[tri[:, 1]] - P[tri[:, 0]], P[tri[:, 2]] - P[tri[:, 0]]), axis=1)
+        star = np.flatnonzero(keep & np.isin(T, bad).any(axis=1))
+        ev = {}
+        sel = np.flatnonzero(np.isin(owner, star))
+        for e, d in zip(owner[sel].tolist(), void[sel].tolist()):
+            ev.setdefault(e, set()).add(d)
+        drop, cap, stuck = set(), {}, []
+        for node in bad.tolist():
+            F = fans[node]
+            fvoid = [int(void[f[0]]) for f in F]
+            if len(set(fvoid)) >= 2:
+                cav = [j for j, d in enumerate(fvoid) if d > 0]
+                if 0 not in fvoid:
+                    cav.remove(max(cav, key=lambda j: A[F[j]].sum()))
+                for j in cav:
+                    cap.setdefault(fvoid[j], set()).update(F[j])
+                continue
+            L = lobes[node]
+            lv = [set().union(*(ev.get(e, set()) for e in lob)) for lob in L]
+            if len(L) < 2:
+                (drop.update(L[0]) if len(lv[0]) <= 1 else stuck.append(node))
+                continue
+            k = max(range(len(L)), key=lambda j: (len(lv[j]), len(L[j])))
+            for j, lob in enumerate(L):
+                if j != k:
+                    (drop.update(lob) if len(lv[j]) <= 1 else stuck.append(node))
+        # dropped elements, taken together, must not join two voids
+        ok = []
+        for grp in _set_parts(T, drop):
+            vs = set().union(*(ev.get(e, set()) for e in grp))
+            if len(vs) <= 1:
+                ok.extend(grp)
+            else:
+                stuck.extend(sorted(set(T[grp].ravel().tolist()) & set(bad.tolist())))
+        n_cap = 0
+        if ok:
+            keep[np.asarray(ok)] = False
+            st["dropped"] += len(ok)
+        elif cap:
+            bnd = np.unique(tri)
+            new_pts, new_tets, srcs = [], [], []
+            for d, ts in cap.items():
+                ts = np.asarray(sorted(ts))
+                part, n = surface_parts(tri[ts])
+                for i in range(n):
+                    pt = ts[part == i]
+                    pnodes = np.unique(tri[pt])
+                    others = P[np.setdiff1d(bnd, pnodes)]
+                    apex = _cone_apex(P, tri[pt], others)
+                    if apex is None:
+                        stuck.extend(sorted(set(pnodes.tolist()) & set(bad.tolist())))
+                        continue
+                    j = len(P) + len(new_pts)
+                    new_pts.append(apex)
+                    for row, o in zip(tri[pt], owner[pt]):
+                        new_tets.append([row[0], row[1], row[2], j])
+                        srcs.append(o)
+                    n_cap += 1
+            if new_tets:
+                P, T, tag, cells, keep = _append(P, T, tag, cells, keep, new_pts, new_tets, srcs)
+                st["cones"] += n_cap
+                st["cone_elements"] += len(new_tets)
+        st["stuck"] = sorted(set(stuck))
+        log(f"manifold {it}: {len(bad)} non-manifold nodes, {len(ok)} elements dropped, {n_cap} cones, "
+            f"{len(st['stuck'])} nodes left as they are")
+        if not ok and not n_cap:
+            break
+    return P, T, tag, cells, keep, st
+
+
+def _largest_part(T, keep):
+    """Keep only the largest face-connected part of the kept elements."""
+    parts = _set_parts(T, np.flatnonzero(keep))
+    if len(parts) > 1:
+        big = max(parts, key=len)
+        keep = np.zeros(len(T), bool)
+        keep[big] = True
+    return keep, len(parts) - 1
+
+
+def clean_whole(mesh, strength=1, max_iter=20, log=None, gentle=True, fill_below=1e-7, chambers=(1, 2, 3, 4)):
+    """Prepare a tagged whole-heart mesh for MMG: make its outer boundary a
+    closed manifold, then smooth the tags where they interleave. With
+    gentle (the default) the cavities stay closed: voids under fill_below
+    [m^3] are filled (fill_small_voids), the boundary is made manifold
+    without joining two voids (make_manifold: cones where a wall pinches to
+    a node between the outside and a cavity, lobes dropped where parts of
+    the solid touch), islands go; without, the elements at non-manifold
+    edges and nodes are dropped (clean_elements), which can open a cavity
+    whose wall is one element thick there. Tag smoothing: an element whose
+    own tag is on fewer than strength + 1 of its face neighbors takes the tag
+    that most of them have (if at least 2 + strength do; repeated until
+    nothing changes), which removes single elements and thin chains of one
+    tag inside another, the cause of interfaces that are not manifold.
+    Returns (mesh with the kept and new elements and the new tags, dropped,
+    retagged); with gentle, mesh["clean"] holds what was done and the
+    cavities (cavity_table) before and after."""
+    log = log or (lambda *a: None)
+    P = np.asarray(mesh["points"], dtype=float)
+    T = np.asarray(mesh["tets"])[:, :4].astype(np.int64)
+    tag = np.asarray(mesh["tags"]).astype(np.int64).copy()
+    cells = {n: np.asarray(v) for n, v in mesh.get("cell", {}).items()}
+    info = {}
+    if gentle:
+        if len(P) >= _KN:
+            raise ValueError(f"{len(P)} nodes: at most {_KN} for the face keys")
+        keep = np.ones(len(T), bool)
+        info["cavities_src"] = cavity_table(P, T, tag, keep, chambers)
+        P, T, tag, cells, keep, nfill, nleft = fill_small_voids(P, T, tag, cells, keep, fill_below, log)
+        P, T, tag, cells, keep, st = make_manifold(P, T, tag, cells, keep, max_iter=max_iter, log=log)
+        keep, islands = _largest_part(T, keep)
+        dropped = int((~keep).sum())          # by make_manifold and as islands
+        info.update(filled=nfill, voids_left=nleft, islands=islands, **st)
+        info["stuck_nodes"], info["stuck"] = st["stuck"][:20], len(st["stuck"])
+        T, tag = T[keep], tag[keep]
+        cells = {n: v[keep] for n, v in cells.items()}
+        info["cavities"] = cavity_table(P, T, tag, None, chambers)
+        if islands:
+            log(f"clean: dropped {islands} islands")
+    else:
+        keep, dropped = clean_elements(T, np.ones(len(T), bool), max_iter=max_iter, log=log)
+        T = T[keep]
+        tag = tag[keep]
+        cells = {n: v[keep] for n, v in cells.items()}
     nb = _face_neighbors(T)
     changed = 0
     for it in range(max_iter):
@@ -918,14 +1347,16 @@ def clean_whole(mesh, strength=1, max_iter=20, log=None):
         changed += int(flip.sum())
     if dropped or changed:
         log(f"clean: dropped {dropped} elements at non-manifold boundary edges and nodes, retagged {changed}")
-    out = dict(mesh, tets=T, tags=tag)
-    for k in ("cell",):
-        if k in mesh:
-            out[k] = {n: np.asarray(v)[keep] for n, v in mesh[k].items()}
+    out = dict(mesh, points=P, tets=T, tags=tag)
+    if "cell" in mesh:
+        out["cell"] = cells
+    if gentle:
+        info["retagged"] = changed
+        out["clean"] = info
     return out, dropped, changed
 
 
-def remesh_whole(mesh, h, hausd=None, hgrad=1.3, hmin=None, order=1, log=None, verbose=False):
+def remesh_whole(mesh, h, hausd=None, hgrad=1.3, hmin=None, order=1, log=None, verbose=False, optim=None):
     """Remesh a whole heart with MMG3D (mmgpy) at the uniform size h [m], with
     no cut: every element keeps its tag (four chambers, valve planes, vessel
     stubs: whatever the source labels) as MMG's reference, and the outer
@@ -933,10 +1364,14 @@ def remesh_whole(mesh, h, hausd=None, hgrad=1.3, hmin=None, order=1, log=None, v
     (region_faces), so MMG adapts the elements while it keeps each surface
     and the curves where surfaces meet. hausd (default h/10) bounds the
     distance of a new surface from the old one; hmin (default none) bounds
-    how far it may refine to do so. Returns dict(points [m], tets (E,4), or
-    (E,10) straight-sided for order 2, tags (E,), tri (F,3), tri_ref (F,) as
-    in region_faces, quality (E,) MMG's measure, 1 for the regular
-    tetrahedron, stats, t [s])."""
+    how far it may refine to do so. optim "optim" or "nosurf" adds a second
+    MMG pass that only optimizes the new mesh at its own sizes (MMG's -optim,
+    with -nosurf leaving the surfaces as they are), for slivers; it is kept
+    if it succeeds. Returns dict(points [m], tets (E,4), or (E,10)
+    straight-sided for order 2, tags (E,), tri (F,3), tri_ref (F,) as in
+    region_faces, quality (E,) MMG's measure, 1 for the regular tetrahedron,
+    stats, quality_first (the first pass's quality summary when optim), t
+    [s])."""
     import time
     from mmgpy import MmgMesh3D
     log = log or (lambda *a: None)
@@ -957,30 +1392,69 @@ def remesh_whole(mesh, h, hausd=None, hgrad=1.3, hmin=None, order=1, log=None, v
     log(f"mmg input: {len(K)} elements ({int(neg.sum())} reoriented), {len(V)} nodes, tags "
         f"{dict(zip(*[v.tolist() for v in np.unique(tag, return_counts=True)]))}, {int((ref == 0).sum())} outer and "
         f"{int((ref > 0).sum())} interface triangles")
-    mm = MmgMesh3D()
-    mm.set_mesh_size(vertices=len(V), tetrahedra=len(K), triangles=len(tri))
-    mm.set_vertices(V)
-    mm.set_tetrahedra(K.astype(np.int32), (tag + 1).astype(np.int32))   # MMG references > 0
-    mm.set_triangles(tri.astype(np.int32), ref.astype(np.int32))
-    opts = dict(hsiz=float(h * s), hausd=float((0.1 * h if hausd is None else hausd) * s), hgrad=float(hgrad),
-                verbose=3 if verbose else -1)
+
+    def load(V, K, kref, F, fref):
+        mm = MmgMesh3D()
+        mm.set_mesh_size(vertices=len(V), tetrahedra=len(K), triangles=len(F))
+        mm.set_vertices(np.ascontiguousarray(V, dtype=np.float64))
+        mm.set_tetrahedra(np.ascontiguousarray(K, dtype=np.int32), np.ascontiguousarray(kref, dtype=np.int32))
+        mm.set_triangles(np.ascontiguousarray(F, dtype=np.int32), np.ascontiguousarray(fref, dtype=np.int32))
+        return mm
+
+    def read(mm):
+        X = np.asarray(mm.get_vertices(), dtype=float)
+        Tn, tref = (np.asarray(v) for v in mm.get_tetrahedra_with_refs())
+        Fm, fref = (np.asarray(v) for v in mm.get_triangles_with_refs())
+        q = np.asarray(mm.get_element_qualities(), dtype=float)
+        return X, Tn[:, :4].astype(np.int64), tref.astype(np.int64), Fm[:, :3].astype(np.int64), fref.astype(np.int64), q
+
+    def qsum(q):
+        return dict(min=float(q.min()), p01=float(np.quantile(q, 0.01)), mean=float(q.mean()),
+                    below_0_1=int((q < 0.1).sum()), below_0_01=int((q < 0.01).sum()))
+    mm = load(V, K, tag + 1, tri, ref)                                      # MMG references > 0
+    hd = float((0.1 * h if hausd is None else hausd) * s)
+    opts = dict(hsiz=float(h * s), hausd=hd, hgrad=float(hgrad), verbose=3 if verbose else -1)
     if hmin is not None:
         opts["hmin"] = float(hmin * s)
     stats = mm.remesh(**opts)
-    X = np.asarray(mm.get_vertices(), dtype=float) / s
-    Tn, tref = (np.asarray(v) for v in mm.get_tetrahedra_with_refs())
-    Fm, fref = (np.asarray(v) for v in mm.get_triangles_with_refs())
-    q = np.asarray(mm.get_element_qualities(), dtype=float)
-    Tn = Tn[:, :4].astype(np.int64)
-    out = dict(points=X, tets=Tn, tags=tref.astype(np.int64) - 1, tri=Fm[:, :3].astype(np.int64),
-               tri_ref=fref.astype(np.int64), quality=q, stats=stats, order=1)
+    X, Tn, tref, Fm, fref, q = read(mm)
     log(f"mmg: {len(Tn)} elements, {len(X)} nodes, {len(Fm)} triangles, quality min {q.min():.3f} "
-        f"mean {q.mean():.3f}, {time.time() - t0:.1f} s")
+        f"mean {q.mean():.3f}, {int((q < 0.1).sum())} below 0.1, {time.time() - t0:.1f} s")
+    first = None
+    if optim:
+        first = qsum(q)
+        o2 = dict(optim=1, hausd=hd, hgrad=float(hgrad), verbose=3 if verbose else -1)
+        if optim == "nosurf":
+            o2["nosurf"] = 1
+        try:
+            m2 = load(X, Tn, tref, Fm, fref)
+            stats2 = m2.remesh(**o2)
+            X, Tn, tref, Fm, fref, q = read(m2)
+            stats = dict(stats, optim=stats2)
+            log(f"mmg {optim}: {len(Tn)} elements, quality min {q.min():.3f} mean {q.mean():.3f}, "
+                f"{int((q < 0.1).sum())} below 0.1, {time.time() - t0:.1f} s")
+        except RuntimeError as e:
+            log(f"mmg {optim} pass failed, first pass kept: {e}")
+    X = X / s
+    out = dict(points=X, tets=Tn, tags=tref - 1, tri=Fm, tri_ref=fref, quality=q, stats=stats, order=1,
+               quality_first=first)
     if order == 2:
         out["points"], out["tets"] = straight_tet10(X, Tn)
         out["order"] = 2
     out["t"] = time.time() - t0
     return out
+
+
+def cavities_match(before, after, min_mL=1.0, rtol=0.05):
+    """Whether remeshing kept the cavities (cavity_table rows) of at least
+    min_mL: the same chambers, each volume within rtol. Returns (ok, text)."""
+    b = {r["chamber"]: r["volume_mL"] for r in before if r["volume_mL"] >= min_mL}
+    a = {r["chamber"]: r["volume_mL"] for r in after if r["volume_mL"] >= min_mL}
+    n_b, n_a = sum(r["volume_mL"] >= min_mL for r in before), sum(r["volume_mL"] >= min_mL for r in after)
+    txt = (f"{n_b} cavities before ({', '.join(f'{k}: {v:.2f}' for k, v in sorted(b.items(), key=str))} mL), "
+           f"{n_a} after ({', '.join(f'{k}: {v:.2f}' for k, v in sorted(a.items(), key=str))} mL)")
+    ok = n_a == n_b == len(b) == len(a) and set(a) == set(b) and all(abs(a[k] / b[k] - 1.0) <= rtol for k in b)
+    return ok, txt
 
 
 def _tet_volumes(P, T):

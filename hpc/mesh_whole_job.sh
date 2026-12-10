@@ -9,7 +9,8 @@
 #
 # Environment: COHORT_RAW (required), MW_JOBS hearts at a time (default 12),
 # MW_H sizes [m] (default "3e-3 2e-3"), MW_CUT_H (default 3e-3; 0: no cut-out
-# comparison), MW_ONLY glob on the hearts' names, MW_EXAMPLES.
+# comparison), MW_ONLY globs on the hearts' names, MW_EXAMPLES, MW_OPTIM (none, optim or
+# nosurf, the default), MW_OLD_CLEAN=1 for the old cleaning (which can open cavities).
 set -uo pipefail
 OUT=$PWD
 RAW=${COHORT_RAW:?}
@@ -26,7 +27,9 @@ python_paths $TMPDIR/pyv/vendor
 export OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
 python -c "import mmgpy, vtkmodules, scipy; print('mmgpy', mmgpy.__version__)" || { echo "FAILED: imports"; exit 1; }
 echo "host $(hostname), $(nproc) cpus, raw $RAW"
+read -ra ONLY <<< "${MW_ONLY:-*}"      # split on blanks, no glob expansion
+OLD=; [ "${MW_OLD_CLEAN:-0}" = 1 ] && OLD=--old-clean
 python c/hpc/mesh_whole.py "$RAW" $OUT/mesh_whole --jobs ${MW_JOBS:-12} --h ${MW_H:-3e-3 2e-3} \
-  --cut-h ${MW_CUT_H:-3e-3} --only "${MW_ONLY:-*}" $EVA --tmp $TMPDIR \
+  --cut-h ${MW_CUT_H:-3e-3} --only "${ONLY[@]}" $EVA --tmp $TMPDIR --optim ${MW_OPTIM:-nosurf} $OLD \
   --examples ${MW_EXAMPLES:-eva strocchi_10 strocchi_07 rodero_12 rodero_ssm_average ukb_male_age_60_bmi_26}
 cd $OUT && tar czf mesh_whole.tar.gz mesh_whole && rm -rf mesh_whole && ls -la mesh_whole.tar.gz
