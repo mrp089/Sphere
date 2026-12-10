@@ -6,33 +6,40 @@ from svmp_io import write_mesh, write_fibers
 HO_SVMP = ("a", "b", "a4f", "b4f", "a4s", "b4s", "afs", "bfs", "k")
 
 
-def solver_xml(case):
-    """case: dict(faces, fiber_files, material{HO keys}, n_steps, dt, density,
-    symmetry {face: direction}, base {face: direction}, newton_tol, ls)."""
-    m = case["material"]
-    nu = 0.5     # exactly incompressible: no volumetric penalty
+def material_xml(m, indent="   "):
+    """The constitutive model of a material dict as svMultiPhysics reads it,
+    and its small-strain shear modulus: (mu, xml). Types: neoHookean (G: the
+    isochoric neo-Hookean W = G/2 (I1bar - 3), nHK), Guccione (c, bf, bt,
+    bfs) or HolzapfelOgden (the default; keys HO_SVMP)."""
     if m.get("type") == "neoHookean":
         # isochoric neo-Hookean W = G/2 (I1bar - 3), the incompressible
         # neo-Hookean solid of FEBio (silicone phantoms)
-        mu = m["G"]
-        model = '   <Constitutive_model type="nHK"> </Constitutive_model>\n'
-    elif m.get("type", "HolzapfelOgden") == "Guccione":
+        return m["G"], f'{indent}<Constitutive_model type="nHK"> </Constitutive_model>\n'
+    if m.get("type", "HolzapfelOgden") == "Guccione":
         # W = C/2 (exp(Q) - 1): small-strain shear modulus C/2 for bf = bt = bfs = 1
-        mu = 0.5 * m["c"]
-        model = ('   <Constitutive_model type="Guccione">\n'
-                 + "".join(f"      <{t}> {float(m[t]):.17g} </{t}>\n" for t in ("c", "bf", "bt", "bfs"))
-                 + "   </Constitutive_model>\n")
-    else:
-        mu = m["a"]  # small-strain shear modulus of the isotropic HO term
-        ho = {t: float(m.get(t, 0.0)) for t in HO_SVMP}
-        # exponents of terms that are off multiply a zero stiffness: set them
-        # to 1 so that no 0/0 arises in a_i / (2 b_i)
-        for a_, b_ in (("a4f", "b4f"), ("a4s", "b4s"), ("afs", "bfs")):
-            if ho[a_] == 0.0 and ho[b_] == 0.0:
-                ho[b_] = 1.0
-        model = ('   <Constitutive_model type="HolzapfelOgden">\n'
-                 + "".join(f"      <{t}> {v:.17g} </{t}>\n" for t, v in ho.items())
-                 + "   </Constitutive_model>\n")
+        return 0.5 * m["c"], (f'{indent}<Constitutive_model type="Guccione">\n'
+                              + "".join(f"{indent}   <{t}> {float(m[t]):.17g} </{t}>\n" for t in ("c", "bf", "bt", "bfs"))
+                              + f"{indent}</Constitutive_model>\n")
+    ho = {t: float(m.get(t, 0.0)) for t in HO_SVMP}
+    # exponents of terms that are off multiply a zero stiffness: set them
+    # to 1 so that no 0/0 arises in a_i / (2 b_i)
+    for a_, b_ in (("a4f", "b4f"), ("a4s", "b4s"), ("afs", "bfs")):
+        if ho[a_] == 0.0 and ho[b_] == 0.0:
+            ho[b_] = 1.0
+    # small-strain shear modulus of the isotropic HO term
+    return m["a"], (f'{indent}<Constitutive_model type="HolzapfelOgden">\n'
+                    + "".join(f"{indent}   <{t}> {v:.17g} </{t}>\n" for t, v in ho.items())
+                    + f"{indent}</Constitutive_model>\n")
+
+
+def solver_xml(case):
+    """case: dict(faces, fiber_files, material{HO keys}, n_steps, dt, density,
+    symmetry {face: direction}, base {face: direction}, newton_tol, ls); with
+    domains {id: material} and domain_file (a VTU with the cell array
+    DOMAIN_ID), one material per domain in place of material."""
+    m = case.get("material") or {}
+    nu = 0.5     # exactly incompressible: no volumetric penalty
+    mu, model = material_xml(m) if m else (1.0, "")
     E = 2.0 * mu * (1.0 + nu)
     ls = case["ls"]
     ns_ls = "".join(f"      <{tag}> {ls[key]:.3g} </{tag}>\n" for key, tag in
@@ -46,6 +53,20 @@ def solver_xml(case):
                     f"  </Add_face>\n" for n, p in case["faces"].items())
     faces += "".join(f"  <Fiber_direction_from_file_cells> mesh/{fp} </Fiber_direction_from_file_cells>\n"
                      for fp in case["fiber_files"])
+    if case.get("domain_file"):
+        faces += f"  <Domain_file_path> mesh/{case['domain_file']} </Domain_file_path>\n"
+    domains = ""
+    for did, dm in sorted(case.get("domains", {}).items()):
+        dmu, dmodel = material_xml(dm, indent="      ")
+        domains += (f'   <Domain id="{int(did)}" >\n      <Density> {case["density"]:.17g} </Density>\n'
+                    f"      <Elasticity_modulus> {2.0 * dmu * (1.0 + nu):.17g} </Elasticity_modulus>\n"
+                    f"      <Poisson_ratio> {nu} </Poisson_ratio>\n{dmodel}   </Domain>\n")
+    if domains:
+        material = domains
+    else:
+        material = (f"   <Density> {case['density']:.17g} </Density>\n"
+                    f"   <Elasticity_modulus> {E:.17g} </Elasticity_modulus>\n"
+                    f"   <Poisson_ratio> {nu} </Poisson_ratio>\n{model}")
 
     def dirichlet(name, direction):
         return (f'   <Add_BC name="{name}" >\n      <Type> Dir </Type>\n      <Value> 0.0 </Value>\n'
@@ -123,10 +144,7 @@ def solver_xml(case):
    <Max_iterations> 25 </Max_iterations>
    <Tolerance> {case['newton_tol']:.3g} </Tolerance>
    <Use_taylor_hood_type_basis> {'true' if case.get('taylor_hood') else 'false'} </Use_taylor_hood_type_basis>
-   <Density> {case['density']:.17g} </Density>
-   <Elasticity_modulus> {E:.17g} </Elasticity_modulus>
-   <Poisson_ratio> {nu} </Poisson_ratio>
-{model}
+{material}
    <Output type="Spatial" >
      <Displacement> true </Displacement>
      <Pressure> true </Pressure>
@@ -651,5 +669,50 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
                 dt=T / n_steps, density=density, dirichlet=dirichlet, newton_tol=newton_tol,
                 ls=ls or DEFAULT_LS, taylor_hood=mesh["order"] == 2, robin=robin, pressures=pressures,
                 ramp=ramp, energy_base=energy_base)
+    write_solver(case_dir, case)
+    return case
+
+
+def write_whole_case(case_dir, wh, materials, pressures, n_steps=80, T=20.0, density=1.0, newton_tol=1e-7,
+                     ls=None, ramp="linear", epi=None, k_springs=1e7, c_springs=0.0):
+    """Passive inflation of a whole four-chamber heart (whole.whole_heart: its
+    points, cells, order, faces, domain, fibers and, for the pericardium,
+    apex, axis and base_center): one svMultiPhysics domain per tissue with
+    materials {tissue: material dict} (material_xml), pressure ramps to
+    pressures {chamber: P_max [Pa]} on the whole surface of each loaded
+    cavity (face cav_<chamber>, follower pressure; the other cavities stay
+    unloaded), the pericardium on the ventricular epicardium (epi: dict(k_n,
+    c_n, map) as in pericardium_bcs, map on the apico-basal coordinate
+    whole.apex_base) and springs in all directions of stiffness k_springs
+    [Pa/m] on the face springs (the rings that whole_heart names); no
+    Dirichlet condition. Returns the case dict."""
+    from svmp_io import write_vtu, VTK_TET4, VTK_TET10
+    import whole
+    os.makedirs(case_dir, exist_ok=True)
+    mdir = os.path.join(case_dir, "mesh")
+    if not len(wh["faces"].get("springs", ((), ()))[0]):
+        raise ValueError("no face springs: the heart would float")
+    faces = write_mesh(dict(points=wh["points"], cells=wh["cells"], order=wh["order"], faces=wh["faces"]), mdir)
+    dom = np.asarray(wh["domain"]).astype(int)
+    write_vtu(os.path.join(mdir, "domains.vtu"), wh["points"], wh["cells"],
+              VTK_TET10 if wh["order"] == 2 else VTK_TET4, {}, {"DOMAIN_ID": (dom, "Int32")})
+    fiber_files = write_fibers(mdir, wh, {k: wh["fibers"][k] for k in ("fiber", "sheet")}, "cells")
+    pres = {}
+    for chamber, P in pressures.items():
+        dat = f"cav_{chamber}_pressure.dat"
+        with open(os.path.join(case_dir, dat), "w") as f:
+            f.write(pressure_curve(T, P, ramp))
+        pres[f"cav_{chamber}"] = dat
+    robin = {}
+    if epi:
+        s = pericardium_scale(whole.apex_base(wh, "epi"), epi.get("map"))
+        k_n, c_n = float(epi["k_n"]), float(epi.get("c_n", 0.0))
+        robin["epi"] = dict(values=write_robin_values(case_dir, wh, "epi", "epi", k_n * s, c_n * s), normal=True)
+    robin["springs"] = dict(k=float(k_springs), c=float(c_springs), normal=False)
+    tissues = {whole.TISSUES[d - 1] for d in np.unique(dom)}
+    case = dict(faces=faces, fiber_files=fiber_files, material=None, domain_file="domains.vtu",
+                domains={whole.DOMAIN[t]: materials[t] for t in sorted(tissues)}, n_steps=n_steps, dt=T / n_steps,
+                density=density, dirichlet={}, newton_tol=newton_tol, ls=ls or DEFAULT_LS,
+                taylor_hood=wh["order"] == 2, robin=robin, pressures=pres, ramp=ramp)
     write_solver(case_dir, case)
     return case

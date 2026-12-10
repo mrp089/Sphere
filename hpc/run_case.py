@@ -15,6 +15,10 @@ spec.json holds one case:
     {"name": "t3_...", "kind": "biv_patient", "mesh": "heart.npz",
      "material": {...}, "P_lv_max": ..., "P_rv_max": ..., "n_steps": 80}
 
+    {"name": "c4_...", "kind": "whole_heart", "mesh": "<heart>_whole_3mm.npz",
+     "materials": {tissue: {...}}, "pressures": {chamber: P_max}, "epi": {...},
+     "k_springs": ..., "n_steps": 80}
+
 A patient mesh (hpc/prepare_patient.py) is looked up in --data, by default
 $PATIENT_DATA.
 
@@ -112,6 +116,21 @@ def build(spec, case_dir, data=None):
                            dirichlet, **kw)
         info = dict(phantom=True, V0=None, Vw=None, G=G, P_lv_max=P["LVpressure"],
                     P_rv_max=P["RVpressure"], fixed=dirichlet, kappa_feb=feb["material"]["k"])
+    elif spec["kind"] == "whole_heart":
+        # a whole four-chamber heart (hpc/mesh_whole.py at h_mm, linear tetrahedra with
+        # tags), one domain per tissue (fem/whole.py)
+        from cases import write_whole_case
+        import whole
+        m = np.load(os.path.join(data or os.environ.get("PATIENT_DATA", "."), spec["mesh"]))
+        mesh = whole.whole_heart(dict(points=m["points"], tets=m["tets"], tags=m["tags"]),
+                                 order=spec.get("order", 2), springs=tuple(spec.get("springs", ("right_pv", "svc"))),
+                                 alpha=tuple(spec.get("alpha", (60.0, -60.0))), log=print)
+        write_whole_case(case_dir, mesh, spec["materials"], spec["pressures"], epi=spec.get("epi"),
+                         k_springs=spec.get("k_springs", 1e7), ramp=spec.get("ramp", "linear"), **kw)
+        info = dict(whole=True, V0=mesh["cavities"]["LV"], Vw=None, cavities=mesh["cavities"],
+                    classes={str(t): {k: v for k, v in c.items() if k in ("tissue", "name", "lining")}
+                             for t, c in mesh["classes"].items()},
+                    domains={whole.TISSUES[d - 1]: int(n) for d, n in zip(*np.unique(mesh["domain"], return_counts=True))})
     else:
         raise ValueError(spec["kind"])
     return mesh, info
@@ -275,6 +294,44 @@ def main():
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
+        if not a.keep_all:
+            for p in files[:-1]:
+                os.remove(p)
+    elif files and info.get("whole"):
+        # the four closed cavities (cavity surfaces face into the cavity: minus the flux)
+        tk = np.cumsum(np.full(len(files), T / n_steps))
+        lin = spec.get("ramp", "linear") == "linear"
+        cols = {}
+        for ch in ("LV", "RV", "LA", "RA"):
+            v0, V = (-v for v in capped_volumes(case_dir, [f"mesh-surfaces/cav_{ch}.vtu"]))
+            dat = os.path.join(case_dir, f"cav_{ch}_pressure.dat")
+            P = applied_values(dat, tk, lin) if os.path.exists(dat) else np.zeros(len(V))
+            cols[ch] = (v0, V, P)
+            meta[f"V0_{ch}_mesh"] = float(v0)
+        first = next(iter(spec["pressures"]))   # P and V: the (first) loaded chamber
+        meta.update(V0_mesh=meta[f"V0_{first}_mesh"], cavities=info["cavities"], classes=info["classes"],
+                    domains=info["domains"], ramp=spec.get("ramp", "linear"), loaded=first)
+        row0 = dict(step=0, t=0.0, P=0.0, V=cols[first][0])
+        for ch, (v0, V, P) in cols.items():
+            row0.update({f"P_{ch}": 0.0, f"V_{ch}": float(v0)})
+        rows.append(row0)
+        for k in range(len(files)):
+            r = dict(step=k + 1, t=float(tk[k]), P=float(cols[first][2][k]), V=float(cols[first][1][k]))
+            for ch, (v0, V, P) in cols.items():
+                r.update({f"P_{ch}": float(P[k]), f"V_{ch}": float(V[k])})
+            rows.append(r)
+        with open(os.path.join(case_dir, "pv.csv"), "w", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        last = min(len(files), nr["last_good"])
+        if last >= 1:
+            try:
+                steps = sorted({max(1, last * q // 4) for q in (1, 2, 3, 4)})
+                np.savez_compressed(os.path.join(case_dir, "surf.npz"), **surface_snapshot(
+                    case_dir, files, steps, faces=("epi", "cav_LV", "cav_RV", "cav_LA", "cav_RA", "springs")))
+            except Exception as e:
+                meta["snapshot_error"] = str(e)[:200]
         if not a.keep_all:
             for p in files[:-1]:
                 os.remove(p)

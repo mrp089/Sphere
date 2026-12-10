@@ -9,6 +9,8 @@ Tier 2: truncated ellipsoidal left ventricles with V0 = 50 mL, three aspect
 ratios, three wall-to-cavity volume ratios, walls A and B, fixed and sliding
 base.
 Tier 3: the imaged biventricular hearts, walls A and B, base fixed.
+Tier c4: the whole four-chamber hearts, walls A and B, five loads (and the
+cost test of one heart, cost_*).
 UQ study (one 3D run calibrates a reduced model): the fixed-base ventricles
 of tier 2 and the imaged hearts again with the wall law's exponents scaled by
 k = 2^(n/6) (names ..._km<n> and ..._kp<n>), two runs with the
@@ -170,6 +172,39 @@ def cohort(name, heart, wall, load, bc="fixed", n_steps=80, closure=COHORT_CLOSU
     if bc != "fixed":
         out.update(bc_model=bc, bc_closure=closure, bc=dict(epi=EPI_MODELS[bc], base=BASE_CLOSURES[closure]))
     return out
+
+
+# whole four-chamber hearts (tier c4): the Strocchi and Rodero hearts remeshed whole
+# at 3 mm (hpc/mesh_whole.py, data/cohort4/hearts.json), one domain per tissue
+# (fem/whole.py) with the materials and boundary conditions published with these
+# meshes (Strocchi et al. 2020, PLoS ONE and J Biomech): the ventricles of wall A or
+# B, the atria of wall A's isotropic law (as the atrial reduced models meet it), the
+# other tissues incompressible neo-Hookean, W = c (I1 - 3) with c in kPa below
+# (svMultiPhysics' nHK: shear modulus 2c); springs along the normal on the
+# ventricular epicardium (st20) and springs in all directions of 10 kPa/mm on the
+# rings of the right pulmonary veins and the superior vena cava. Loads: each
+# ventricle and atrium alone and both ventricles (P_rv = P_lv / 3), the atria to
+# 15 mmHg.
+WHOLE_NEOHOOKEAN_KPA = {"aorta": 26.66, "pulmonary artery": 3.7, "rings": 7.45, "valve planes": 1000.0,
+                        "vein planes": 1000.0}
+WHOLE_LOADS = {"lv": {"LV": 1.0}, "rv": {"RV": 1.0 / 3.0}, "both": {"LV": 1.0, "RV": 1.0 / 3.0},
+               "la": {"LA": 0.5}, "ra": {"RA": 0.5}}       # times P_MAX (30 mmHg)
+WHOLE_SPRINGS = 1e7                                         # Pa/m: 10 kPa/mm
+
+
+def whole_materials(wall):
+    m = {"LV": WALLS[wall], "RV": WALLS[wall], "LA": WALLS["A"], "RA": WALLS["A"]}
+    m.update({t: {"type": "neoHookean", "G": 2.0 * c * 1e3} for t, c in WHOLE_NEOHOOKEAN_KPA.items()})
+    return m
+
+
+def whole_heart(name, heart, wall, load, h_mm=3, n_steps=80):
+    """A whole four-chamber heart (tier c4), smooth ramp to the load's pressures."""
+    P = {ch: f * P_MAX for ch, f in WHOLE_LOADS[load].items()}
+    return dict(name=name, tier="c4", kind="whole_heart", heart=heart, mesh=f"{heart}_whole_{h_mm:g}mm.npz",
+                h_mm=h_mm, wall=wall, load=load, materials=whole_materials(wall), pressures=P, P_max=max(P.values()),
+                epi=EPI_MODELS["st20"], k_springs=WHOLE_SPRINGS, springs=["right_pv", "svc"], alpha=[60.0, -60.0],
+                n_steps=n_steps, T=20.0, ramp="smooth", ls=PETSC_VARIANTS["pfs4"])
 
 
 # silicone phantoms of Kolawole et al. (2023): folder of each in the data archive
@@ -340,6 +375,17 @@ def specs():
                     for bc in BC_MODELS:
                         out.append(dict(cohort(f"c3_{heart}_{wall}_{load}_{bc}", heart, wall, load, bc),
                                         ls=PETSC_VARIANTS["pfs4"]))
+    # whole four-chamber hearts, once remeshed; the cost test (cost_*): strocchi_10 at 3 mm
+    # with every load and at 2 mm with the LV loaded
+    hearts4 = os.path.join(HERE, "..", "data", "cohort4", "hearts.json")
+    if os.path.exists(hearts4):
+        for heart in json.load(open(hearts4))["hearts"]:
+            for wall in ("A", "B"):
+                for load in WHOLE_LOADS:
+                    out.append(whole_heart(f"c4_{heart}_{wall}_{load}", heart, wall, load))
+    for load in WHOLE_LOADS:
+        out.append(dict(whole_heart(f"cost_strocchi_10_B_{load}", "strocchi_10", "B", load), tier="cost"))
+    out.append(dict(whole_heart("cost_strocchi_10_B_lv_h2", "strocchi_10", "B", "lv", h_mm=2), tier="cost"))
     # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
     for label in PHANTOMS:
         out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))

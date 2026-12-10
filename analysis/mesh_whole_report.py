@@ -3,8 +3,9 @@
     python analysis/mesh_whole_report.py MESH_WHOLE_DIR OUT_DIR
 
 writes OUT_DIR/mesh_whole_hearts.csv (one row per heart and size), mesh_whole_groups.csv
-(per cohort group), mesh_whole_regions.csv (per heart, size and tag) and
-mesh_whole_region_groups.csv (per cohort group, size and region class). The
+(per cohort group), mesh_whole_regions.csv (per heart, size and tag),
+mesh_whole_region_groups.csv (per cohort group, size and region class) and, for a run
+that recorded cavities, mesh_whole_cavities.csv (the closure table, cavity_rows). The
 section figure is drawn from the *_sections.npz files by the caller, with the helpers here
 (region_class, section_polygons).
 
@@ -135,6 +136,47 @@ def rows(summary):
     return hearts, regions
 
 
+def cavity_rows(summary, min_mL=1.0):
+    """The closure table: per heart and size, the closed cavities of at least
+    min_mL in the source, after cleaning (patient.clean_whole) and after
+    remeshing, the volume of each chamber's cavity (mL; UK Biobank's RV,
+    tag 0, as chamber 0), its largest relative change, what the cleaning did
+    (cones over pinched walls, elements dropped, small voids filled, nodes left
+    non-manifold) and the quality of the first MMG pass and of the optimized mesh."""
+    out = []
+    for r in summary:
+        for h, w in r.get("whole", {}).items():
+            row = dict(name=r["name"], group=r["group"], h_mm=float(h), ok=w.get("ok"))
+            cav = w.get("cavities") or {}
+            if not w.get("ok") or not cav:
+                out.append(row)
+                continue
+
+            def big(rows_):
+                return {("RV" if (x["chamber"] is None and r["group"] == "ukb") else
+                         CHAMBERS.get(x["chamber"], str(x["chamber"]))): x["volume_mL"]
+                        for x in rows_ or [] if x["volume_mL"] >= min_mL}
+            s, c, n = big(cav.get("src")), big(cav.get("clean")), big(cav.get("new"))
+            row.update(cavities_src=len(s), cavities_clean=len(c), cavities_new=len(n),
+                       closed=bool(len(s) == len(n) and set(s) == set(n)))
+            for ch in sorted(set(s) | set(n)):
+                row[f"V_{ch}_src"], row[f"V_{ch}_new"] = s.get(ch), n.get(ch)
+            rel = [abs(n[k] / s[k] - 1.0) for k in s if k in n]
+            row["max_rel_change"] = max(rel) if rel else None
+            cl = w.get("clean") or {}
+            row.update(cones=cl.get("cones"), cone_elements=cl.get("cone_elements"), dropped=cl.get("dropped"),
+                       islands=cl.get("islands"), voids_filled=cl.get("filled"), voids_left=cl.get("voids_left"),
+                       nodes_left=cl.get("stuck"), rounds=cl.get("rounds"), optim=w.get("optim"),
+                       q_min=w["quality"]["min"], q_below_0_1=w["quality"]["below_0_1"],
+                       q_min_first=(w.get("quality_first") or {}).get("min"),
+                       below_0_1_first=(w.get("quality_first") or {}).get("below_0_1"))
+            out.append(row)
+    return out
+
+
+CHAMBERS = {1: "LV", 2: "RV", 3: "LA", 4: "RA"}
+
+
 def groups(hearts):
     import pandas as pd
     df = pd.DataFrame(hearts)
@@ -240,6 +282,9 @@ def main():
     pd.DataFrame(regions).to_csv(os.path.join(out, "mesh_whole_regions.csv"), index=False)
     pd.DataFrame(groups(hearts)).to_csv(os.path.join(out, "mesh_whole_groups.csv"), index=False)
     region_groups(regions).to_csv(os.path.join(out, "mesh_whole_region_groups.csv"), index=False)
+    cav = cavity_rows(summary)
+    if any("closed" in r for r in cav):
+        pd.DataFrame(cav).to_csv(os.path.join(out, "mesh_whole_cavities.csv"), index=False)
     print(pd.DataFrame(groups(hearts)).to_string())
 
 

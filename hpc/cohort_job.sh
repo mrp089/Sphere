@@ -13,7 +13,8 @@
 #     #831) and 0002 (energy-consistent base, Robin fixes), VTK from vtk_src.tar.gz and
 #     PETSc from petsc_dist.tar.gz; a build is saved as bin_petsc_c3.tar.gz
 #   meshes: the hearts of the selected runs from cohort3meshes.tar.gz
-#     (hpc/prepare_cohort.py: cohort3/<heart>.npz and .json)
+#     (hpc/prepare_cohort.py: cohort3/<heart>.npz and .json), and the whole
+#     four-chamber hearts from whole_meshes.tar.gz (hpc/mesh_whole.py)
 #
 # Environment: COHORT_TAG names the outputs; COHORT_SELECT, a Python expression
 # in a spec s (make_specs as M), picks the runs, and COHORT_EXTRA adds runs by
@@ -101,7 +102,21 @@ if [ -n "$HEARTS" ]; then
   tar -xzf "$(input cohort3meshes.tar.gz)" $(for h in $HEARTS; do echo cohort3/$h.npz cohort3/$h.json; done) \
     || { echo "FAILED: meshes of $HEARTS"; exit 1; }
 fi
-echo "$(echo $CASES | wc -w) runs; hearts: ${HEARTS:-none}"
+# whole four-chamber hearts (kind whole_heart): their remeshed meshes from
+# whole_meshes.tar.gz (hpc/mesh_whole.py's mesh_whole.tar.gz: mesh_whole/<heart>_whole_<h>mm.npz)
+WHOLE=$(cd c && python - $CASES <<'EOF'
+import sys
+sys.path.insert(0, "hpc")
+import make_specs as M
+want = set(sys.argv[1:])
+print(" ".join(sorted({s["mesh"] for s in M.specs() if s["name"] in want and s.get("kind") == "whole_heart"})))
+EOF
+)
+if [ -n "$WHOLE" ]; then
+  mkdir -p cohort3 && tar -xzf "$(input whole_meshes.tar.gz)" -C cohort3 --strip-components=1 \
+    $(for m in $WHOLE; do echo mesh_whole/$m; done) || { echo "FAILED: whole meshes $WHOLE"; exit 1; }
+fi
+echo "$(echo $CASES | wc -w) runs; hearts: ${HEARTS:-none}; whole meshes: ${WHOLE:-none}"
 # everything the runs read is on node-local disk now (the phantoms' archive too):
 # delete the staged copies of the inputs in the home directory
 if [ -n "${PHANTOM_DATA:-}" ] && [ -f "$PHANTOM_DATA" ]; then

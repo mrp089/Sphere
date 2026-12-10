@@ -1677,18 +1677,19 @@ def long_axis(mesh):
     return (cb - apex) / np.linalg.norm(cb - apex), apex, cb
 
 
-def rule_fibers(mesh, alpha_endo=60.0, alpha_epi=-60.0):
+def rule_fibers(mesh, alpha_endo=60.0, alpha_epi=-60.0, axis=None):
     """Helical fibers per element by the rule of the idealized meshes: the
     transmural direction e_t from the nearest point of the inner surface
     (LV endocardium for the LV wall and septum, RV endocardium for the RV
     free wall) to the nearest point of the outer surface (epicardium, or the
     RV endocardium across the septum), the transmural coordinate t =
-    d_in / (d_in + d_out), e_l the long axis made orthogonal to e_t, e_c =
-    e_l x e_t; f = cos(a) e_c + sin(a) e_l with a linear in t, sheet e_t."""
+    d_in / (d_in + d_out), e_l the long axis (long_axis, or axis if given)
+    made orthogonal to e_t, e_c = e_l x e_t; f = cos(a) e_c + sin(a) e_l with
+    a linear in t, sheet e_t."""
     P = mesh["points"]
     F = {n: c[:, :3] for n, (c, _) in mesh["faces"].items()}
     x = P[mesh["cells"][:, :4]].mean(axis=1)
-    ax, _, _ = long_axis(mesh)
+    ax = long_axis(mesh)[0] if axis is None else np.asarray(axis, float) / np.linalg.norm(axis)
     lv = mesh["region"] == 1
     p_lv, d_lv = _nearest(P, F["lv_endo"], x)
     p_rv, d_rv = _nearest(P, F["rv_endo"], x)
