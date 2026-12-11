@@ -47,7 +47,8 @@ from cases import sphere_fibers, write_biv_case, write_case, write_lv_case  # no
 from meshes import (biv_geometry, biv_idealized, biv_measures, lv_ellipsoid, lv_volumes,  # noqa: E402
                     sphere_octant)
 from patient import biv_measures_patient, load as load_patient  # noqa: E402
-from post import applied_values, base_motion, capped_volumes, cavity_volumes, result_files, surface_snapshot  # noqa: E402
+from post import (applied_values, base_motion, capped_volumes, cavity_volumes, result_files,  # noqa: E402
+                  surface_snapshot, whole_state_report)
 from svmp_io import read_vtu_arrays  # noqa: E402
 
 
@@ -55,6 +56,8 @@ def build(spec, case_dir, data=None):
     """Mesh and svMultiPhysics input; returns (mesh, info for post-processing)."""
     kw = dict(n_steps=spec.get("n_steps", 80), T=spec.get("T", 20.0),
               newton_tol=spec.get("newton_tol", 1e-7))
+    if spec.get("stop_step"):   # the run ends at that step of the n_steps ramp (whole hearts)
+        kw["stop_step"] = int(spec["stop_step"])
     if "ls" in spec:   # linear solver settings other than the default of fem/cases.py
         from cases import DEFAULT_LS
         kw["ls"] = dict(DEFAULT_LS, **spec["ls"])
@@ -200,11 +203,15 @@ def newton_report(log_path, tol, min_iter=2):
            if not (it >= min_iter and min(r1, r0) <= tol * (1.0 + 1e-9))]
     nonfinite = sum(1 for it, r1, r0 in last.values() if not (math.isfinite(r1) and math.isfinite(r0)))
     # last_good: the last step before the first that is unconverged, failed or not finite (svMultiPhysics
-    # goes on after a non-finite solve and prints residuals that pass the tolerance)
-    worse = sorted(set(bad) | {k for k in last if failed.get(k) or last_lin_bad.get(k)
+    # goes on after a non-finite solve and prints residuals that pass the tolerance). A last linear
+    # solve that stopped at its iteration limit still improved an iterate whose Newton residual had
+    # met the tolerance: that step counts as good (the whole hearts' solves rarely reach their
+    # tolerance); one without iterations (non-finite system) does not.
+    worse = sorted(set(bad) | {k for k in last if failed.get(k)
                                or not all(math.isfinite(x) for x in last[k][1:])})
     return dict(steps=len(last), unconverged=len(bad), first_unconverged=bad[0] if bad else None,
                 last_good=(worse[0] - 1) if worse else len(last),
+                last_linear_unconverged=int(sum(1 for v in last_lin_bad.values() if v)),
                 max_iterations=max((it for it, _, _ in last.values()), default=0),
                 newton_iterations=int(sum(it for it, _, _ in last.values())),
                 linear_solves=len(ls_its), linear_its_mean=float(sum(ls_its) / len(ls_its)) if ls_its else None,
@@ -266,7 +273,8 @@ def main():
     files = result_files(case_dir)
     meta = dict(spec=spec, n_nodes=int(len(mesh["points"])), n_cells=int(len(mesh["cells"])),
                 V0=info["V0"], Vw=info["Vw"], t_mesh=t_mesh, t_solve=t_solve, np=a.np,
-                returncode=r.returncode, n_results=len(files), complete=len(files) == n_steps,
+                returncode=r.returncode, n_results=len(files),
+                complete=len(files) == (spec.get("stop_step") or n_steps),
                 timed_out=timed_out)
     tol = float(re.search(r"<Tolerance>\s*(\S+)\s*</Tolerance>",
                           open(os.path.join(case_dir, "solver.xml")).read()).group(1))
@@ -325,10 +333,19 @@ def main():
             w.writeheader()
             w.writerows(rows)
         last = min(len(files), nr["last_good"])
+        bad = last + 1 if last < len(files) else None
         if last >= 1:
+            # how the tissues deform at the last good step and where the first failed one went
+            try:
+                import whole
+                meta["state"] = whole_state_report(files, mesh["cells"], mesh["domain"], whole.TISSUES, last, bad)
+            except Exception as e:   # the report must not cost the run its results
+                meta["state_error"] = str(e)[:200]
             try:
                 steps = sorted({max(1, last * q // 4) for q in (1, 2, 3, 4)})
-                np.savez_compressed(os.path.join(case_dir, "surf.npz"), **surface_snapshot(
+                if bad is not None and "nonfinite_nodes" not in meta.get("state", {}).get("bad", {"nonfinite_nodes": 0}):
+                    steps.append(bad)   # the failed step's state, for a picture of where it went
+                np.savez_compressed(os.path.join(case_dir, "surf.npz"), failed_step=np.int32(bad or 0), **surface_snapshot(
                     case_dir, files, steps, faces=("outer", "cav_LV", "cav_RV", "cav_LA", "cav_RA", "epi", "springs")))
             except Exception as e:
                 meta["snapshot_error"] = str(e)[:200]

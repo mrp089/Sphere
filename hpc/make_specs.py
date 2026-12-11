@@ -306,6 +306,22 @@ def petsc_ls(rtol, fact="upper", max_iter=500, inner=False):
 PETSC_VARIANTS = {"pfs4": petsc_ls(1e-4), "pfs6": petsc_ls(1e-6), "pff4": petsc_ls(1e-4, fact="full"),
                   "pfg4": petsc_ls(1e-4, inner=True)}
 
+# direct solves: LU of the whole displacement-pressure system by MUMPS (analysis in
+# parallel with ParMETIS, twice the default workspace for pivoting), so that every
+# Newton step is exact. It tells a failing iterative solver from a failing model: the
+# whole hearts' solves with pfs4 all stopped at their iteration limit.
+PETSC_MUMPS = """
+-ksp_type preonly
+-ksp_converged_reason
+-pc_type lu
+-pc_factor_mat_solver_type mumps
+-mat_mumps_icntl_14 200
+-mat_mumps_icntl_28 2
+-mat_mumps_icntl_29 2
+"""
+PETSC_VARIANTS["mumps"] = dict(type="GMRES", algebra="petsc", preconditioner="petsc-jacobi", tol=1e-8, max_iter=10,
+                               krylov=10, petsc_options=PETSC_MUMPS)
+
 
 def uq_tag(n):
     return f"k{'p' if n > 0 else 'm'}{abs(n)}"
@@ -386,6 +402,11 @@ def specs():
     for load in WHOLE_LOADS:
         out.append(dict(whole_heart(f"cost_strocchi_10_B_{load}", "strocchi_10", "B", load), tier="cost"))
     out.append(dict(whole_heart("cost_strocchi_10_B_lv_h2", "strocchi_10", "B", "lv", h_mm=2), tier="cost"))
+    # diagnosis of the cost test: its LV run at 2 mm failed at 3.9 mmHg with every linear
+    # solve at its limit; the same load at 3 mm with direct solves, 40 steps of the ramp
+    # (twice the 80-step increments) up to step 16 (9 mmHg)
+    out.append(dict(whole_heart("dbg_strocchi_10_B_lv_mumps", "strocchi_10", "B", "lv", n_steps=40), tier="dbg",
+                    stop_step=16, ls=PETSC_VARIANTS["mumps"]))
     # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
     for label in PHANTOMS:
         out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))

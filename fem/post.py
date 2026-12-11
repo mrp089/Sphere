@@ -134,6 +134,75 @@ def surface_snapshot(case_dir, files, steps, faces=("epi", "lv_endo", "rv_endo",
     return out
 
 
+def corner_volume_ratio(X0, x, cells):
+    """Deformed over reference volume of each element's corner tetrahedron (the
+    first four nodes): the Jacobian determinant of its linear sub-element."""
+    t = np.asarray(cells)[:, :4]
+
+    def vol(P):
+        a, b, c = (P[t[:, i]] - P[t[:, 0]] for i in (1, 2, 3))
+        return np.einsum("ij,ij->i", a, np.cross(b, c))
+
+    return vol(x) / vol(X0)
+
+
+def whole_state_report(files, cells, domain, names, good, bad=None, top=0.01):
+    """Where a whole-heart run deforms at load step good (1-based result step)
+    and, given the first failed step bad, what that step changed. Per tissue
+    (names[domain - 1]): the smallest and the 1st-percentile corner volume ratio
+    J of its elements and how many have J below 0.2 or not above 0; the largest
+    displacement [mm] with its tissue and reference position [mm]. For bad: the
+    same at that step, the largest change of position between good and bad with
+    its tissue and place, and the share of each tissue among the top fraction of
+    the nodes that moved most (where the failing step went)."""
+    cells = np.asarray(cells)
+    domain = np.asarray(domain).astype(int)
+    node_dom = np.zeros(int(cells.max()) + 1, int)
+    node_dom[cells.ravel()] = np.repeat(domain, cells.shape[1])
+
+    def tissue(i):
+        return names[int(node_dom[i]) - 1]
+
+    def state(step):
+        d = read_vtu_arrays(files[step - 1], ("Displacement",))
+        return d["points"], d["Displacement"]
+
+    def at(X, u, step):
+        rep = dict(step=int(step))
+        if not np.all(np.isfinite(u)):
+            rep["nonfinite_nodes"] = int(np.sum(~np.isfinite(u).all(axis=1)))
+            return rep
+        J = corner_volume_ratio(X, X + u, cells)
+        per = {}
+        for d in np.unique(domain):
+            j = J[domain == d]
+            per[names[d - 1]] = dict(J_min=float(j.min()), J_p01=float(np.percentile(j, 1)),
+                                     n_J_below_0_2=int(np.sum(j < 0.2)), n_J_not_positive=int(np.sum(j <= 0)))
+        m = np.linalg.norm(u, axis=1)
+        i = int(np.argmax(m))
+        rep.update(tissues=per, u_max_mm=float(m[i] * 1e3), u_max_tissue=tissue(i),
+                   u_max_at_mm=[round(float(v) * 1e3, 1) for v in X[i]])
+        return rep
+
+    X, ug = state(good)
+    out = dict(good=at(X, ug, good))
+    if bad is not None and bad <= len(files):
+        _, ub = state(bad)
+        out["bad"] = at(X, ub, bad)
+        if np.all(np.isfinite(ub)):
+            dm = np.linalg.norm(ub - ug, axis=1)
+            i = int(np.argmax(dm))
+            k = max(1, int(top * len(dm)))
+            idx = np.argsort(dm)[-k:]
+            share = np.bincount(node_dom[idx], minlength=len(names) + 1)[1:] / k
+            out["change"] = dict(du_max_mm=float(dm[i] * 1e3), du_max_tissue=tissue(i),
+                                 du_max_at_mm=[round(float(v) * 1e3, 1) for v in X[i]],
+                                 du_median_mm=float(np.median(dm) * 1e3),
+                                 top_share={names[j]: round(float(s), 3) for j, s in enumerate(share) if s > 0},
+                                 top_center_mm=[round(float(v) * 1e3, 1) for v in X[idx].mean(axis=0)])
+    return out
+
+
 def cavity_volumes(case_dir, endo_path, factor=1.0, origin=(0.0, 0.0, 0.0)):
     """Cavity volume of every result step (x factor for symmetry sectors).
 

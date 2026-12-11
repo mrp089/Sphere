@@ -674,7 +674,7 @@ def write_biv_case(case_dir, mesh, material, P_lv, P_rv, base="fixed", alpha=(60
 
 
 def write_whole_case(case_dir, wh, materials, pressures, n_steps=80, T=20.0, density=1.0, newton_tol=1e-7,
-                     ls=None, ramp="linear", epi=None, k_springs=1e7, c_springs=0.0):
+                     ls=None, ramp="linear", epi=None, k_springs=1e7, c_springs=0.0, stop_step=None):
     """Passive inflation of a whole four-chamber heart (whole.whole_heart: its
     points, cells, order, faces, domain, fibers and, for the pericardium,
     apex, axis and base_center): one svMultiPhysics domain per tissue with
@@ -685,7 +685,8 @@ def write_whole_case(case_dir, wh, materials, pressures, n_steps=80, T=20.0, den
     c_n, map) as in pericardium_bcs, map on the apico-basal coordinate
     whole.apex_base) and springs in all directions of stiffness k_springs
     [Pa/m] on the face springs (the rings that whole_heart names); no
-    Dirichlet condition. Returns the case dict."""
+    Dirichlet condition; stop_step ends the run at that step of the n_steps
+    ramp. Returns the case dict."""
     from svmp_io import write_vtu, VTK_TET4, VTK_TET10
     import whole
     os.makedirs(case_dir, exist_ok=True)
@@ -711,7 +712,8 @@ def write_whole_case(case_dir, wh, materials, pressures, n_steps=80, T=20.0, den
     robin["springs"] = dict(k=float(k_springs), c=float(c_springs), normal=False)
     tissues = {whole.TISSUES[d - 1] for d in np.unique(dom)}
     case = dict(faces=faces, fiber_files=fiber_files, material=None, domain_file="domains.vtu",
-                domains={whole.DOMAIN[t]: materials[t] for t in sorted(tissues)}, n_steps=n_steps, dt=T / n_steps,
+                domains={whole.DOMAIN[t]: materials[t] for t in sorted(tissues)}, n_steps=stop_step or n_steps,
+                dt=T / n_steps,
                 density=density, dirichlet={}, newton_tol=newton_tol, ls=ls or DEFAULT_LS,
                 taylor_hood=wh["order"] == 2, robin=robin, pressures=pres, ramp=ramp)
     write_solver(case_dir, case)
