@@ -706,7 +706,9 @@ def write_whole_case(case_dir, wh, materials, pressures, n_steps=80, T=20.0, den
         pres[f"cav_{chamber}"] = dat
     robin = {}
     if epi:
-        s = pericardium_scale(whole.apex_base(wh, "epi"), epi.get("map"))
+        m = epi.get("map")
+        phi = whole.lv_rv_coordinate(wh, "epi") if (m or {}).get("kind") == "erf" else None
+        s = pericardium_scale(whole.apex_base(wh, "epi"), m, phi)
         k_n, c_n = float(epi["k_n"]), float(epi.get("c_n", 0.0))
         robin["epi"] = dict(values=write_robin_values(case_dir, wh, "epi", "epi", k_n * s, c_n * s), normal=True)
     robin["springs"] = dict(k=float(k_springs), c=float(c_springs), normal=False)

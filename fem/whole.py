@@ -195,6 +195,51 @@ def whole_heart(mesh, order=2, springs=("right_pv", "svc"), lining_min=0.2, alph
     return out
 
 
+def lv_rv_coordinate(wh, face="epi"):
+    """Left-to-right coordinate phi of the nodes of a face (in the order of
+    np.unique of its connectivity), as fem.cases.lv_rv_coordinate gives it for
+    the cut hearts: harmonic in the ventricular wall (tissues LV and RV, linear
+    tetrahedra on the corner nodes), 1 on the LV cavity, -1 on the RV cavity,
+    zero normal derivative elsewhere; a mid-edge node of the face takes the
+    mean of its edge. A small mass term keeps a piece of wall that touches no
+    cavity at 0 (its equations would otherwise be singular); elsewhere it
+    changes phi by about 1e-6."""
+    from scipy.sparse import coo_matrix, diags
+    from scipy.sparse.linalg import spsolve
+    T = wh["cells"]
+    tet = T[np.isin(wh["domain"], (DOMAIN["LV"], DOMAIN["RV"]))][:, :4]
+    used = np.unique(tet)
+    loc = np.searchsorted(used, tet)
+    X = wh["points"][used]
+    M = np.transpose(X[loc[:, 1:]] - X[loc[:, [0]]], (0, 2, 1))   # edge vectors as columns
+    Minv = np.linalg.inv(M)
+    G = np.concatenate([-Minv.sum(axis=1, keepdims=True), Minv], axis=1)   # gradients of the 4 shape functions
+    vol = np.abs(np.linalg.det(M)) / 6.0
+    Ke = vol[:, None, None] * np.einsum("eik,ejk->eij", G, G)
+    n = len(used)
+    K = coo_matrix((Ke.ravel(), (np.repeat(loc, 4, axis=1).ravel(), np.tile(loc, (1, 4)).ravel())),
+                   shape=(n, n)).tocsr()
+    size = np.linalg.norm(X.max(axis=0) - X.min(axis=0))
+    K = K + diags(1e-6 * np.bincount(loc.ravel(), np.repeat(vol / 4.0, 4), minlength=n) / size**2)
+    phi = np.zeros(n)
+    fixed = np.zeros(n, bool)
+    for name, value in (("cav_LV", 1.0), ("cav_RV", -1.0)):
+        on = np.isin(used, np.unique(wh["faces"][name][0][:, :3]))
+        phi[on], fixed[on] = value, True
+    free = ~fixed
+    phi[free] = spsolve(K[free][:, free].tocsc(), -K[free][:, fixed] @ phi[fixed])
+    conn = wh["faces"][face][0]
+    nodes = np.unique(conn)
+    out = np.zeros(len(nodes))
+    corner = np.unique(conn[:, :3])
+    out[np.searchsorted(nodes, corner)] = phi[np.searchsorted(used, corner)]
+    if conn.shape[1] == 6:   # mid-edge nodes of (0,1), (1,2), (2,0)
+        c = np.searchsorted(nodes, conn)
+        for m, (a, b) in zip((3, 4, 5), ((0, 1), (1, 2), (2, 0))):
+            out[c[:, m]] = 0.5 * (out[c[:, a]] + out[c[:, b]])
+    return np.clip(out, -1.0, 1.0)
+
+
 def apex_base(wh, face="epi"):
     """Apico-basal coordinate of the nodes of a face (in the order of
     np.unique of its connectivity): 0 at the apex, 1 at the height of the

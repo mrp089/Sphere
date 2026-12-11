@@ -407,6 +407,12 @@ def specs():
     # (twice the 80-step increments) up to step 16 (9 mmHg)
     out.append(dict(whole_heart("dbg_strocchi_10_B_lv_mumps", "strocchi_10", "B", "lv", n_steps=40), tier="dbg",
                     stop_step=16, ls=PETSC_DIRECT))
+    # with Strocchi's springs every ventricular load folded the septum and the base by 3 to
+    # 4 mmHg (the springs hold the lower free walls); the five loads again with the cut
+    # cohort's pericardium (br26) and direct solves, 40 steps of the ramp
+    for load in WHOLE_LOADS:
+        out.append(dict(whole_heart(f"cost_strocchi_10_B_{load}_br26", "strocchi_10", "B", load, n_steps=40),
+                        tier="cost", epi=EPI_MODELS["br26"], ls=PETSC_DIRECT))
     # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
     for label in PHANTOMS:
         out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))
