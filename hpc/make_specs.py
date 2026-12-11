@@ -319,8 +319,8 @@ PETSC_MUMPS = """
 -mat_mumps_icntl_28 2
 -mat_mumps_icntl_29 2
 """
-PETSC_VARIANTS["mumps"] = dict(type="GMRES", algebra="petsc", preconditioner="petsc-jacobi", tol=1e-8, max_iter=10,
-                               krylov=10, petsc_options=PETSC_MUMPS)
+PETSC_DIRECT = dict(type="GMRES", algebra="petsc", preconditioner="petsc-jacobi", tol=1e-8, max_iter=10, krylov=10,
+                    petsc_options=PETSC_MUMPS)
 
 
 def uq_tag(n):
@@ -406,7 +406,7 @@ def specs():
     # solve at its limit; the same load at 3 mm with direct solves, 40 steps of the ramp
     # (twice the 80-step increments) up to step 16 (9 mmHg)
     out.append(dict(whole_heart("dbg_strocchi_10_B_lv_mumps", "strocchi_10", "B", "lv", n_steps=40), tier="dbg",
-                    stop_step=16, ls=PETSC_VARIANTS["mumps"]))
+                    stop_step=16, ls=PETSC_DIRECT))
     # tier 4: the silicone phantoms in 3D (UQ study: the 3D posterior of their stiffness)
     for label in PHANTOMS:
         out.append(dict(phantom(label), ls=PETSC_VARIANTS["pfs4"]))
