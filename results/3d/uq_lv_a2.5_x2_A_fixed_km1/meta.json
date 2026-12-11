@@ -56,9 +56,10 @@
   "ksp_reasons": {
    "CONVERGED_RTOL": 489
   },
+  "last_good": 120,
   "linear_diverged": 0,
   "linear_its_max": 82,
-  "linear_its_mean": 49.098,
+  "linear_its_mean": 49.006,
   "linear_nan": 0,
   "linear_solves": 489,
   "linear_warnings": 0,
@@ -69,12 +70,11 @@
   "steps": 120,
   "unconverged": 0
  },
- "newton_recomputed": true,
  "np": 6,
  "pv_finite": true,
  "returncode": 0,
- "t_mesh": 4.5,
- "t_solve": 929.7,
+ "t_mesh": 4.4,
+ "t_solve": 799.8,
  "timed_out": false,
  "transfer": "packed on the cluster by hpc/compact.py: V rounded to 0.0001 mL; t_mesh, t_solve to 0.1 s; t, P and P_rv rebuilt from the spec; columns V_wall, apex_endo_z, apex_epi_z of the run's pv.csv not transferred"
 }

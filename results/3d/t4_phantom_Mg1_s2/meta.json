@@ -57,12 +57,11 @@
   "steps": 80,
   "unconverged": 0
  },
- "newton_recomputed": true,
  "np": 16,
  "pv_finite": true,
  "returncode": 0,
- "t_mesh": 4.2,
- "t_solve": 2093.7,
+ "t_mesh": 4.1,
+ "t_solve": 2650.0,
  "timed_out": false,
  "transfer": "packed on the cluster by hpc/compact.py: V rounded to 1e-05 mL, V_rv rounded to 1e-05 mL; t_mesh, t_solve to 0.1 s; t, P and P_rv rebuilt from the spec"
 }

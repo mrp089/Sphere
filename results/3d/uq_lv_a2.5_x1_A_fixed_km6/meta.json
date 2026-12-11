@@ -43,7 +43,7 @@
  },
  "V0": 5.000000000000002e-05,
  "V0_mesh": 4.999996607173166e-05,
- "V_wall_maxchange": 0.000847,
+ "V_wall_maxchange": 0.000848,
  "Vw": 5.0000000003691175e-05,
  "Vw_mesh": 5.000001135911974e-05,
  "complete": true,
@@ -59,7 +59,7 @@
   "last_good": 80,
   "linear_diverged": 0,
   "linear_its_max": 91,
-  "linear_its_mean": 51.445,
+  "linear_its_mean": 51.509,
   "linear_nan": 0,
   "linear_solves": 330,
   "linear_warnings": 0,
@@ -70,12 +70,11 @@
   "steps": 80,
   "unconverged": 0
  },
- "newton_recomputed": true,
  "np": 6,
  "pv_finite": true,
  "returncode": 0,
- "t_mesh": 10.4,
- "t_solve": 1193.3,
+ "t_mesh": 10.8,
+ "t_solve": 1413.4,
  "timed_out": false,
  "transfer": "packed on the cluster by hpc/compact.py: V rounded to 0.0001 mL; t_mesh, t_solve to 0.1 s; t, P and P_rv rebuilt from the spec; columns V_wall, apex_endo_z, apex_epi_z of the run's pv.csv not transferred"
 }

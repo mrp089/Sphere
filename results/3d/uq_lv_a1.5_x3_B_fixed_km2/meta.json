@@ -56,27 +56,27 @@
  "newton": {
   "first_unconverged": null,
   "ksp_reasons": {
-   "CONVERGED_RTOL": 490
+   "CONVERGED_RTOL": 491
   },
+  "last_good": 120,
   "linear_diverged": 0,
-  "linear_its_max": 74,
-  "linear_its_mean": 46.027,
+  "linear_its_max": 72,
+  "linear_its_mean": 45.99,
   "linear_nan": 0,
-  "linear_solves": 490,
+  "linear_solves": 491,
   "linear_warnings": 0,
   "max_iterations": 5,
-  "newton_iterations": 490,
+  "newton_iterations": 491,
   "nonfinite": 0,
   "residual_growth": 0,
   "steps": 120,
   "unconverged": 0
  },
- "newton_recomputed": true,
  "np": 6,
  "pv_finite": true,
  "returncode": 0,
- "t_mesh": 4.1,
- "t_solve": 1139.8,
+ "t_mesh": 6.0,
+ "t_solve": 1334.5,
  "timed_out": false,
  "transfer": "packed on the cluster by hpc/compact.py: V rounded to 0.0001 mL; t_mesh, t_solve to 0.1 s; t, P and P_rv rebuilt from the spec; columns V_wall, apex_endo_z, apex_epi_z of the run's pv.csv not transferred"
 }
